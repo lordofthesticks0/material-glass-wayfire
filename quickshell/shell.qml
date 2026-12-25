@@ -1,0 +1,82 @@
+//@ pragma UseQApplication
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "./services"
+import "./modules"
+
+ShellRoot {
+    id: root
+
+    // Per-monitor shell chrome, desktop widgets & unified Liquid Glass overlay host
+    Variants {
+        model: Quickshell.screens
+
+        Scope {
+            required property ShellScreen modelData
+
+            TopBar {
+                targetScreen: modelData
+            }
+
+            Dock {
+                targetScreen: modelData
+            }
+
+            DesktopWidgets {
+                targetScreen: modelData
+            }
+
+            OverlayHost {
+                targetScreen: modelData
+            }
+        }
+    }
+
+    // IPC endpoints triggered by Wayfire keybinds (qs -c wayfire-shell ipc call shell <method>)
+    IpcHandler {
+        target: "shell"
+
+        function toggleSpotlight(): void {
+            ShellState.togglePopover("spotlight");
+        }
+
+        function toggleControlCenter(): void {
+            ShellState.togglePopover("control");
+        }
+
+        function toggleCalendar(): void {
+            ShellState.togglePopover("calendar");
+        }
+
+        function toggleSystemMenu(): void {
+            ShellState.togglePopover("system");
+        }
+
+        function toggleWidgets(): void {
+            ShellState.widgetsVisible = !ShellState.widgetsVisible;
+        }
+
+        function showVolumeOsd(): void {
+            ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted);
+        }
+
+        function showBrightnessOsd(): void {
+            SystemService.refreshBrightness();
+            brightOsdDelay.restart();
+        }
+
+        function setWallpaper(path: string): void {
+            ShellState.setWallpaper(path);
+        }
+    }
+
+    Timer {
+        id: brightOsdDelay
+        interval: 80
+        onTriggered: {
+            const ic = SystemService.brightness > 0.6 ? "brightness_high" : (SystemService.brightness > 0.3 ? "brightness_medium" : "brightness_low");
+            ShellState.showOsd(ic, "Brightness", SystemService.brightness, false);
+        }
+    }
+}

@@ -1,0 +1,723 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Widgets
+import "../services"
+import "../components"
+
+PanelWindow {
+    id: dockWin
+
+    required property ShellScreen targetScreen
+    screen: targetScreen
+
+    anchors {
+        bottom: true
+    }
+
+    // Wide bottom window so the hover zone is generous and tooltips never clip
+    implicitWidth: Math.max(760, dockPill.implicitWidth + 160)
+    implicitHeight: 112
+    exclusiveZone: ShellState.dockAutoHide ? 0 : 64
+    margins.bottom: 0
+    color: "transparent"
+
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.namespace: "wayfire-shell-dock"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    // Auto-hide state
+    property bool dockRevealed: !ShellState.dockAutoHide
+    property int activeSlotHovers: 0
+    readonly property bool menuOpen: ShellState.activePopover === "dockmenu"
+
+    readonly property bool pointerInside: stageHover.hovered || edgeHover.hovered || dockBgMouse.containsMouse || activeSlotHovers > 0
+    readonly property bool dockShown: !ShellState.dockAutoHide || dockRevealed || menuOpen
+
+    // Direct reactive Wayland input region:
+    // - Hidden: generous 14px tall bottom edge strip (click-through everywhere above it)
+    // - Revealed: full dock window so every icon, tooltip, and click works cleanly
+    mask: Region {
+        x: 0
+        y: dockWin.dockShown ? 0 : Math.max(0, dockWin.height - 14)
+        width: dockWin.width
+        height: dockWin.dockShown ? dockWin.height : 14
+    }
+
+    Connections {
+        target: ShellState
+        function onDockAutoHideChanged() {
+            if (!ShellState.dockAutoHide) {
+                hideTimer.stop();
+                dockWin.dockRevealed = true;
+                dockBackdrop.capture();
+            } else if (!dockWin.pointerInside && !dockWin.menuOpen) {
+                hideTimer.restart();
+            }
+        }
+    }
+
+    onPointerInsideChanged: {
+        if (!ShellState.dockAutoHide) return;
+        if (pointerInside) {
+            hideTimer.stop();
+            if (!dockRevealed) {
+                // Grab live screen BEFORE sliding the dock into view (zero feedback loop)
+                dockBackdrop.capture();
+                revealDelayTimer.restart();
+            }
+        } else if (!menuOpen) {
+            hideTimer.restart();
+        }
+    }
+
+    onMenuOpenChanged: {
+        if (!menuOpen && ShellState.dockAutoHide && !pointerInside) {
+            hideTimer.restart();
+        }
+    }
+
+    Timer {
+        id: revealDelayTimer
+        interval: 28
+        onTriggered: {
+            if (!ShellState.dockAutoHide || dockWin.pointerInside) {
+                dockWin.dockRevealed = true;
+            }
+        }
+    }
+
+    Timer {
+        id: hideTimer
+        interval: 520
+        onTriggered: {
+            if (ShellState.dockAutoHide && !dockWin.pointerInside && !dockWin.menuOpen) {
+                dockWin.dockRevealed = false;
+                dockWin.hoveredIndex = -1;
+            }
+        }
+    }
+
+    // Live DMABUF Screencopy backdrop for real Liquid Glass refraction behind the Dock
+    LiquidGlassBackdrop {
+        id: dockBackdrop
+        targetScreen: dockWin.targetScreen
+        useScreencopy: true
+        blurStrength: 0.34
+        blurMax: 14
+        onCaptured: {
+            if (dockWin.pointerInside && !dockWin.dockRevealed) {
+                revealDelayTimer.stop();
+                dockWin.dockRevealed = true;
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (!ShellState.dockAutoHide) {
+            initialCaptureTimer.restart();
+        }
+    }
+
+    Timer {
+        id: initialCaptureTimer
+        interval: 250
+        onTriggered: dockBackdrop.capture()
+    }
+
+    function findDesktopEntry(appId) {
+        if (!appId) return null;
+        return DesktopEntries.byId(appId) || DesktopEntries.heuristicLookup(appId);
+    }
+
+    function iconToUrl(iconName) {
+        if (!iconName || iconName === "") return "";
+        if (iconName.startsWith("/")) return "file://" + iconName;
+        if (iconName.startsWith("file://")) return iconName;
+        return Quickshell.iconPath(iconName, false);
+    }
+
+    function resolveIconSource(appId, fallbackIcon) {
+        if (fallbackIcon && fallbackIcon.startsWith("/")) {
+            return "file://" + fallbackIcon;
+        }
+        const entry = findDesktopEntry(appId);
+        if (entry && entry.icon) {
+            const p = iconToUrl(entry.icon);
+            if (p && p !== "") return p;
+        }
+        if (fallbackIcon) {
+            const p2 = iconToUrl(fallbackIcon);
+            if (p2 && p2 !== "") return p2;
+        }
+        return Quickshell.iconPath("application-x-executable", true);
+    }
+
+    function matchingToplevels(appId) {
+        const out = [];
+        const tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
+        const target = (appId || "").toLowerCase();
+        for (let i = 0; i < tls.length; i++) {
+            const tl = tls[i];
+            if (!tl || !tl.appId) continue;
+            const aid = tl.appId.toLowerCase();
+            if (aid === target || aid.indexOf(target) !== -1 || target.indexOf(aid) !== -1) {
+                out.push(tl);
+            }
+        }
+        return out;
+    }
+
+    // Running toplevels that aren't already in ShellState.pinnedApps
+    readonly property var unpinnedToplevels: {
+        const tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
+        const pinned = ShellState.pinnedApps || [];
+        const res = [];
+        for (let i = 0; i < tls.length; i++) {
+            const tl = tls[i];
+            if (!tl || !tl.appId) continue;
+            const aid = tl.appId.toLowerCase();
+            let isPinned = false;
+            for (let j = 0; j < pinned.length; j++) {
+                const pid = (pinned[j].id || "").toLowerCase();
+                if (pid !== "" && (aid === pid || aid.indexOf(pid) !== -1 || pid.indexOf(aid) !== -1)) {
+                    isPinned = true;
+                    break;
+                }
+            }
+            if (!isPinned) res.push(tl);
+        }
+        return res;
+    }
+
+    property int hoveredIndex: -1
+
+    function openContextMenu(itemRef, data) {
+        const scrW = targetScreen ? targetScreen.width : 1536;
+        const winLeft = (scrW - dockWin.width) * 0.5;
+        let cx = scrW * 0.5;
+        if (itemRef) {
+            const pt = itemRef.mapToItem(null, itemRef.width * 0.5, 0);
+            if (pt) cx = winLeft + pt.x;
+        }
+        ShellState.openDockMenu(data, cx);
+    }
+
+    function launchApp(appId, fallbackCmd) {
+        const entry = findDesktopEntry(appId);
+        if (entry) {
+            entry.execute();
+        } else if (Array.isArray(fallbackCmd) && fallbackCmd.length > 0) {
+            Quickshell.execDetached(fallbackCmd);
+        } else if (appId) {
+            Quickshell.execDetached(["gtk-launch", appId]);
+        }
+    }
+
+    function pinRunningToplevel(tl) {
+        if (!tl || !tl.appId) return;
+        const entry = findDesktopEntry(tl.appId);
+        const label = (entry && entry.name) ? entry.name : WayfireService.prettyAppName(tl.appId, tl.title);
+        const icon = (entry && entry.icon) ? entry.icon : tl.appId;
+        const fallbackCmd = entry ? ["gtk-launch", entry.id || (tl.appId + ".desktop")] : [tl.appId];
+        ShellState.pinApp(tl.appId, label, icon, fallbackCmd);
+    }
+
+    // Root stage wrapping BOTH the hot-edge trigger and dockPill as children so
+    // ancestor HoverHandler NEVER loses hover when moving onto child app icons!
+    Item {
+        id: dockStage
+        anchors.fill: parent
+
+        HoverHandler {
+            id: stageHover
+        }
+
+        // Bottom hot-edge trigger strip (14px tall when hidden so it's easy to hit)
+        Item {
+            id: hotEdge
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 14
+
+            HoverHandler {
+                id: edgeHover
+            }
+
+            // Subtle minimal pill indicator when hidden so you know where to hover
+            Rectangle {
+                visible: ShellState.dockAutoHide && !dockWin.dockShown
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 3
+                width: 96
+                height: 3.5
+                radius: 2
+                color: Qt.rgba(1, 1, 1, 0.28)
+                opacity: dockWin.dockShown ? 0.0 : 1.0
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+            }
+        }
+
+        // Floating macOS Liquid Glass Dock Container
+        GlassCard {
+            id: dockPill
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
+            implicitWidth: dockRow.implicitWidth + 24
+            implicitHeight: 58
+            radius: 21
+            color: Theme.dockBg
+            borderAlpha: 0.24
+            backdrop: dockBackdrop
+            refThickness: 16.0
+            refFactor: 1.50
+            refDistance: 0.038
+            refDispersion: 9.0
+            edgeClarity: 0.74
+            glareFactor: 0.78
+            windowOffsetX: (dockBackdrop.screenW - dockWin.width) * 0.5
+            windowOffsetY: dockBackdrop.screenH - dockWin.height + dockSlide.y
+
+            opacity: dockWin.dockShown ? 1.0 : 0.0
+            visible: opacity > 0.01
+
+            transform: Translate {
+                id: dockSlide
+                y: dockWin.dockShown ? 0 : 96
+                Behavior on y {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutQuint
+                    }
+                }
+            }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            // Right-click on dock background opens Dock Settings
+            MouseArea {
+                id: dockBgMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.RightButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.RightButton) {
+                        dockWin.openContextMenu(dockPill, { mode: "dock" });
+                    }
+                }
+            }
+
+        Row {
+            id: dockRow
+            anchors.centerIn: parent
+            spacing: 6
+
+            // Pinned Favorite Apps
+            Repeater {
+                model: ShellState.pinnedApps
+
+                Item {
+                    id: appSlot
+                    required property var modelData
+                    required property int index
+
+                    readonly property var matches: dockWin.matchingToplevels(modelData.id)
+                    readonly property bool isRunning: matches.length > 0
+                    readonly property bool isActive: isRunning && matches.some(t => t.activated)
+                    readonly property bool isHovered: slotMouse.containsMouse
+                    readonly property real magScale: {
+                        if (isHovered) return 1.22;
+                        if (dockWin.hoveredIndex >= 0 && Math.abs(dockWin.hoveredIndex - index) === 1) return 1.08;
+                        return 1.0;
+                    }
+
+                    width: 44
+                    height: 46
+
+                    // Floating Tooltip Pill
+                    Rectangle {
+                        visible: appSlot.isHovered && !dockWin.menuOpen
+                        opacity: (appSlot.isHovered && !dockWin.menuOpen) ? 1.0 : 0.0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: iconHolder.top
+                        anchors.bottomMargin: 10
+                        width: tipText.implicitWidth + 16
+                        height: 24
+                        radius: Theme.radiusPill
+                        color: Theme.glassElevated
+                        border.width: 1
+                        border.color: Theme.glassBorderStrong
+                        z: 10
+
+                        Text {
+                            id: tipText
+                            anchors.centerIn: parent
+                            text: appSlot.modelData.label
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: Theme.textPrimary
+                        }
+                    }
+
+                    // Icon container with smooth macOS bounce & lift
+                    Item {
+                        id: iconHolder
+                        width: 40
+                        height: 40
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: appSlot.isHovered ? 10 : (appSlot.magScale > 1.0 ? 5 : 4)
+                        scale: appSlot.magScale
+
+                        Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 11
+                            color: appSlot.isActive
+                                ? Theme.accentSoft
+                                : (appSlot.isHovered ? Theme.glassTileHover : "transparent")
+                            border.width: appSlot.isActive ? 1 : 0
+                            border.color: Theme.accentBorder
+                        }
+
+                        IconImage {
+                            anchors.centerIn: parent
+                            width: 34
+                            height: 34
+                            source: dockWin.resolveIconSource(appSlot.modelData.id, appSlot.modelData.icon)
+                        }
+                    }
+
+                    // Running / Active macOS indicator dot
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 0
+                        width: appSlot.isActive ? 14 : (appSlot.isRunning ? 5 : 0)
+                        height: 3.5
+                        radius: 2
+                        color: appSlot.isActive ? Theme.accent : Qt.rgba(1, 1, 1, 0.78)
+                        visible: appSlot.isRunning
+
+                        Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    }
+
+                    MouseArea {
+                        id: slotMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+
+                        onEntered: {
+                            dockWin.hoveredIndex = appSlot.index;
+                            dockWin.activeSlotHovers += 1;
+                        }
+                        onExited: {
+                            if (dockWin.hoveredIndex === appSlot.index) dockWin.hoveredIndex = -1;
+                            dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1);
+                        }
+
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                dockWin.openContextMenu(appSlot, {
+                                    mode: "pinned",
+                                    appId: appSlot.modelData.id,
+                                    label: appSlot.modelData.label,
+                                    icon: appSlot.modelData.icon,
+                                    fallbackCmd: appSlot.modelData.fallbackCmd,
+                                    pinnedIndex: appSlot.index,
+                                    toplevels: appSlot.matches
+                                });
+                                return;
+                            }
+                            if (mouse.button === Qt.MiddleButton || !appSlot.isRunning) {
+                                dockWin.launchApp(appSlot.modelData.id, appSlot.modelData.fallbackCmd);
+                            } else {
+                                const tl = appSlot.matches[0];
+                                if (tl) {
+                                    if (tl.minimized) tl.minimized = false;
+                                    tl.activate();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Divider before unpinned live apps (when any exist)
+            Rectangle {
+                visible: dockWin.unpinnedToplevels.length > 0 && ShellState.pinnedApps.length > 0
+                width: 1
+                height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.glassBorderStrong
+            }
+
+            // Live Unpinned Open Windows
+            Repeater {
+                model: dockWin.unpinnedToplevels
+
+                Item {
+                    id: dynSlot
+                    required property var modelData
+                    readonly property bool isHovered: dynMouse.containsMouse
+
+                    width: 44
+                    height: 46
+
+                    Rectangle {
+                        visible: dynSlot.isHovered && !dockWin.menuOpen
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: dynIcon.top
+                        anchors.bottomMargin: 10
+                        width: Math.min(dynTip.implicitWidth + 16, 200)
+                        height: 24
+                        radius: Theme.radiusPill
+                        color: Theme.glassElevated
+                        border.width: 1
+                        border.color: Theme.glassBorderStrong
+                        z: 10
+
+                        Text {
+                            id: dynTip
+                            anchors.centerIn: parent
+                            width: Math.min(implicitWidth, 180)
+                            elide: Text.ElideRight
+                            text: modelData.title || WayfireService.prettyAppName(modelData.appId, "")
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            color: Theme.textPrimary
+                        }
+                    }
+
+                    Item {
+                        id: dynIcon
+                        width: 40
+                        height: 40
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: dynSlot.isHovered ? 10 : 4
+                        scale: dynSlot.isHovered ? 1.18 : 1.0
+
+                        Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 11
+                            color: modelData.activated ? Theme.accentSoft : (dynSlot.isHovered ? Theme.glassTileHover : "transparent")
+                            border.width: modelData.activated ? 1 : 0
+                            border.color: Theme.accentBorder
+                        }
+
+                        IconImage {
+                            anchors.centerIn: parent
+                            width: 32
+                            height: 32
+                            source: dockWin.resolveIconSource(modelData.appId, "")
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        width: modelData.activated ? 14 : 5
+                        height: 3.5
+                        radius: 2
+                        color: modelData.activated ? Theme.accent : Qt.rgba(1, 1, 1, 0.72)
+                    }
+
+                    MouseArea {
+                        id: dynMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: dockWin.activeSlotHovers += 1
+                        onExited: dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1)
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                dockWin.openContextMenu(dynSlot, {
+                                    mode: "unpinned",
+                                    appId: modelData.appId,
+                                    label: WayfireService.prettyAppName(modelData.appId, modelData.title),
+                                    icon: "",
+                                    toplevel: modelData
+                                });
+                                return;
+                            }
+                            if (mouse.button === Qt.MiddleButton) {
+                                modelData.close();
+                            } else {
+                                if (modelData.minimized) modelData.minimized = false;
+                                modelData.activate();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right utility divider
+            Rectangle {
+                width: 1
+                height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.glassBorderStrong
+            }
+
+            // Mission Control (Expo) Button
+            Item {
+                id: expoSlot
+                width: 42
+                height: 46
+                readonly property bool isHovered: expoMouse.containsMouse
+
+                Rectangle {
+                    visible: expoSlot.isHovered && !dockWin.menuOpen
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: expoBox.top
+                    anchors.bottomMargin: 10
+                    width: 108
+                    height: 24
+                    radius: Theme.radiusPill
+                    color: Theme.glassElevated
+                    border.width: 1
+                    border.color: Theme.glassBorderStrong
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Mission Control"
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        color: Theme.textPrimary
+                    }
+                }
+
+                Rectangle {
+                    id: expoBox
+                    width: 38
+                    height: 38
+                    radius: 11
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: expoSlot.isHovered ? 10 : 4
+                    scale: expoSlot.isHovered ? 1.15 : 1.0
+                    color: expoSlot.isHovered ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: expoSlot.isHovered ? Theme.accentBorder : Theme.glassBorder
+
+                    Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        icon: "view_cozy"
+                        size: 20
+                        color: expoSlot.isHovered ? Theme.accent : Theme.textPrimary
+                    }
+                }
+
+                MouseArea {
+                    id: expoMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: dockWin.activeSlotHovers += 1
+                    onExited: dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1)
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            dockWin.openContextMenu(expoSlot, { mode: "dock" });
+                        } else {
+                            WayfireService.toggleExpo();
+                        }
+                    }
+                }
+            }
+
+            // Launchpad / App Drawer Button
+            Item {
+                id: appsSlot
+                width: 42
+                height: 46
+                readonly property bool isHovered: appsMouse.containsMouse
+
+                Rectangle {
+                    visible: appsSlot.isHovered && !dockWin.menuOpen
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: appsBox.top
+                    anchors.bottomMargin: 10
+                    width: 84
+                    height: 24
+                    radius: Theme.radiusPill
+                    color: Theme.glassElevated
+                    border.width: 1
+                    border.color: Theme.glassBorderStrong
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Applications"
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        color: Theme.textPrimary
+                    }
+                }
+
+                Rectangle {
+                    id: appsBox
+                    width: 38
+                    height: 38
+                    radius: 11
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: appsSlot.isHovered ? 10 : 4
+                    scale: appsSlot.isHovered ? 1.15 : 1.0
+                    color: ShellState.activePopover === "spotlight" || appsSlot.isHovered ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: ShellState.activePopover === "spotlight" || appsSlot.isHovered ? Theme.accentBorder : Theme.glassBorder
+
+                    Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        icon: "apps"
+                        size: 21
+                        color: ShellState.activePopover === "spotlight" || appsSlot.isHovered ? Theme.accent : Theme.textPrimary
+                    }
+                }
+
+                MouseArea {
+                    id: appsMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: dockWin.activeSlotHovers += 1
+                    onExited: dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1)
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            dockWin.openContextMenu(appsSlot, { mode: "dock" });
+                        } else {
+                            ShellState.togglePopover("spotlight");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+}

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+link_item() {
+    local src="$1"
+    local dst="$2"
+    mkdir -p "$(dirname "$dst")"
+    if [ -L "$dst" ]; then
+        rm -f "$dst"
+    elif [ -e "$dst" ]; then
+        local backup="${dst}.bak.$(date +%Y%m%d%H%M%S)"
+        echo "Backing up existing $dst -> $backup"
+        mv "$dst" "$backup"
+    fi
+    ln -s "$src" "$dst"
+    echo "Linked $dst -> $src"
+}
+
+# 1. Build Qt6 Liquid Glass shader if qsb-qt6 is available
+if command -v qsb-qt6 >/dev/null 2>&1 || command -v qsb >/dev/null 2>&1; then
+    "$REPO_DIR/scripts/build-shaders.sh"
+fi
+
+# 2. Symlink user configs
+link_item "$REPO_DIR/config/wayfire.ini" "$HOME/.config/wayfire.ini"
+link_item "$REPO_DIR/config/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf"
+link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/wayfire-shell"
+
+# 3. Symlink helper scripts
+for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures; do
+    chmod +x "$REPO_DIR/bin/$script"
+    link_item "$REPO_DIR/bin/$script" "$HOME/.local/bin/$script"
+done
+
+echo ""
+echo "User configs & scripts linked!"
+echo "Optional system-level steps (run manually with sudo if setting up a fresh machine):"
+echo "  sudo install -Dm755 \"$REPO_DIR/session/wayfire-macos-session\" /usr/local/bin/wayfire-macos-session"
+echo "  sudo install -Dm644 \"$REPO_DIR/session/wayfire-macos.desktop\" /usr/share/wayland-sessions/wayfire-macos.desktop"
+echo "  sudo usermod -aG input \"\$USER\"   # required for 3-finger touchpad swipe-down"

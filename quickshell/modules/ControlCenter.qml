@@ -1,0 +1,505 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Widgets
+import "../services"
+import "../components"
+
+Item {
+    id: ccWin
+
+    required property var backdrop
+    required property bool revealed
+
+    visible: ShellState.activePopover === "control"
+
+    GlassCard {
+        id: card
+        anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight + 10
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        width: 348
+        implicitHeight: contentCol.implicitHeight + 32
+        radius: Theme.radiusLg
+        elevated: true
+        borderAlpha: 0.24
+        backdrop: ccWin.backdrop
+        opacity: ccWin.revealed ? 1.0 : 0.0
+        scale: ccWin.revealed ? 1.0 : 0.96
+        transformOrigin: Item.TopRight
+
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+
+        // Absorb clicks inside popover
+        MouseArea { anchors.fill: parent }
+
+        ColumnLayout {
+            id: contentCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 16
+            spacing: 12
+
+            // TOP UTILITY BAR (GNOME Quick Settings header)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    visible: SystemService.hasBattery
+                    implicitWidth: batRow.implicitWidth + 16
+                    implicitHeight: 30
+                    radius: Theme.radiusPill
+                    color: Theme.glassTile
+                    border.width: 1
+                    border.color: Theme.glassBorder
+
+                    Row {
+                        id: batRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        MaterialIcon {
+                            icon: SystemService.batteryIcon()
+                            size: 16
+                            color: SystemService.batteryCharging ? Theme.green : Theme.textPrimary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: SystemService.batteryPercent + "%" + (SystemService.batteryCharging ? " · Charging" : (SystemService.batteryWatts > 0.5 ? (" · " + SystemService.batteryWatts.toFixed(1) + "W") : ""))
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: Theme.textPrimary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Repeater {
+                    model: [
+                        { ic: "screenshot_region", act: "shot" },
+                        { ic: "settings", act: "settings" },
+                        { ic: "lock", act: "lock" }
+                    ]
+
+                    Rectangle {
+                        required property var modelData
+                        width: 30
+                        height: 30
+                        radius: 15
+                        color: hdrM.containsMouse ? Theme.glassTileHover : Theme.glassTile
+                        border.width: 1
+                        border.color: Theme.glassBorder
+
+                        MaterialIcon {
+                            anchors.centerIn: parent
+                            icon: modelData.ic
+                            size: 16
+                            color: Theme.textPrimary
+                        }
+
+                        MouseArea {
+                            id: hdrM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ShellState.closePopovers();
+                                if (modelData.act === "shot") Quickshell.execDetached([ShellState.homeDir + "/.local/bin/wf-screenshot", "area"]);
+                                else if (modelData.act === "settings") Quickshell.execDetached(["gnome-control-center"]);
+                                else if (modelData.act === "lock") Quickshell.execDetached(["hyprlock"]);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2x2 CONNECTIVITY & MODE PILLS (macOS + GNOME Quick Settings)
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 10
+
+                // Wi-Fi Tile
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 54
+                    radius: Theme.radiusMd
+                    color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? Theme.accentBorder : Theme.glassBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 10
+
+                        Rectangle {
+                            width: 32; height: 32; radius: 16
+                            color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? Theme.accent : Theme.glassTileHover
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                icon: SystemService.wifiIcon()
+                                size: 17
+                                color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? "#0e1118" : Theme.textPrimary
+                            }
+                        }
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: SystemService.ethernetConnected ? "Ethernet" : "Wi-Fi"
+                                font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: SystemService.ethernetConnected ? "Connected" : (SystemService.wifiEnabled ? (SystemService.wifiSsid || "On") : "Off")
+                                font.family: Theme.fontSans; font.pixelSize: 10
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight; width: parent.width
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: SystemService.toggleWifi()
+                    }
+                }
+
+                // Bluetooth Tile
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 54
+                    radius: Theme.radiusMd
+                    color: SystemService.btEnabled ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: SystemService.btEnabled ? Theme.accentBorder : Theme.glassBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 10
+
+                        Rectangle {
+                            width: 32; height: 32; radius: 16
+                            color: SystemService.btEnabled ? Theme.accent : Theme.glassTileHover
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                icon: SystemService.btEnabled ? "bluetooth" : "bluetooth_disabled"
+                                size: 17
+                                color: SystemService.btEnabled ? "#0e1118" : Theme.textPrimary
+                            }
+                        }
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: "Bluetooth"
+                                font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: SystemService.btEnabled ? (SystemService.btConnectedName || "On") : "Off"
+                                font.family: Theme.fontSans; font.pixelSize: 10
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight; width: parent.width
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: SystemService.toggleBluetooth()
+                    }
+                }
+
+                // Do Not Disturb Tile
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 54
+                    radius: Theme.radiusMd
+                    color: ShellState.dnd ? Qt.rgba(0.78, 0.47, 0.87, 0.25) : Theme.glassTile
+                    border.width: 1
+                    border.color: ShellState.dnd ? Theme.purple : Theme.glassBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 10
+
+                        Rectangle {
+                            width: 32; height: 32; radius: 16
+                            color: ShellState.dnd ? Theme.purple : Theme.glassTileHover
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                icon: ShellState.dnd ? "do_not_disturb_on" : "notifications"
+                                size: 17
+                                color: ShellState.dnd ? "#0e1118" : Theme.textPrimary
+                            }
+                        }
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: "Focus"
+                                font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: ShellState.dnd ? "Do Not Disturb" : "Alerts On"
+                                font.family: Theme.fontSans; font.pixelSize: 10
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight; width: parent.width
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.dnd = !ShellState.dnd
+                    }
+                }
+
+                // Power Profile Tile (GNOME style)
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 54
+                    radius: Theme.radiusMd
+                    color: SystemService.powerProfileName === "Performance" ? Qt.rgba(1.0, 0.61, 0.33, 0.22) : Theme.glassTile
+                    border.width: 1
+                    border.color: SystemService.powerProfileName === "Performance" ? Theme.orange : Theme.glassBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 10
+
+                        Rectangle {
+                            width: 32; height: 32; radius: 16
+                            color: SystemService.powerProfileName === "Performance"
+                                ? Theme.orange
+                                : (SystemService.powerProfileName === "Power Saver" ? Theme.green : Theme.glassTileHover)
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                icon: SystemService.powerProfileName === "Performance" ? "bolt" : (SystemService.powerProfileName === "Power Saver" ? "eco" : "speed")
+                                size: 17
+                                color: SystemService.powerProfileName === "Balanced" ? Theme.textPrimary : "#0e1118"
+                            }
+                        }
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: "Power"
+                                font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: SystemService.powerProfileName
+                                font.family: Theme.fontSans; font.pixelSize: 10
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight; width: parent.width
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: SystemService.cyclePowerProfile()
+                    }
+                }
+            }
+
+            // WAYFIRE & SHELL QUICK CHIPS
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 32
+                    radius: Theme.radiusPill
+                    color: ShellState.widgetsVisible ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: ShellState.widgetsVisible ? Theme.accentBorder : Theme.glassBorder
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        MaterialIcon { icon: "widgets"; size: 15; color: ShellState.widgetsVisible ? Theme.accent : Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: "Desktop Widgets"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.widgetsVisible = !ShellState.widgetsVisible
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 32
+                    radius: Theme.radiusPill
+                    color: ShellState.wobblyEnabled ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: ShellState.wobblyEnabled ? Theme.accentBorder : Theme.glassBorder
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        MaterialIcon { icon: "water"; size: 15; color: ShellState.wobblyEnabled ? Theme.accent : Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: "Wobbly FX"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleWobbly()
+                    }
+                }
+            }
+
+            // SLIDERS SECTION (Sound + Brightness)
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: slidersCol.implicitHeight + 22
+                radius: Theme.radiusMd
+                color: Theme.glassTile
+                border.width: 1
+                border.color: Theme.glassBorder
+
+                ColumnLayout {
+                    id: slidersCol
+                    anchors.fill: parent
+                    anchors.margins: 11
+                    spacing: 10
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Text {
+                            text: "Sound"
+                            font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
+                            color: Theme.textSecondary
+                        }
+                        PillSlider {
+                            Layout.fillWidth: true
+                            value: SystemService.volume
+                            maxValue: 1.0
+                            icon: SystemService.volumeIcon()
+                            muted: SystemService.muted
+                            fillColor: Theme.accent
+                            onMoved: v => SystemService.setVolume(v)
+                            onIconClicked: SystemService.toggleMute()
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: SystemService.hasBacklight
+                        Layout.fillWidth: true
+                        spacing: 5
+                        Text {
+                            text: "Display"
+                            font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
+                            color: Theme.textSecondary
+                        }
+                        PillSlider {
+                            Layout.fillWidth: true
+                            value: SystemService.brightness
+                            minValue: 0.05
+                            maxValue: 1.0
+                            icon: SystemService.brightness > 0.6 ? "brightness_high" : (SystemService.brightness > 0.3 ? "brightness_medium" : "brightness_low")
+                            fillColor: Theme.amber
+                            onMoved: v => SystemService.setBrightness(v)
+                        }
+                    }
+                }
+            }
+
+            // NOW PLAYING MINI CARD (when media player present)
+            Rectangle {
+                visible: SystemService.hasActiveMedia
+                Layout.fillWidth: true
+                height: 66
+                radius: Theme.radiusMd
+                color: Theme.glassTile
+                border.width: 1
+                border.color: Theme.glassBorder
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 10
+
+                    ClippingRectangle {
+                        width: 46; height: 46; radius: 10
+                        color: Theme.glassTileHover
+                        Image {
+                            anchors.fill: parent
+                            source: SystemService.mediaArtUrl
+                            fillMode: Image.PreserveAspectCrop
+                            visible: SystemService.mediaArtUrl !== ""
+                        }
+                        MaterialIcon {
+                            anchors.centerIn: parent
+                            visible: SystemService.mediaArtUrl === ""
+                            icon: "music_note"; size: 22; color: Theme.accent
+                        }
+                    }
+
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text {
+                            text: SystemService.mediaTitle
+                            font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold
+                            color: Theme.textPrimary; elide: Text.ElideRight; width: parent.width
+                        }
+                        Text {
+                            text: SystemService.mediaArtist
+                            font.family: Theme.fontSans; font.pixelSize: 11
+                            color: Theme.textSecondary; elide: Text.ElideRight; width: parent.width
+                        }
+                    }
+
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                { ic: "skip_previous", act: "prev" },
+                                { ic: SystemService.mediaPlaying ? "pause" : "play_arrow", act: "toggle" },
+                                { ic: "skip_next", act: "next" }
+                            ]
+                            Rectangle {
+                                required property var modelData
+                                width: 28; height: 28; radius: 14
+                                color: mpM.containsMouse ? Theme.glassTileHover : "transparent"
+                                MaterialIcon { anchors.centerIn: parent; icon: modelData.ic; size: 18; color: Theme.textPrimary }
+                                MouseArea {
+                                    id: mpM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const p = SystemService.activePlayer;
+                                        if (!p) return;
+                                        if (modelData.act === "prev") p.previous();
+                                        else if (modelData.act === "next") p.next();
+                                        else p.togglePlaying();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

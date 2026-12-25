@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE="${1:-area}"
+DIR="$HOME/Pictures/Screenshots"
+mkdir -p "$DIR"
+FILE="$DIR/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
+
+if [ "$MODE" = "area" ]; then
+    GEOM="$(slurp -b 0b0d1488 -c 78b4ffdd -w 2 2>/dev/null || true)"
+    [ -z "$GEOM" ] && exit 0
+    grim -g "$GEOM" "$FILE"
+else
+    grim "$FILE"
+fi
+
+wl-copy < "$FILE"
+notify-send -a "Screenshot" -i "$FILE" "Screenshot Captured" "Saved to ~/Pictures/Screenshots and copied to clipboard."
