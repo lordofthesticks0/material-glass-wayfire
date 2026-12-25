@@ -298,7 +298,7 @@ Singleton {
         command: ["python3", "-c",
             "import os, sys; p=sys.argv[1]\n" +
             "if os.path.isfile(p): print(open(p).read(), end='')\n" +
-            "else: print('• Super + Space → Spotlight\\n• Super + A → Mission Control\\n• Super + W → Toggle Widgets\\n• 3-finger swipe → Switch Spaces\\n• 3-finger swipe down → All Windows', end='')",
+            "else: print('• Super + Space → Spotlight\\n• Super + A → Mission Control\\n• Super + W → Toggle Widgets\\n• 3-finger swipe → Switch Spaces\\n• 3-finger swipe up → All Windows', end='')",
             root.notePath]
         running: true
         stdout: StdioCollector {

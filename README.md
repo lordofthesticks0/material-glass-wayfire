@@ -19,7 +19,7 @@ material-glass/
 │   ├── wf-ipc                   # Wayfire UNIX socket IPC client
 │   ├── wf-wallpaper             # Wallpaper switcher & persistence (swaybg)
 │   ├── wf-screenshot            # Area/full screenshot helper (slurp + grim + wl-copy)
-│   └── wf-touchpad-gestures     # 3-finger touchpad swipe-down daemon (libinput -> scale-all)
+│   └── wf-touchpad-gestures     # 3-finger touchpad swipe-up daemon (libinput -> scale-all)
 ├── session/                     # GDM Wayland session launcher & desktop entry
 │   ├── material-glass-session
 │   └── material-glass.desktop
@@ -40,7 +40,7 @@ After editing `quickshell/shaders/liquid_glass.frag`, rebuild the Qt 6 shader bu
 ./scripts/build-shaders.sh
 ```
 
-### Touchpad 3-Finger Swipe Down (All Windows)
+### Touchpad 3-Finger Swipe Up (All Windows)
 
 `wf-touchpad-gestures` reads touchpad swipe events via `libinput debug-events`. Grant access once and re-login:
 

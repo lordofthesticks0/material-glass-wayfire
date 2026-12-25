@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight 3-finger touchpad swipe-down daemon for Wayfire (calls wf-ipc scale-all).
+"""Lightweight 3-finger touchpad swipe-up daemon for Wayfire (calls wf-ipc scale-all).
 
 Requires read access to /dev/input/event* (user in the `input` group):
     sudo usermod -aG input "$USER"   # then log out & back in
@@ -12,13 +12,12 @@ import sys
 import time
 
 WF_IPC = os.path.expanduser("~/.local/bin/wf-ipc")
-SWIPE_DY_THRESHOLD = 38.0
-VERTICAL_RATIO = 1.6
+SWIPE_DY_THRESHOLD = 28.0
+VERTICAL_RATIO = 1.4
 COOLDOWN_SEC = 0.45
 
 BEGIN_RE = re.compile(r"GESTURE_SWIPE_BEGIN\s+\S+\s+(\d+)")
-UPDATE_RE = re.compile(r"GESTURE_SWIPE_UPDATE\s+\S+\s+(\d+)\s+(-?[\d.]+)/\s*(-?[\d.]+)")
-END_RE = re.compile(r"GESTURE_SWIPE_END\s+\S+\s+(\d+)")
+UPDATE_RE = re.compile(r"GESTURE_SWIPE_UPDATE\s+\S+\s+(\d+)\s+(-?[\d.]+)\s*/\s*(-?[\d.]+)")
 
 
 def trigger_scale_all():
@@ -36,8 +35,11 @@ def main():
         sys.stderr.write("wf-touchpad-gestures: libinput not found\n")
         return 1
 
+    stdbuf = shutil.which("stdbuf")
+    cmd = [stdbuf, "-oL", libinput, "debug-events"] if stdbuf else [libinput, "debug-events"]
+
     proc = subprocess.Popen(
-        [libinput, "debug-events"],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -66,8 +68,9 @@ def main():
                     acc_x += dx
                     acc_y += dy
                     now = time.monotonic()
+                    # Negative dy = 3-finger swipe UP (macOS / GNOME / Windows style)
                     if (
-                        acc_y >= SWIPE_DY_THRESHOLD
+                        acc_y <= -SWIPE_DY_THRESHOLD
                         and abs(acc_y) > abs(acc_x) * VERTICAL_RATIO
                         and (now - last_fire) >= COOLDOWN_SEC
                     ):
