@@ -24,7 +24,7 @@ PanelWindow {
     color: "transparent"
 
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "wayfire-shell-dock"
+    WlrLayershell.namespace: "material-glass-dock"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     // Auto-hide state

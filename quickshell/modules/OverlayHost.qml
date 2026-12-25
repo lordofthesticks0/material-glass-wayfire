@@ -30,7 +30,7 @@ PanelWindow {
     property string revealedPopover: ""
 
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "wayfire-shell-popover"
+    WlrLayershell.namespace: "material-glass-popover"
     WlrLayershell.keyboardFocus: ShellState.activePopover === "spotlight"
         ? WlrKeyboardFocus.Exclusive
         : (hasModalPopover ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)

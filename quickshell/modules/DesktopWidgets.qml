@@ -33,7 +33,7 @@ PanelWindow {
     visible: true
 
     WlrLayershell.layer: WlrLayer.Bottom
-    WlrLayershell.namespace: "wayfire-shell-widget"
+    WlrLayershell.namespace: "material-glass-widget"
     WlrLayershell.keyboardFocus: ShellState.widgetsVisible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     LiquidGlassBackdrop {

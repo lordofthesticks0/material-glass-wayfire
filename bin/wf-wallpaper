@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STATE_DIR="$HOME/.local/state/wayfire-shell"
+STATE_DIR="$HOME/.local/state/material-glass"
 STATE_FILE="$STATE_DIR/wallpaper"
 mkdir -p "$STATE_DIR"
 

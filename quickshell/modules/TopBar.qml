@@ -24,7 +24,7 @@ PanelWindow {
     color: "transparent"
 
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "wayfire-shell-bar"
+    WlrLayershell.namespace: "material-glass-bar"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     LiquidGlassBackdrop {
@@ -35,7 +35,7 @@ PanelWindow {
         blurMax: 14
     }
 
-    // Liquid Glass macOS + GNOME top bar surface
+    // Material Glass top bar surface
     GlassCard {
         id: barSurface
         anchors.fill: parent

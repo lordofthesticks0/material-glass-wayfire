@@ -33,7 +33,7 @@ ShellRoot {
         }
     }
 
-    // IPC endpoints triggered by Wayfire keybinds (qs -c wayfire-shell ipc call shell <method>)
+    // IPC endpoints triggered by Wayfire keybinds (qs -c material-glass ipc call shell <method>)
     IpcHandler {
         target: "shell"
 

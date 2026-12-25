@@ -37,7 +37,7 @@ Singleton {
     property string noteText: ""
 
     readonly property string homeDir: Quickshell.env("HOME") || "/home/lordofthesticks"
-    readonly property string stateDir: homeDir + "/.local/state/wayfire-shell"
+    readonly property string stateDir: homeDir + "/.local/state/material-glass"
     readonly property string notePath: stateDir + "/notes.txt"
     readonly property string pinnedPath: stateDir + "/pinned-apps.json"
     readonly property string settingsPath: stateDir + "/settings.json"

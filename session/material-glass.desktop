@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Wayfire (Material Glass)
+Comment=Material Glass — Wayfire compositor with Quickshell Liquid Glass UI
+Exec=/usr/local/bin/material-glass-session
+TryExec=wayfire
+Type=Application
+DesktopNames=Wayfire;wlroots

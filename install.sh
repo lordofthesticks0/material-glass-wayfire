@@ -26,7 +26,7 @@ fi
 # 2. Symlink user configs
 link_item "$REPO_DIR/config/wayfire.ini" "$HOME/.config/wayfire.ini"
 link_item "$REPO_DIR/config/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf"
-link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/wayfire-shell"
+link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/material-glass"
 
 # 3. Symlink helper scripts
 for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures; do
@@ -37,6 +37,6 @@ done
 echo ""
 echo "User configs & scripts linked!"
 echo "Optional system-level steps (run manually with sudo if setting up a fresh machine):"
-echo "  sudo install -Dm755 \"$REPO_DIR/session/wayfire-macos-session\" /usr/local/bin/wayfire-macos-session"
-echo "  sudo install -Dm644 \"$REPO_DIR/session/wayfire-macos.desktop\" /usr/share/wayland-sessions/wayfire-macos.desktop"
+echo "  sudo install -Dm755 \"$REPO_DIR/session/material-glass-session\" /usr/local/bin/material-glass-session"
+echo "  sudo install -Dm644 \"$REPO_DIR/session/material-glass.desktop\" /usr/share/wayland-sessions/material-glass.desktop"
 echo "  sudo usermod -aG input \"\$USER\"   # required for 3-finger touchpad swipe-down"

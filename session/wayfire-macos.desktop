@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Wayfire (macOS + GNOME)
-Comment=Wayfire compositor with macOS-meets-GNOME Quickshell & desktop widgets
-Exec=/usr/local/bin/wayfire-macos-session
-TryExec=wayfire
-Type=Application
-DesktopNames=Wayfire;wlroots
