@@ -104,8 +104,6 @@ PanelWindow {
         id: dockBackdrop
         targetScreen: dockWin.targetScreen
         useScreencopy: true
-        blurStrength: 0.82
-        blurMax: 24
         onCaptured: {
             if (dockWin.pointerInside && !dockWin.dockRevealed) {
                 revealDelayTimer.stop();
@@ -273,12 +271,7 @@ PanelWindow {
             color: Theme.dockBg
             borderAlpha: 0.24
             backdrop: dockBackdrop
-            refThickness: 16.0
-            refFactor: 1.50
-            refDistance: 0.038
-            refDispersion: 9.0
-            edgeClarity: 0.74
-            glareFactor: 0.78
+            surface: "dock"
             windowOffsetX: (dockBackdrop.screenW - dockWin.width) * 0.5
             windowOffsetY: dockBackdrop.screenH - dockWin.height + dockSlide.y
 

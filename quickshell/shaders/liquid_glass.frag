@@ -1,9 +1,14 @@
 #version 440
 
 // Qt6 Liquid Glass Fragment Shader
-// Ported from https://github.com/lordofthesticks0/liquid-glass-canvas
-// Curved bezel: Snell's-law refraction + RGB chromatic dispersion + LCH Fresnel + LCH glare.
-// Flat center: airy micro-frosted transparent glass matching the bezel seamlessly.
+// Faithfully ported from https://github.com/iyinchao/liquid-glass-studio
+// Includes:
+// - Apple G2 continuous-curvature rounded rectangle SDF (cubic transitions + arc)
+// - Snell's-law curved bevel refraction + RGB chromatic dispersion
+// - Variable-radius blur (blurRadius 0..200) & blurEdge toggle
+// - Self-refracted drop shadow, LCH Fresnel, dual-sided LCH Glare
+// - Directional double-angle perimeter/gradient darkEdge rim
+// - Full STEP 0..9 debug visualization modes
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -12,34 +17,60 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     float cornerRadius;
-    float shapeRoundness;
     float refThickness;
+    float refDistance;
 
     vec2 itemSize;
     vec2 screenSize;
 
     vec4 uvRect;
     vec4 tintColor;
+    vec4 cornerHorizontal;
+    vec4 cornerVertical;
 
     float refFactor;
-    float refDistance;
     float refDispersion;
-    float fresnelRange;
+    float blurRadius;
+    float blurEdge;
 
+    float fresnelRange;
     float fresnelHardness;
     float fresnelFactor;
     float glareRange;
-    float glareHardness;
 
+    float glareHardness;
     float glareFactor;
     float glareConvergence;
     float glareOppositeFactor;
-    float glareAngleRad;
 
-    float edgeClarity;
-    float borderAlpha;
+    float glareAngleRad;
+    float darkEdgeWidth;
+    float darkEdgeFactor;
+    float darkEdgeSoftness;
+
+    float darkEdgeFade;
+    float darkEdgeRange;
+    float darkEdgeLighting;
+    float adaptiveScrim;
+
+    vec2 shadowPosition;
+    float shadowFactor;
+    float shadowExpand;
+
     float hasBackdrop;
     float barMode;
+    float stepMode;
+    float dpr;
+
+    vec4 lightPos1;      // (screenUvX, screenUvY, weight, zElevation)
+    vec4 lightPos2;      // (screenUvX, screenUvY, weight, zElevation)
+    vec4 lightColor1;    // (r, g, b, colorStrength)
+    vec4 lightColor2;    // (r, g, b, lightMode: 0=static angle, 1=positional)
+
+    vec4 envRimParams;   // (enabled, strength, sampleRadiusPx, saturation)
+    vec4 hemiParams;     // (enabled, skyStrength, groundDarken, accentRimStrength)
+    vec4 accentColor;    // (r, g, b, pointerSurfaceBloom)
+    vec4 pointerState;   // (localX_px, localY_px, activeAlpha * strength, radiusPx)
 };
 
 layout(binding = 1) uniform sampler2D bgTex;
@@ -49,44 +80,205 @@ const float PI = 3.14159265359;
 const float N_R = 1.0 - 0.02;
 const float N_G = 1.0;
 const float N_B = 1.0 + 0.02;
+const float NORM_SCALE = 1.414213562; // Matches liquid-glass-studio's sqrt(2) normal scale
 
 float safeAsin(float x) {
     return asin(clamp(x, -1.0, 1.0));
 }
 
 float vec2ToAngle(vec2 v) {
+    if (dot(v, v) < 1e-12) return 0.0;
     float angle = atan(v.y, v.x);
     if (angle < 0.0) angle += 2.0 * PI;
     return angle;
 }
 
-float superellipseCornerSDF(vec2 p, float r, float n) {
-    p = max(abs(p), vec2(1e-5));
-    float v = pow(pow(p.x, n) + pow(p.y, n), 1.0 / n);
-    return v - r;
+vec3 hsv2rgb(vec3 c) {
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
 
-float roundedRectSDF(vec2 p, vec2 size, float cr, float n) {
-    vec2 halfSize = size * 0.5;
-    vec2 d = abs(p) - halfSize;
-    if (cr > 0.5 && d.x > -cr && d.y > -cr) {
-        vec2 cornerCenter = sign(p) * (halfSize - vec2(cr));
-        return superellipseCornerSDF(p - cornerCenter, cr, n);
+vec3 vec2ToRgb(vec2 v) {
+    float hue = vec2ToAngle(v) / (2.0 * PI);
+    return hsv2rgb(vec3(hue, 1.0, 1.0));
+}
+
+// -----------------------------------------------------------------------------
+// Apple G2 Continuous Rounded Rectangle SDF (from liquid-glass-studio lib/sdf.glsl)
+// -----------------------------------------------------------------------------
+vec2 transitionPosition(float t, vec4 k) {
+    return vec2(k.x * (6.0 * t - 3.0 * t * t) + k.y * t * t * t, k.z * t * t * t);
+}
+
+vec2 transitionTangent(float t, vec4 k) {
+    return vec2(6.0 * k.x * (1.0 - t) + 3.0 * k.y * t * t, 3.0 * k.z * t * t);
+}
+
+vec2 transitionDistance(vec2 p, vec4 k) {
+    vec2 end = vec2(3.0 * k.x + k.y, k.z);
+    float low = 0.0;
+    float high = 1.0;
+    float t = 0.0;
+    float best = 1e30;
+    vec2 previous = vec2(0.0);
+
+    for (int i = 0; i < 8; i++) {
+        float from = float(i) / 8.0;
+        vec2 nextPoint = transitionPosition(from + 0.125, k);
+        vec2 edge = nextPoint - previous;
+        float along = clamp(dot(p - previous, edge) / max(dot(edge, edge), 1e-12), 0.0, 1.0);
+        vec2 delta = p - mix(previous, nextPoint, along);
+        float distSq = dot(delta, delta);
+        if (distSq < best) {
+            best = distSq;
+            t = from + along / 8.0;
+            low = max(0.0, from - 0.125);
+            high = min(1.0, from + 0.25);
+        }
+        previous = nextPoint;
     }
-    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+
+    for (int i = 0; i < 10; i++) {
+        vec2 offset = transitionPosition(t, k) - p;
+        vec2 tangent = transitionTangent(t, k);
+        float f = dot(offset, tangent);
+        if (f > 0.0) high = t;
+        else low = t;
+        vec2 second = vec2(-6.0 * k.x + 6.0 * k.y * t, 6.0 * k.z * t);
+        float derivative = dot(tangent, tangent) + dot(offset, second);
+        float next = t - f / max(derivative, 1e-8);
+        if (abs(next - t) < 5e-7) break;
+        if (next <= low || next >= high || derivative <= 0.0) next = 0.5 * (low + high);
+        t = next;
+    }
+
+    vec2 offset = p - transitionPosition(t, k);
+    vec2 tangent = transitionTangent(t, k);
+    vec2 result = vec2(dot(offset, offset), dot(offset, vec2(tangent.y, -tangent.x)));
+    if (dot(p, p) < result.x) result = vec2(dot(p, p), -p.y);
+    vec2 endOffset = p - end;
+    if (dot(endOffset, endOffset) < result.x) {
+        result = vec2(dot(endOffset, endOffset), dot(endOffset, vec2(k.z, -k.y)));
+    }
+    return result;
 }
 
-vec2 getSurfaceNormal(vec2 p, vec2 size, float cr, float n) {
-    float eps = 0.75;
-    float dx = roundedRectSDF(p + vec2(eps, 0.0), size, cr, n)
-             - roundedRectSDF(p - vec2(eps, 0.0), size, cr, n);
-    float dy = roundedRectSDF(p + vec2(0.0, eps), size, cr, n)
-             - roundedRectSDF(p - vec2(0.0, eps), size, cr, n);
+float continuousRoundedRectSDF(vec2 p, vec2 halfSize, float radius, vec4 topK, vec4 sideK) {
+    p = abs(p);
+    if (radius < 1e-5) {
+        vec2 d = p - halfSize;
+        return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+    }
+    p /= radius;
+    halfSize /= radius;
+
+    vec2 start = max(halfSize - vec2(1.0) - vec2(topK.w, sideK.w), vec2(0.0));
+    vec2 topOffset = p - vec2(clamp(p.x, 0.0, start.x), halfSize.y);
+    vec2 nearest = vec2(dot(topOffset, topOffset), topOffset.y);
+    vec2 sideOffset = p - vec2(halfSize.x, clamp(p.y, 0.0, start.y));
+    if (dot(sideOffset, sideOffset) < nearest.x) {
+        nearest = vec2(dot(sideOffset, sideOffset), sideOffset.x);
+    }
+
+    vec2 radial = p - (halfSize - vec2(1.0));
+    vec2 sideNormal = vec2(1.0, 0.0);
+    vec2 topNormal = vec2(0.0, 1.0);
+    if (sideK.z > 0.0) sideNormal = normalize(vec2(sideK.y, sideK.z));
+    if (topK.z > 0.0) topNormal = normalize(vec2(topK.z, topK.y));
+
+    bool inArcCone = radial.x >= 0.0 && radial.y >= 0.0 &&
+        sideNormal.x * radial.y - sideNormal.y * radial.x > 0.0 &&
+        radial.x * topNormal.y - radial.y * topNormal.x > 0.0;
+    vec2 circlePoint = inArcCone && dot(radial, radial) >= 1e-12
+        ? radial / max(length(radial), 1e-7)
+        : (dot(radial, sideNormal) >= dot(radial, topNormal) ? sideNormal : topNormal);
+    vec2 circleOffset = radial - circlePoint;
+    vec2 circleCandidate = vec2(dot(circleOffset, circleOffset), dot(circleOffset, circlePoint));
+    if (circleCandidate.x < nearest.x) nearest = circleCandidate;
+
+    if (topK.z > 0.0) {
+        vec2 query = vec2(p.x - start.x, halfSize.y - p.y);
+        vec2 extent = vec2(3.0 * topK.x + topK.y, topK.z);
+        vec2 boxOffset = max(max(-query, query - extent), vec2(0.0));
+        if (dot(boxOffset, boxOffset) < nearest.x) {
+            vec2 candidate = transitionDistance(query, topK);
+            if (candidate.x < nearest.x) nearest = candidate;
+        }
+    }
+    if (sideK.z > 0.0) {
+        vec2 query = vec2(p.y - start.y, halfSize.x - p.x);
+        vec2 extent = vec2(3.0 * sideK.x + sideK.y, sideK.z);
+        vec2 boxOffset = max(max(-query, query - extent), vec2(0.0));
+        if (dot(boxOffset, boxOffset) < nearest.x) {
+            vec2 candidate = transitionDistance(query, sideK);
+            if (candidate.x < nearest.x) nearest = candidate;
+        }
+    }
+
+    float dist = sqrt(max(nearest.x, 0.0)) * radius;
+    return nearest.y >= 0.0 ? dist : -dist;
+}
+
+vec2 getSurfaceNormal(vec2 p, vec2 halfSize, float cr, vec4 topK, vec4 sideK) {
+    float eps = 0.5;
+    float dx = continuousRoundedRectSDF(p + vec2(eps, 0.0), halfSize, cr, topK, sideK)
+             - continuousRoundedRectSDF(p - vec2(eps, 0.0), halfSize, cr, topK, sideK);
+    float dy = continuousRoundedRectSDF(p + vec2(0.0, eps), halfSize, cr, topK, sideK)
+             - continuousRoundedRectSDF(p - vec2(0.0, eps), halfSize, cr, topK, sideK);
     vec2 g = vec2(dx, dy);
     float len = length(g);
-    return len > 1e-5 ? (g / len) : vec2(0.0, -1.0);
+    return len > 1e-6 ? (g / len) : vec2(0.0, 1.0);
 }
 
+// -----------------------------------------------------------------------------
+// Seam-free Double-Angle Perimeter Phase for darkEdge (matches contourUtils.ts)
+// -----------------------------------------------------------------------------
+vec2 doublePhase(vec2 v, float denominator) {
+    return vec2(v.x * v.x - v.y * v.y, 2.0 * v.x * v.y) / max(denominator, 1e-12);
+}
+
+vec2 rectPerimeterPhase(vec2 p, vec2 halfSize, float r, vec4 topK, vec4 sideK, out float arcRate) {
+    vec2 q = abs(p);
+    float sx = max(0.0, halfSize.x - r * (1.0 + topK.w));
+    float sy = max(0.0, halfSize.y - r * (1.0 + sideK.w));
+
+    float cornerLen = 0.0;
+    if (r > 0.001) {
+        float aS = sideK.z > 0.0 ? atan(sideK.z, sideK.y) : 0.0;
+        float aT = topK.z > 0.0 ? atan(topK.z, topK.y) : 0.0;
+        float arcL = r * max(0.0, 0.5 * PI - aS - aT);
+        float transS = sideK.z > 0.0 ? r * length(vec2(3.0 * sideK.x + sideK.y, sideK.z)) * 1.015 : 0.0;
+        float transT = topK.z > 0.0 ? r * length(vec2(3.0 * topK.x + topK.y, topK.z)) * 1.015 : 0.0;
+        cornerLen = transS + arcL + transT;
+    }
+
+    float Q = max(sy + cornerLen + sx, 1e-4);
+    float sQ;
+    if (q.y <= sy && (q.x - sx) >= (q.y - sy)) {
+        sQ = q.y;
+    } else if (q.x <= sx && (q.y - sy) >= (q.x - sx)) {
+        sQ = Q - q.x;
+    } else {
+        float phi = atan(max(q.y - sy, 0.0), max(q.x - sx, 0.0));
+        sQ = sy + (phi / (0.5 * PI)) * cornerLen;
+    }
+
+    float s;
+    if (p.x >= 0.0 && p.y >= 0.0) s = sQ;
+    else if (p.x < 0.0 && p.y >= 0.0) s = 2.0 * Q - sQ;
+    else if (p.x < 0.0 && p.y < 0.0) s = 2.0 * Q + sQ;
+    else s = 4.0 * Q - sQ;
+
+    float fraction = s / (4.0 * Q);
+    arcRate = 1.0 / Q;
+    float phase = 4.0 * PI * fraction;
+    return vec2(cos(phase), sin(phase));
+}
+
+// -----------------------------------------------------------------------------
+// sRGB <-> LCH Color Space Conversions (from liquid-glass-studio lib/color.glsl)
+// -----------------------------------------------------------------------------
 const vec3 D65_WHITE = vec3(0.95045592705, 1.0, 1.08905775076);
 const mat3 RGB_TO_XYZ_M = mat3(
     0.4124, 0.3576, 0.1805,
@@ -140,18 +332,29 @@ vec3 lchToSRGB(vec3 lch) {
     return clamp(rgbToSRGB(xyz * XYZ_TO_RGB_M), 0.0, 1.0);
 }
 
-// Fast 17-tap 2-ring Gaussian disk blur in shader space on top of blurredBgTex
-// (with automatic fallback to bgTex if blurredBgTex is empty) for silky ~28px frost
+// -----------------------------------------------------------------------------
+// Variable-Radius Frosted Blur + Chromatic RGB Dispersion
+// -----------------------------------------------------------------------------
 vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
-    vec2 px = vec2(1.0) / max(screenSize, vec2(1.0));
-    vec4 centerBlur = texture(blurredBgTex, clamp(baseUV, vec2(0.001), vec2(0.999)));
-    bool useBlurTex = (centerBlur.a > 0.05);
+    vec2 cUV = clamp(baseUV, vec2(0.001), vec2(0.999));
+    if (radiusPx <= 0.05) {
+        return texture(bgTex, cUV).rgb;
+    }
 
-    vec3 acc = (useBlurTex ? centerBlur.rgb : texture(bgTex, clamp(baseUV, vec2(0.001), vec2(0.999))).rgb) * 0.16;
+    vec4 centerBlur = texture(blurredBgTex, cUV);
+    bool useBlurTex = (centerBlur.a > 0.05);
+    float diskRadius = clamp(radiusPx * 0.85, 0.0, 44.0);
+
+    if (diskRadius < 1.0) {
+        vec3 sharpCol = texture(bgTex, cUV).rgb;
+        return useBlurTex ? mix(sharpCol, centerBlur.rgb, diskRadius) : sharpCol;
+    }
+
+    vec2 px = vec2(1.0) / max(screenSize, vec2(1.0));
+    vec3 acc = (useBlurTex ? centerBlur.rgb : texture(bgTex, cUV).rgb) * 0.16;
     float wSum = 0.16;
 
-    // Inner ring (8 taps at 0.48 * radiusPx)
-    float r1 = radiusPx * 0.48;
+    float r1 = diskRadius * 0.48;
     for (int i = 0; i < 8; i++) {
         float ang = float(i) * (PI * 0.25);
         vec2 uv = clamp(baseUV + vec2(cos(ang), sin(ang)) * r1 * px, vec2(0.001), vec2(0.999));
@@ -160,8 +363,7 @@ vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
         wSum += 0.065;
     }
 
-    // Outer ring (8 taps offset by 22.5 deg at 1.0 * radiusPx)
-    float r2 = radiusPx;
+    float r2 = diskRadius;
     for (int i = 0; i < 8; i++) {
         float ang = float(i) * (PI * 0.25) + (PI * 0.125);
         vec2 uv = clamp(baseUV + vec2(cos(ang), sin(ang)) * r2 * px, vec2(0.001), vec2(0.999));
@@ -173,46 +375,51 @@ vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
     return acc / wSum;
 }
 
-vec3 sampleDispersion(vec2 baseUV, float blurMixRate, vec2 offset, float dispFactor) {
+vec3 sampleDispersion(vec2 baseUV, float blurMixRate, vec2 offset, float dispFactor, float radiusPx) {
     vec2 uvR = clamp(baseUV + offset * (1.0 - (N_R - 1.0) * dispFactor), vec2(0.001), vec2(0.999));
     vec2 uvG = clamp(baseUV + offset * (1.0 - (N_G - 1.0) * dispFactor), vec2(0.001), vec2(0.999));
     vec2 uvB = clamp(baseUV + offset * (1.0 - (N_B - 1.0) * dispFactor), vec2(0.001), vec2(0.999));
 
-    float bgR = texture(bgTex, uvR).r;
-    float bgG = texture(bgTex, uvG).g;
-    float bgB = texture(bgTex, uvB).b;
+    vec3 sharpCol = vec3(
+        texture(bgTex, uvR).r,
+        texture(bgTex, uvG).g,
+        texture(bgTex, uvB).b
+    );
 
+    if (radiusPx <= 0.05 || blurMixRate <= 0.001) {
+        return sharpCol;
+    }
+
+    // Center G frosted sample + fast RGB dispersion deltas from blurredBgTex
+    vec3 frostG = sampleFrosted(uvG, radiusPx);
     vec4 bR = texture(blurredBgTex, uvR);
     vec4 bG = texture(blurredBgTex, uvG);
     vec4 bB = texture(blurredBgTex, uvB);
+    float rShift = (bR.a > 0.05 && bG.a > 0.05) ? (bR.r - bG.r) : (sharpCol.r - sharpCol.g);
+    float bShift = (bB.a > 0.05 && bG.a > 0.05) ? (bB.b - bG.b) : (sharpCol.b - sharpCol.g);
+    vec3 blurCol = clamp(vec3(frostG.r + rShift, frostG.g, frostG.b + bShift), 0.0, 1.0);
 
-    float blurR = bR.a > 0.05 ? bR.r : bgR;
-    float blurG = bG.a > 0.05 ? bG.g : bgG;
-    float blurB = bB.a > 0.05 ? bB.b : bgB;
-
-    return vec3(
-        mix(bgR, blurR, blurMixRate),
-        mix(bgG, blurG, blurMixRate),
-        mix(bgB, blurB, blurMixRate)
-    );
+    return mix(sharpCol, blurCol, clamp(blurMixRate, 0.0, 1.0));
 }
 
 void main() {
     vec2 safeSize = max(itemSize, vec2(2.0));
-    vec2 p = (qt_TexCoord0 - 0.5) * safeSize;
-    float cr = min(cornerRadius, min(safeSize.x, safeSize.y) * 0.5);
+    vec2 halfSize = safeSize * 0.5;
+    // WebGL Y-up local pixel coordinates so glareAngle, darkEdge, and shadowPosition match liquid-glass-studio 1:1
+    vec2 p = vec2((qt_TexCoord0.x - 0.5) * safeSize.x, (0.5 - qt_TexCoord0.y) * safeSize.y);
+    float cr = min(cornerRadius, min(halfSize.x, halfSize.y));
 
     float sdf;
     vec2 normal;
     if (barMode > 0.5) {
-        sdf = p.y - safeSize.y * 0.5;
-        normal = vec2(0.0, 1.0);
+        sdf = -(p.y + halfSize.y);
+        normal = vec2(0.0, -1.0);
     } else {
-        sdf = roundedRectSDF(p, safeSize, cr, max(shapeRoundness, 2.0));
-        normal = getSurfaceNormal(p, safeSize, cr, max(shapeRoundness, 2.0));
+        sdf = continuousRoundedRectSDF(p, halfSize, cr, cornerHorizontal, cornerVertical);
+        normal = getSurfaceNormal(p, halfSize, cr, cornerHorizontal, cornerVertical);
     }
 
-    float shapeAlpha = barMode > 0.5 ? 1.0 : (1.0 - smoothstep(-0.8, 0.8, sdf));
+    float shapeAlpha = barMode > 0.5 ? 1.0 : (1.0 - smoothstep(-0.75, 0.75, sdf));
     if (shapeAlpha <= 0.001) {
         fragColor = vec4(0.0);
         return;
@@ -221,58 +428,79 @@ void main() {
     vec2 bgUV = mix(uvRect.xy, uvRect.zw, qt_TexCoord0);
     float nmerged = max(-sdf, 0.0);
 
-    // Snell's Law curved bezel refraction (liquid-glass-canvas STEP 9)
-    float effThickness = max(refThickness, 1.0);
-    float edgeH = clamp(nmerged / effThickness, 0.0, 1.0);
-    float x_R_ratio = 1.0 - edgeH;
+    // Exact liquid-glass-studio Snell's Law curved bezel refraction
+    float effThickness = max(refThickness, 0.5);
+    float x_R_ratio = 1.0 - nmerged / effThickness;
     float thetaI = safeAsin(x_R_ratio * x_R_ratio);
-    float thetaT = safeAsin((1.0 / max(refFactor, 1.01)) * sin(thetaI));
+    float thetaT = safeAsin((1.0 / max(refFactor, 1.001)) * sin(thetaI));
     float edgeFactor = (nmerged >= effThickness) ? 0.0 : (-tan(thetaT - thetaI));
 
+    // Debug STEP modes 0..4 (matching liquid-glass-studio)
+    int stepInt = int(stepMode + 0.5);
+    if (stepInt <= 0) {
+        vec3 col = vec3(nmerged / max(min(halfSize.x, halfSize.y), 1.0)) * 2.0;
+        col = mix(col, vec3(1.0), 1.0 - smoothstep(0.0, 1.5, abs(sdf)));
+        fragColor = vec4(col * shapeAlpha, shapeAlpha) * qt_Opacity;
+        return;
+    } else if (stepInt == 1) {
+        vec3 col = vec3(0.65, 0.85, 1.0);
+        col *= 1.0 - exp(-0.03 * nmerged);
+        col *= 0.6 + 0.4 * smoothstep(-0.5, 0.5, cos(0.5 * nmerged));
+        col = mix(col, vec3(1.0), 1.0 - smoothstep(0.0, 2.0, abs(sdf)));
+        fragColor = vec4(col * shapeAlpha, shapeAlpha) * qt_Opacity;
+        return;
+    } else if (stepInt == 2) {
+        vec3 col = vec2ToRgb(normal);
+        fragColor = vec4(col * shapeAlpha, shapeAlpha) * qt_Opacity;
+        return;
+    } else if (stepInt == 3) {
+        fragColor = vec4(vec3(edgeFactor) * shapeAlpha, shapeAlpha) * qt_Opacity;
+        return;
+    } else if (stepInt == 4) {
+        vec3 col = vec2ToRgb(normal) * edgeFactor * NORM_SCALE;
+        fragColor = vec4(col * shapeAlpha, shapeAlpha) * qt_Opacity;
+        return;
+    }
+
     vec3 tintRGB = tintColor.rgb;
-    float tintA = clamp(tintColor.a, 0.04, 0.85);
+    float tintA = clamp(tintColor.a, 0.0, 1.0);
+
+    vec2 safeScreen = max(screenSize, vec2(1.0));
+    vec2 aspectFix = vec2(safeScreen.y / safeScreen.x, 1.0);
+    // Convert Y-up normal to Qt Y-down UV direction; apply liquid-glass-studio NORM_SCALE
+    vec2 normalUV = vec2(normal.x, -normal.y);
+    vec2 uvOffset = -normalUV * NORM_SCALE * edgeFactor * refDistance * aspectFix;
 
     vec3 baseSample;
     vec3 outCol;
     float outAlpha;
 
     if (hasBackdrop > 0.5) {
-        float frostRadius = barMode > 0.5 ? 14.0 : 20.0;
-        if (edgeFactor <= 0.0001) {
-            baseSample = sampleFrosted(bgUV, frostRadius);
+        if (stepInt == 5 || edgeFactor <= 0.0001) {
+            baseSample = sampleFrosted(bgUV, blurRadius);
         } else {
-            // Overlap the frosted glass seamlessly all the way through the curved refractive bezel (no inner square seam)
-            vec2 safeScreen = max(screenSize, vec2(1.0));
-            vec2 aspectFix = vec2(safeScreen.y / safeScreen.x, 1.0);
-            vec2 uvOffset = -normal * edgeFactor * refDistance * aspectFix;
-
-            vec2 uvR = clamp(bgUV + uvOffset * (1.0 - (N_R - 1.0) * refDispersion), vec2(0.001), vec2(0.999));
-            vec2 uvG = clamp(bgUV + uvOffset * (1.0 - (N_G - 1.0) * refDispersion), vec2(0.001), vec2(0.999));
-            vec2 uvB = clamp(bgUV + uvOffset * (1.0 - (N_B - 1.0) * refDispersion), vec2(0.001), vec2(0.999));
-
-            float localRadius = mix(frostRadius * 0.55, frostRadius, smoothstep(0.0, 0.9, edgeH));
-            vec3 frostG = sampleFrosted(uvG, localRadius);
-
-            vec4 bR = texture(blurredBgTex, uvR);
-            vec4 bG = texture(blurredBgTex, uvG);
-            vec4 bB = texture(blurredBgTex, uvB);
-            float rShift = (bR.a > 0.05 && bG.a > 0.05) ? (bR.r - bG.r) : (texture(bgTex, uvR).r - texture(bgTex, uvG).r);
-            float bShift = (bB.a > 0.05 && bG.a > 0.05) ? (bB.b - bG.b) : (texture(bgTex, uvB).b - texture(bgTex, uvG).b);
-            vec3 frostRefract = clamp(vec3(frostG.r + rShift, frostG.g, frostG.b + bShift), 0.0, 1.0);
-
-            // Subtle optical clarity glint only along the outermost curved glass lip
-            float lipGlint = (1.0 - smoothstep(0.0, 0.30, edgeH)) * clamp(edgeClarity * 0.35, 0.0, 0.28);
-            vec3 crispEdge = sampleDispersion(bgUV, 0.45, uvOffset, refDispersion);
-            baseSample = mix(frostRefract, crispEdge, lipGlint);
+            float edgeH = clamp(nmerged / effThickness, 0.0, 1.0);
+            float mixRate = (blurEdge > 0.5) ? 1.0 : edgeH;
+            baseSample = sampleDispersion(bgUV, mixRate, uvOffset, refDispersion, blurRadius);
         }
 
-        // Uniform edge-to-edge light dark smoked glass veil (no inner-square opacity step):
-        // stays very transparent on dark backdrops and lightly tones bright/white areas for readability.
-        float bgLuma = dot(baseSample, vec3(0.2126, 0.7152, 0.0722));
-        float adaptiveScrim = smoothstep(0.42, 0.96, bgLuma) * 0.18;
-        float effTintA = clamp(tintA + adaptiveScrim, 0.04, 0.34);
+        // Self-refracted drop shadow (emulates liquid-glass-studio's shadow baked into bgPass)
+        if (barMode < 0.5 && shadowFactor > 0.001 && stepInt >= 6) {
+            vec2 pRefract = p + vec2(uvOffset.x * safeScreen.x, -uvOffset.y * safeScreen.y);
+            float sdfShifted = continuousRoundedRectSDF(pRefract - shadowPosition, halfSize, cr, cornerHorizontal, cornerVertical);
+            float selfShadow = exp(-abs(sdfShifted) / max(shadowExpand, 2.0)) * 0.6 * shadowFactor;
+            baseSample = max(baseSample - vec3(selfShadow * 0.45), vec3(0.0));
+        }
 
-        outCol = mix(baseSample, tintRGB, effTintA);
+        if (stepInt <= 6) {
+            outCol = baseSample;
+        } else {
+            // Exact liquid-glass-studio tint (u_tint.a * 0.8) + optional adaptiveScrim for readability on bright areas
+            float bgLuma = dot(baseSample, vec3(0.2126, 0.7152, 0.0722));
+            float scrim = smoothstep(0.42, 0.96, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0);
+            float effTintA = clamp(tintA * 0.8 + scrim, 0.0, 0.92);
+            outCol = mix(baseSample, tintRGB, effTintA);
+        }
         outAlpha = 1.0;
     } else {
         baseSample = tintRGB;
@@ -280,37 +508,249 @@ void main() {
         outAlpha = clamp(tintA + 0.15, 0.0, 1.0);
     }
 
-    // Fresnel edge brightening in LCH space (liquid-glass-canvas STEP 9)
-    float fTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(fresnelRange, 1.0), 2.0) + fresnelHardness;
-    float fresnel = clamp(pow(clamp(fTerm, 0.0, 2.0), 5.0), 0.0, 1.0);
-    if (fresnel > 0.001 && fresnelFactor > 0.001) {
-        vec3 fresnelLCH = srgbToLCH(mix(vec3(1.0), tintRGB, tintA * 0.45));
-        fresnelLCH.x = clamp(fresnelLCH.x + 22.0 * fresnel * fresnelFactor, 0.0, 100.0);
-        outCol = mix(outCol, lchToSRGB(fresnelLCH), clamp(fresnel * fresnelFactor * 0.58, 0.0, 0.85));
+    // Positional time-of-day screen-space light state (computed once if enabled)
+    bool positionalLight = (lightColor2.a > 0.5);
+    float lightColorStrength = clamp(lightColor1.a, 0.0, 1.0);
+    vec2 pixelPosPx = vec2(bgUV.x * safeScreen.x, (1.0 - bgUV.y) * safeScreen.y);
+
+    vec2 lightDir1 = vec2(0.0, 1.0);
+    vec2 lightDir2 = vec2(0.0, 1.0);
+    float lightAtten1 = 1.0;
+    float lightAtten2 = 1.0;
+    float lightWeight1 = max(lightPos1.z, 0.0);
+    float lightWeight2 = max(lightPos2.z, 0.0);
+
+    if (positionalLight) {
+        if (lightWeight1 > 0.001) {
+            vec2 lp1 = vec2(lightPos1.x * safeScreen.x, (1.0 - lightPos1.y) * safeScreen.y);
+            vec2 toL1 = lp1 - pixelPosPx;
+            float d1 = length(toL1);
+            lightDir1 = (d1 > 1e-3) ? (toL1 / d1) : vec2(0.0, 1.0);
+            float z1 = max(lightPos1.w * safeScreen.y, 60.0);
+            float r1 = length(vec3(toL1, z1)) / z1;
+            lightAtten1 = clamp(1.22 / (0.62 + 0.38 * r1 * r1), 0.52, 1.28);
+        }
+        if (lightWeight2 > 0.001) {
+            vec2 lp2 = vec2(lightPos2.x * safeScreen.x, (1.0 - lightPos2.y) * safeScreen.y);
+            vec2 toL2 = lp2 - pixelPosPx;
+            float d2 = length(toL2);
+            lightDir2 = (d2 > 1e-3) ? (toL2 / d2) : vec2(0.0, 1.0);
+            float z2 = max(lightPos2.w * safeScreen.y, 60.0);
+            float r2 = length(vec3(toL2, z2)) / z2;
+            lightAtten2 = clamp(1.18 / (0.65 + 0.35 * r2 * r2), 0.50, 1.22);
+        }
     }
 
-    // Dual-sided directional specular glare in LCH space (liquid-glass-canvas STEP 9)
-    float gTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(glareRange, 1.0), 2.0) + glareHardness;
-    float glareGeo = clamp(pow(clamp(gTerm, 0.0, 2.0), 5.0), 0.0, 1.0);
-    if (glareGeo > 0.001 && glareFactor > 0.001) {
-        vec2 glNormal = vec2(normal.x, -normal.y);
-        float gAng = (vec2ToAngle(glNormal) - PI * 0.25 + glareAngleRad) * 2.0;
-        float farSide = ((gAng > PI * 1.5 && gAng < PI * 3.5) || gAng < -PI * 0.5) ? 1.0 : 0.0;
-        float gAngFactor = (0.5 + sin(gAng) * 0.5) * mix(1.2, 1.2 * glareOppositeFactor, farSide) * glareFactor;
-        gAngFactor = clamp(pow(max(gAngFactor, 0.0), 0.1 + glareConvergence * 2.0), 0.0, 1.0);
-
-        vec3 glareLCH = srgbToLCH(mix(baseSample, tintRGB, tintA * 0.45));
-        glareLCH.x = clamp(glareLCH.x + 115.0 * gAngFactor * glareGeo, 0.0, 110.0);
-        glareLCH.y += 22.0 * gAngFactor * glareGeo;
-        outCol = mix(outCol, lchToSRGB(glareLCH), clamp(gAngFactor * glareGeo * 0.65, 0.0, 0.85));
+    vec3 dominantLightCol = vec3(1.0);
+    if (positionalLight && (lightWeight1 + lightWeight2) > 0.001) {
+        dominantLightCol = (lightColor1.rgb * lightWeight1 + lightColor2.rgb * lightWeight2) / (lightWeight1 + lightWeight2);
     }
 
-    // Crisp 1px physical glass inner bezel rim
-    float rim = 1.0 - smoothstep(0.0, 1.35, nmerged);
-    if (rim > 0.001 && borderAlpha > 0.001) {
-        float lightDir = clamp(dot(normal, normalize(vec2(-0.45, -0.89))) * 0.5 + 0.5, 0.0, 1.0);
-        float rimStrength = rim * borderAlpha * mix(0.45, 1.35, lightDir);
-        outCol = mix(outCol, vec3(1.0), clamp(rimStrength, 0.0, 0.78));
+    // STEP 7+: Exact liquid-glass-studio Fresnel edge brightening in LCH space
+    if (stepInt >= 7 && fresnelRange > 0.001 && fresnelFactor > 0.001) {
+        float fTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(fresnelRange, 1.0), 2.0) + fresnelHardness;
+        float fresnelVal = clamp(pow(clamp(fTerm, 0.0, 2.0), 5.0), 0.0, 1.0);
+        if (fresnelVal > 0.001) {
+            vec3 fresnelWhite = positionalLight
+                ? mix(vec3(1.0), dominantLightCol, lightColorStrength * 0.50)
+                : vec3(1.0);
+            if (stepInt <= 8) {
+                outCol = mix(outCol, fresnelWhite, clamp(fresnelVal * fresnelFactor * 0.7, 0.0, 1.0));
+            } else {
+                vec3 fresnelLCH = srgbToLCH(mix(fresnelWhite, tintRGB, tintA * 0.5));
+                fresnelLCH.x = clamp(fresnelLCH.x + 20.0 * fresnelVal * fresnelFactor, 0.0, 100.0);
+                float fWeight = clamp(fresnelVal * fresnelFactor * 0.7 * NORM_SCALE, 0.0, 1.0);
+                outCol = mix(outCol, lchToSRGB(fresnelLCH), fWeight);
+            }
+        }
+    }
+
+    // STEP 8+: Dual-sided glare in LCH space (positional time-of-day lights or static studio angle)
+    if (stepInt >= 8 && glareRange > 0.001 && glareFactor > 0.001) {
+        float gTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(glareRange, 1.0), 2.0) + glareHardness;
+        float glareGeo = clamp(pow(clamp(gTerm, 0.0, 2.0), 5.0), 0.0, 1.0);
+        if (glareGeo > 0.001) {
+            float gAngFactor = 0.0;
+            vec3 blendedLightCol = vec3(1.0);
+            float convPow = 0.1 + glareConvergence * 2.0;
+
+            if (positionalLight) {
+                float angF1 = 0.0;
+                if (lightWeight1 > 0.001) {
+                    float d1 = dot(normal, lightDir1);
+                    float far1 = (d1 < 0.0) ? 1.0 : 0.0;
+                    float raw1 = (d1 * d1) * mix(1.2, 1.2 * glareOppositeFactor, far1) * glareFactor * lightWeight1 * lightAtten1;
+                    angF1 = clamp(pow(max(raw1, 0.0), convPow), 0.0, 1.0);
+                }
+
+                float angF2 = 0.0;
+                if (lightWeight2 > 0.001) {
+                    float d2 = dot(normal, lightDir2);
+                    float far2 = (d2 < 0.0) ? 1.0 : 0.0;
+                    float raw2 = (d2 * d2) * mix(1.2, 1.2 * glareOppositeFactor, far2) * glareFactor * lightWeight2 * lightAtten2;
+                    angF2 = clamp(pow(max(raw2, 0.0), convPow), 0.0, 1.0);
+                }
+
+                // Symmetric soft-screen blend so overlapping twilight lights stay smooth and never clip harshly
+                gAngFactor = clamp(angF1 + angF2 - 0.45 * angF1 * angF2, 0.0, 1.0);
+                if (angF1 + angF2 > 1e-4) {
+                    blendedLightCol = (lightColor1.rgb * angF1 + lightColor2.rgb * angF2) / (angF1 + angF2);
+                }
+            } else {
+                float gAng = (vec2ToAngle(normal) - PI * 0.25 + glareAngleRad) * 2.0;
+                float farSide = ((gAng > PI * 1.5 && gAng < PI * 3.5) || gAng < -PI * 0.5) ? 1.0 : 0.0;
+                gAngFactor = (0.5 + sin(gAng) * 0.5) * mix(1.2, 1.2 * glareOppositeFactor, farSide) * glareFactor;
+                gAngFactor = clamp(pow(max(gAngFactor, 0.0), convPow), 0.0, 1.0);
+            }
+
+            if (stepInt == 8) {
+                vec3 step8Col = positionalLight ? mix(vec3(1.0), blendedLightCol, lightColorStrength * 0.7) : vec3(1.0);
+                outCol = mix(outCol, step8Col, clamp(gAngFactor * glareGeo, 0.0, 1.0));
+            } else {
+                vec3 glareBase = mix(baseSample, tintRGB, tintA * 0.5);
+                if (positionalLight && lightColorStrength > 0.001) {
+                    glareBase = mix(glareBase, glareBase * 0.35 + blendedLightCol * 0.65, lightColorStrength * 0.65);
+                }
+                vec3 glareLCH = srgbToLCH(glareBase);
+                glareLCH.x = clamp(glareLCH.x + 150.0 * gAngFactor * glareGeo, 0.0, 120.0);
+                glareLCH.y += 30.0 * gAngFactor * glareGeo;
+                float gWeight = clamp(gAngFactor * glareGeo * NORM_SCALE, 0.0, 1.0);
+                vec3 finalGlare = lchToSRGB(glareLCH);
+                if (positionalLight && lightColorStrength > 0.001) {
+                    finalGlare = mix(finalGlare, finalGlare * mix(vec3(1.0), blendedLightCol, 0.75), lightColorStrength * 0.55);
+                }
+                outCol = mix(outCol, finalGlare, gWeight);
+            }
+        }
+    }
+
+    // STEP 8B: Environment / Backdrop-driven IBL rim bounce (samples surrounding blurred backdrop along bevel normal)
+    if (stepInt >= 8 && hasBackdrop > 0.5 && envRimParams.x > 0.5 && envRimParams.y > 0.001) {
+        float eTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(glareRange * 1.15, 12.0), 2.0) + glareHardness * 0.65;
+        float envGeo = clamp(pow(clamp(eTerm, 0.0, 2.0), 4.0), 0.0, 1.0);
+        if (envGeo > 0.002) {
+            vec2 tanUV = vec2(-normalUV.y, normalUV.x);
+            vec2 px = vec2(1.0) / safeScreen;
+            float rPx = clamp(envRimParams.z, 4.0, 80.0);
+
+            vec2 eUv0 = clamp(bgUV + normalUV * (rPx * 0.45) * px, vec2(0.001), vec2(0.999));
+            vec2 eUv1 = clamp(bgUV + normalUV * rPx * px, vec2(0.001), vec2(0.999));
+            vec2 eUv2 = clamp(bgUV + (normalUV * 0.866 + tanUV * 0.5) * (rPx * 0.85) * px, vec2(0.001), vec2(0.999));
+            vec2 eUv3 = clamp(bgUV + (normalUV * 0.866 - tanUV * 0.5) * (rPx * 0.85) * px, vec2(0.001), vec2(0.999));
+
+            vec4 s0 = texture(blurredBgTex, eUv0);
+            vec4 s1 = texture(blurredBgTex, eUv1);
+            vec4 s2 = texture(blurredBgTex, eUv2);
+            vec4 s3 = texture(blurredBgTex, eUv3);
+
+            vec3 c0 = (s0.a > 0.05) ? s0.rgb : texture(bgTex, eUv0).rgb;
+            vec3 c1 = (s1.a > 0.05) ? s1.rgb : texture(bgTex, eUv1).rgb;
+            vec3 c2 = (s2.a > 0.05) ? s2.rgb : texture(bgTex, eUv2).rgb;
+            vec3 c3 = (s3.a > 0.05) ? s3.rgb : texture(bgTex, eUv3).rgb;
+
+            vec3 envCol = c0 * 0.34 + c1 * 0.26 + c2 * 0.20 + c3 * 0.20;
+            float envLuma = dot(envCol, vec3(0.2126, 0.7152, 0.0722));
+            vec3 envSat = clamp(mix(vec3(envLuma), envCol, clamp(envRimParams.w, 0.0, 2.5)), 0.0, 1.0);
+            float envEnergy = smoothstep(0.08, 0.82, envLuma) * envRimParams.y * envGeo;
+            vec3 envLift = 1.0 - (1.0 - outCol) * (1.0 - envSat * clamp(envEnergy * 0.85, 0.0, 0.95));
+            outCol = mix(outCol, envLift, clamp(envEnergy, 0.0, 0.85));
+        }
+    }
+
+    // STEP 8C: Hemisphere sky-to-ground gradient + Material 3 accent secondary rim fill
+    if (stepInt >= 8 && hemiParams.x > 0.5) {
+        float hTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(fresnelRange * 1.15, 12.0), 2.0) + fresnelHardness * 0.6;
+        float hemiGeo = clamp(pow(clamp(hTerm, 0.0, 2.0), 4.0), 0.0, 1.0);
+        if (hemiGeo > 0.002) {
+            if (hemiParams.y > 0.001) {
+                float skyMask = pow(max(normal.y, 0.0), 1.35);
+                vec3 skyCol = positionalLight
+                    ? mix(vec3(0.86, 0.93, 1.0), dominantLightCol, lightColorStrength * 0.5)
+                    : vec3(0.86, 0.93, 1.0);
+                float skyW = clamp(skyMask * hemiParams.y * hemiGeo, 0.0, 0.75);
+                outCol = mix(outCol, 1.0 - (1.0 - outCol) * (1.0 - skyCol * 0.72), skyW);
+            }
+
+            if (barMode < 0.5 && hemiParams.z > 0.001) {
+                float groundMask = pow(max(-normal.y, 0.0), 1.4);
+                outCol *= (1.0 - clamp(groundMask * hemiParams.z * hemiGeo, 0.0, 0.55));
+            }
+
+            if (hemiParams.w > 0.001) {
+                vec2 toCenter = vec2(safeScreen.x * 0.5, safeScreen.y * 0.5) - pixelPosPx;
+                float cLen = length(toCenter);
+                vec2 centerDir = (cLen > 1e-3) ? (toCenter / cLen) : vec2(0.0, -1.0);
+                vec2 fillDir = positionalLight
+                    ? normalize(-lightDir1 + vec2(0.0, -0.35))
+                    : normalize(centerDir + vec2(0.0, -0.25));
+                float accMask = pow(max(dot(normal, fillDir), 0.0), 1.6);
+                vec3 accRim = mix(accentColor.rgb, vec3(1.0), 0.28);
+                float accW = clamp(accMask * hemiParams.w * hemiGeo, 0.0, 0.70);
+                outCol = mix(outCol, 1.0 - (1.0 - outCol) * (1.0 - accRim * 0.75), accW);
+            }
+        }
+    }
+
+    // STEP 8D: Interactive pointer-reactive specular sheen (bevel catchlight + subtle surface bloom)
+    if (stepInt >= 8 && pointerState.z > 0.001) {
+        vec2 ptrP = vec2(pointerState.x - halfSize.x, halfSize.y - pointerState.y);
+        vec2 toPtr = ptrP - p;
+        float ptrDist = length(toPtr);
+        float ptrRadius = max(pointerState.w, 24.0);
+        float ptrStrength = pointerState.z;
+        vec3 ptrCol = mix(vec3(1.0), mix(dominantLightCol, accentColor.rgb, 0.35), 0.30);
+
+        float pTerm = 1.0 + (sdf / 1500.0) * pow(500.0 / max(glareRange, 16.0), 2.0) + glareHardness * 0.8;
+        float ptrRimGeo = clamp(pow(clamp(pTerm, 0.0, 2.0), 4.0), 0.0, 1.0);
+        if (ptrRimGeo > 0.002) {
+            float edgeFalloff = exp(-(ptrDist * ptrDist) / (ptrRadius * ptrRadius * 0.55));
+            vec2 outDir = (ptrDist > 1e-3) ? (-toPtr / ptrDist) : normal;
+            float ptrAlign = 0.55 + 0.45 * max(dot(normal, outDir), 0.0);
+            float ptrRimW = clamp(edgeFalloff * ptrAlign * ptrRimGeo * ptrStrength, 0.0, 0.85);
+            outCol = mix(outCol, 1.0 - (1.0 - outCol) * (1.0 - ptrCol * 0.92), ptrRimW);
+        }
+
+        float surfaceBloom = clamp(accentColor.a, 0.0, 0.5);
+        if (surfaceBloom > 0.001) {
+            float surfFalloff = exp(-(ptrDist * ptrDist) / (ptrRadius * ptrRadius * 0.42));
+            float ptrSurfW = clamp(surfFalloff * ptrStrength * surfaceBloom, 0.0, 0.35);
+            outCol = mix(outCol, 1.0 - (1.0 - outCol) * (1.0 - ptrCol * 0.65), ptrSurfW);
+        }
+    }
+
+    // STEP 9: Post-glare directional darkEdge rim (aligned perpendicular to positional light or static glareAngleRad)
+    if (stepInt >= 9 && barMode < 0.5 && darkEdgeWidth > 0.0001 && darkEdgeFactor > 0.0001) {
+        float safeDpr = max(dpr, 1.0);
+        float edgeSoft = max(darkEdgeSoftness, 0.5 / safeDpr);
+        if (nmerged < darkEdgeWidth + edgeSoft + 2.0 / safeDpr) {
+            float arcRate;
+            vec2 arcPhase = rectPerimeterPhase(p, halfSize, cr, cornerHorizontal, cornerVertical, arcRate);
+            vec2 physicalPhase = doublePhase(normal, dot(normal, normal));
+            vec2 phase = mix(arcPhase, physicalPhase, clamp(darkEdgeLighting, 0.0, 1.0));
+
+            vec2 darkAxis;
+            if (positionalLight && (lightWeight1 + lightWeight2) > 0.001) {
+                vec2 dp = doublePhase(lightDir1, 1.0) * lightWeight1 + doublePhase(lightDir2, 1.0) * lightWeight2;
+                float dpLen = length(dp);
+                darkAxis = (dpLen > 1e-4) ? (-dp / dpLen) : vec2(cos(2.0 * glareAngleRad), -sin(2.0 * glareAngleRad));
+            } else {
+                darkAxis = vec2(cos(2.0 * glareAngleRad), -sin(2.0 * glareAngleRad));
+            }
+
+            float signal = dot(phase, darkAxis);
+            float progress = acos(clamp(signal, -1.0, 1.0)) / PI;
+            float coverage = clamp(darkEdgeRange, 0.0, 1.0);
+            float fade = coverage * clamp(darkEdgeFade, 0.0, 1.0);
+            float aa = max(arcRate / safeDpr, 0.00001);
+            float rimShade = (1.0 - smoothstep(
+                max(coverage - max(fade, aa), 0.0),
+                max(coverage, 0.00001),
+                progress
+            )) * step(0.00001, coverage);
+            float darkEdgeOpacity = darkEdgeFactor * rimShade *
+                (1.0 - smoothstep(max(darkEdgeWidth - edgeSoft, 0.0), darkEdgeWidth + edgeSoft, nmerged));
+            outCol *= (1.0 - darkEdgeOpacity);
+        }
     }
 
     float finalAlpha = shapeAlpha * outAlpha;

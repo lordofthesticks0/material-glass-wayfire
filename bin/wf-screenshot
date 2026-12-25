@@ -9,6 +9,8 @@ FILE="$DIR/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
 if [ "$MODE" = "area" ]; then
     GEOM="$(slurp -b 0b0d1488 -c 78b4ffdd -w 2 2>/dev/null || true)"
     [ -z "$GEOM" ] && exit 0
+    # Wait a couple of compositor frames so slurp's overlay is completely unmapped before capture
+    sleep 0.05
     grim -g "$GEOM" "$FILE"
 else
     grim "$FILE"

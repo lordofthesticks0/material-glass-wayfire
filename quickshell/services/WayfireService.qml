@@ -11,18 +11,18 @@ Singleton {
     property bool connected: false
     property int currentX: 0
     property int currentY: 0
-    property int gridWidth: 4
+    property int gridWidth: 2
     property int gridHeight: 1
     property var workspaces: [
         { x: 0, y: 0, index: 1, active: true, count: 0 },
-        { x: 1, y: 0, index: 2, active: false, count: 0 },
-        { x: 2, y: 0, index: 3, active: false, count: 0 },
-        { x: 3, y: 0, index: 4, active: false, count: 0 }
+        { x: 1, y: 0, index: 2, active: false, count: 0 }
     ]
     property var focusedView: null
     property string focusedAppName: "Desktop"
     property string focusedTitle: ""
     property var views: []
+
+    property int _pendingVwidth: -1
 
     function prettyAppName(appId, title) {
         if (!appId || appId === "") return title && title !== "" ? title : "Desktop";
@@ -76,7 +76,42 @@ Singleton {
                 focusedAppName = "Desktop";
                 focusedTitle = "";
             }
+            reconcileDynamicWorkspaces();
         } catch (e) {}
+    }
+
+    // GNOME-style dynamic horizontal workspaces:
+    // - Defaults to minCount (2) workspaces: [WS 0, WS 1].
+    // - Sliding right into the last workspace adds a new empty workspace to the right
+    //   so vswipe/vswitch can always keep sliding right smoothly (up to maxCount).
+    // - Sliding left trims empty trailing workspaces to the right while keeping
+    //   at least 1 workspace to the right of currentX and never closing an occupied workspace.
+    function reconcileDynamicWorkspaces() {
+        if (!connected || !ShellConfig.workspacesDynamic || gridHeight !== 1) return;
+
+        const minW = Math.max(1, ShellConfig.workspacesMinCount);
+        const maxW = Math.max(minW, ShellConfig.workspacesMaxCount);
+
+        let highestOccupied = -1;
+        for (let i = 0; i < workspaces.length; i++) {
+            const w = workspaces[i];
+            if ((w.count || 0) > 0 && w.x > highestOccupied) {
+                highestOccupied = w.x;
+            }
+        }
+
+        const desired = Math.max(minW, Math.min(maxW, Math.max(currentX + 2, highestOccupied + 1)));
+        if (desired === gridWidth) {
+            _pendingVwidth = -1;
+            vwidthTimer.stop();
+            return;
+        }
+
+        _pendingVwidth = desired;
+        // Wait just past Wayfire's 240-260ms vswipe/vswitch slide animation before
+        // resizing the workspace grid so transitions never stutter.
+        vwidthTimer.interval = (desired > gridWidth) ? 270 : 320;
+        vwidthTimer.restart();
     }
 
     function switchWorkspace(x, y) {
@@ -110,6 +145,38 @@ Singleton {
 
     function closeView(id) {
         Quickshell.execDetached([ipcBin, "close", String(id)]);
+    }
+
+    Connections {
+        target: ShellConfig
+        function onRevisionChanged() {
+            root.reconcileDynamicWorkspaces();
+        }
+    }
+
+    Timer {
+        id: vwidthTimer
+        interval: 320
+        onTriggered: {
+            if (root._pendingVwidth < 1 || root._pendingVwidth === root.gridWidth) return;
+            if (vwidthProc.running) {
+                vwidthTimer.interval = 80;
+                vwidthTimer.restart();
+                return;
+            }
+            vwidthProc.command = [root.ipcBin, "vwidth", String(root._pendingVwidth)];
+            vwidthProc.running = true;
+        }
+    }
+
+    Process {
+        id: vwidthProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (raw.length > 0) root.applyState(raw);
+            }
+        }
     }
 
     Process {

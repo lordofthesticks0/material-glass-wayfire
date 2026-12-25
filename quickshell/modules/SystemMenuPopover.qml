@@ -58,15 +58,9 @@ Item {
                         width: 40; height: 40; radius: 12
                         color: Theme.accentSoft
                         border.width: 1; border.color: Theme.accentBorder
-                        Image {
+                        FedoraLogo {
                             anchors.centerIn: parent
-                            width: 26
-                            height: 26
-                            source: "file:///usr/share/pixmaps/fedora-logo-sprite.svg"
-                            sourceSize: Qt.size(56, 56)
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                            mipmap: true
+                            size: 26
                         }
                     }
 

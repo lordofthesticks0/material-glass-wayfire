@@ -1,31 +1,41 @@
 # Material Glass
 
-A **Wayfire + Quickshell (Qt 6)** desktop theme featuring real optical **Liquid Glass** shaders (Snell's-law refraction, RGB chromatic dispersion, LCH Fresnel rim, and dual-sided LCH specular glare) ported from [liquid-glass-canvas](https://github.com/lordofthesticks0/liquid-glass-canvas).
+A **Wayfire + Quickshell (Qt 6)** desktop theme featuring real optical **Liquid Glass** shaders (Apple G2 continuous-curvature corners, Snell's-law refraction, RGB chromatic dispersion, LCH Fresnel rim, dual-sided LCH specular glare, and directional dark-edge rim) ported from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio), paired with a custom C++ Wayfire server-side window decoration plugin.
+
+> **Documentation:** See [`docs/INDEX.md`](docs/INDEX.md) for the complete architecture, API, config, shader, CLI, and C++ plugin reference.
+> **AI Agents:** See [`AGENTS.md`](AGENTS.md) for the docs-first workflow and mandatory documentation rules.
 
 ## Structure
 
 ```text
 material-glass/
+├── AGENTS.md                    # AI agent instructions (docs-first + document everything)
+├── docs/                        # Exhaustive repository documentation (start at INDEX.md)
 ├── config/
 │   ├── wayfire.ini              # Wayfire compositor config (-> ~/.config/wayfire.ini)
-│   └── hyprlock.conf            # Lock screen config (-> ~/.config/hypr/hyprlock.conf)
+│   ├── hyprlock.conf            # Lock screen config (-> ~/.config/hypr/hyprlock.conf)
+│   ├── liquid-glass.json        # Live-reloading Liquid Glass shader params (-> ~/.config/material-glass/)
+│   └── shell.json               # Live-reloading clock, media & workspace config (-> ~/.config/material-glass/)
+├── decor/                       # Custom C++17 Wayfire SSD plugin (-> ~/.local/share/wayfire/plugins/)
 ├── quickshell/                  # Quickshell config (-> ~/.config/quickshell/material-glass)
 │   ├── shell.qml
-│   ├── components/              # GlassCard, LiquidGlassBackdrop, MaterialIcon, PillSlider, CircularGauge
-│   ├── modules/                 # TopBar, Dock, DockContextMenu, OverlayHost, Popovers, DesktopWidgets
-│   ├── services/                # Theme, ShellState, WayfireService, SystemService, NotifService
+│   ├── components/              # GlassCard, LiquidGlassBackdrop, MaterialIcon, PillSlider, CircularGauge, FedoraLogo
+│   ├── modules/                 # TopBar, Dock, OverlayHost, Popovers, DesktopWidgets, Toasts, OSD
+│   ├── services/                # Theme, ShellState, GlassConfig, ShellConfig, WayfireService, SystemService, NotifService
 │   └── shaders/                 # liquid_glass.frag + compiled liquid_glass.frag.qsb
 ├── bin/                         # Helper CLIs (-> ~/.local/bin/wf-*)
 │   ├── wf-ipc                   # Wayfire UNIX socket IPC client
 │   ├── wf-wallpaper             # Wallpaper switcher & persistence (swaybg)
 │   ├── wf-screenshot            # Area/full screenshot helper (slurp + grim + wl-copy)
-│   └── wf-touchpad-gestures     # 3-finger touchpad swipe-up daemon (libinput -> scale-all)
+│   ├── wf-touchpad-gestures     # 3-finger touchpad swipe-up daemon (libinput -> scale-all)
+│   └── wf-theme                 # Material 3 dynamic color scheme engine (matugen -> Quickshell, GTK, GNOME, Wayfire)
 ├── session/                     # GDM Wayland session launcher & desktop entry
 │   ├── material-glass-session
 │   └── material-glass.desktop
 ├── scripts/
-│   └── build-shaders.sh         # Recompiles liquid_glass.frag via qsb-qt6
-└── install.sh                   # Symlinks everything into ~/.config and ~/.local/bin
+│   ├── build-shaders.sh         # Recompiles liquid_glass.frag via qsb-qt6
+│   └── build-decor.sh           # Builds & installs libmaterial-glass-decor.so
+└── install.sh                   # Builds shader/decor & symlinks everything into ~/.config and ~/.local/bin
 ```
 
 ## Setup
@@ -34,10 +44,18 @@ material-glass/
 ./install.sh
 ```
 
-After editing `quickshell/shaders/liquid_glass.frag`, rebuild the Qt 6 shader bundle:
+### Rebuilding Components
+
+After editing `quickshell/shaders/liquid_glass.frag`:
 
 ```bash
 ./scripts/build-shaders.sh
+```
+
+After editing C++ sources in `decor/`:
+
+```bash
+./scripts/build-decor.sh
 ```
 
 ### Touchpad 3-Finger Swipe Up (All Windows)
@@ -54,4 +72,4 @@ User runtime state is stored separately under `~/.local/state/material-glass/`:
 - `pinned-apps.json` — Dock pinned apps & ordering
 - `settings.json` — Auto-hide dock & Liquid Glass shader toggles
 - `wallpaper` — Active wallpaper path
-- `notes.txt` — Desktop scratchpad widget contents
+- `theme.json` — Last applied Material 3 dynamic color palette (album art when playing, wallpaper otherwise)

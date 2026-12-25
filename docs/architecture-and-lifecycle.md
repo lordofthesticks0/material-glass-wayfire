@@ -1,0 +1,252 @@
+# Architecture & Lifecycle
+
+This document covers the complete boot-to-desktop lifecycle, Wayland session environment, Quickshell root orchestration & IPC handler, installation/symlinking script, build scripts, and external dependency inventory for `material-glass`.
+
+Related docs:
+- [INDEX.md](INDEX.md) — Master file map and task routing
+- [config-and-state.md](config-and-state.md) — `wayfire.ini`, `hyprlock.conf`, JSON configs, runtime state
+- [cli-tools.md](cli-tools.md) — `bin/wf-*` helpers
+- [wayfire-decor-plugin.md](wayfire-decor-plugin.md) — Custom C++ Wayfire SSD plugin
+- [liquid-glass-pipeline.md](liquid-glass-pipeline.md) — Shader compilation & rendering pipeline
+
+---
+
+## 1. Boot-to-Desktop Lifecycle
+
+```text
+GDM / Display Manager
+  └─ /usr/share/wayland-sessions/material-glass.desktop
+       └─ Exec=/usr/local/bin/material-glass-session
+            ├─ Exports Wayland / toolkit / cursor / theme env vars
+            ├─ Prepends $HOME/.local/bin to PATH
+            ├─ dbus-update-activation-environment --systemd ...
+            ├─ gnome-keyring-daemon --start --components=pkcs11,secrets
+            └─ exec wayfire -c "$HOME/.config/wayfire.ini"
+                 ├─ Loads plugins (including ~/.local/share/wayfire/plugins/libmaterial-glass-decor.so)
+                 ├─ Configures output eDP-1 (1.25x scale), input, blur, animate, expo, scale, vswipe, vswitch, grid, command
+                 └─ Runs [autostart] commands (autostart_wf_shell = false):
+                      ├─ 00_env:        dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP WAYFIRE_SOCKET
+                      ├─ 01_polkit:     /usr/libexec/lxqt-policykit-agent
+                      ├─ 02_wallpaper:  /home/lordofthesticks/.local/bin/wf-wallpaper restore
+                      ├─ 03_quickshell: qs -c material-glass
+                      ├─ 04_cliphist:   wl-paste --watch cliphist store
+                      └─ 05_gestures:   /home/lordofthesticks/.local/bin/wf-touchpad-gestures
+```
+
+---
+
+## 2. Session Entry & Launcher
+
+### `session/material-glass.desktop`
+Installed manually to `/usr/share/wayland-sessions/material-glass.desktop` (mode `0644`):
+
+| Key | Value |
+|---|---|
+| `Name` | `Wayfire (Material Glass)` |
+| `Comment` | `Material Glass — Wayfire compositor with Quickshell Liquid Glass UI` |
+| `Exec` | `/usr/local/bin/material-glass-session` |
+| `TryExec` | `wayfire` |
+| `Type` | `Application` |
+| `DesktopNames` | `Wayfire;wlroots` |
+
+### `session/material-glass-session`
+Installed manually to `/usr/local/bin/material-glass-session` (mode `0755`). Uses `#!/usr/bin/env bash` with `set -euo pipefail`.
+
+**Exported Environment Variables:**
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `XDG_SESSION_TYPE` | `wayland` | Declares Wayland session type |
+| `XDG_CURRENT_DESKTOP` | `Wayfire` | Desktop identity for portals/XDG apps |
+| `XDG_SESSION_DESKTOP` | `Wayfire` | Display-manager desktop identifier |
+| `GDK_BACKEND` | `wayland,x11,*` | Prefer Wayland for GTK, fall back to X11 |
+| `QT_QPA_PLATFORM` | `wayland;xcb` | Prefer Wayland for Qt, fall back to XCB |
+| `QT_QPA_PLATFORMTHEME` | `qt6ct` | Qt 6 platform theming |
+| `QT_WAYLAND_DISABLE_WINDOWDECORATION` | `1` | Disable Qt client-side decorations (let compositor/app decide) |
+| `SDL_VIDEODRIVER` | `wayland` | Native Wayland for SDL apps |
+| `CLUTTER_BACKEND` | `wayland` | Native Wayland for Clutter apps |
+| `MOZ_ENABLE_WAYLAND` | `1` | Native Wayland for Firefox/Mozilla |
+| `ELECTRON_OZONE_PLATFORM_HINT` | `auto` | Electron Ozone auto-detection |
+| `OZONE_PLATFORM` | `wayland` | Force Ozone Wayland backend |
+| `_JAVA_AWT_WM_NONREPARENTING` | `1` | Fix Java AWT/Swing rendering under tiling/wlroots compositors |
+| `XCURSOR_THEME` | `Bibata-Modern-Classic` | Matches `wayfire.ini` `[input].cursor_theme` |
+| `XCURSOR_SIZE` | `24` | Matches `wayfire.ini` `[input].cursor_size` |
+| `GTK_THEME` | `Adwaita:dark` | Dark GTK theme |
+| `PATH` | `$HOME/.local/bin:$PATH` | Exposes `wf-*` symlinks |
+| `SSH_AUTH_SOCK` | `${SSH_AUTH_SOCK:-}` (from keyring) | Preserves SSH agent socket if started by `gnome-keyring-daemon` |
+
+**Startup hooks:**
+1. If `dbus-update-activation-environment` is available, pushes `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `GDK_BACKEND`, `QT_QPA_PLATFORM`, `QT_WAYLAND_DISABLE_WINDOWDECORATION`, `XCURSOR_THEME`, `XCURSOR_SIZE`, `GTK_THEME`, `ELECTRON_OZONE_PLATFORM_HINT` to systemd/D-Bus (ignoring errors with `|| true`).
+2. If `gnome-keyring-daemon` is available, runs `eval "$(gnome-keyring-daemon --start --components=pkcs11,secrets 2>/dev/null || true)"`.
+3. Replaces shell process via `exec wayfire -c "$HOME/.config/wayfire.ini"`.
+
+> **Note:** `WAYFIRE_SOCKET` does not exist until Wayfire starts, so Wayfire's own `[autostart] 00_env` pushes `WAYFIRE_SOCKET` into systemd/D-Bus after compositor init.
+
+---
+
+## 3. Quickshell Root (`quickshell/shell.qml`)
+
+Symlinked via `quickshell/` -> `~/.config/quickshell/material-glass`. Launched by `qs -c material-glass`.
+
+- Top pragma: `//@ pragma UseQApplication` (enables Qt Widgets/QApplication features needed by Quickshell integrations).
+- Root object: `ShellRoot { id: root }`.
+- Imports: `QtQuick`, `Quickshell`, `Quickshell.Io`, `./services`, `./modules`.
+
+### Per-Monitor Mounting
+Uses `Variants { model: Quickshell.screens }` with a `Scope { required property ShellScreen modelData }` instantiating 4 `PanelWindow` modules per screen:
+1. `TopBar { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `34px`)
+2. `Dock { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `0` when auto-hide or `64px` when pinned open)
+3. `DesktopWidgets { targetScreen: modelData }` (`WlrLayer.Bottom`, always mapped)
+4. `OverlayHost { targetScreen: modelData }` (`WlrLayer.Overlay`, always mapped; hosts all 5 modal popovers + `NotificationToasts` + `OsdOverlay`)
+
+### Quickshell `IpcHandler` (`target: "shell"`)
+Invoked externally via:
+```bash
+qs -c material-glass ipc call shell <method> [args...]
+```
+
+| Method | Signature | Behavior | Triggered By |
+|---|---|---|---|
+| `toggleSpotlight` | `toggleSpotlight(): void` | `ShellState.togglePopover("spotlight")` | `Super+Space`, `Alt+Space`, tap `Super` alone |
+| `toggleControlCenter` | `toggleControlCenter(): void` | `ShellState.togglePopover("control")` | `Super+C` |
+| `toggleCalendar` | `toggleCalendar(): void` | `ShellState.togglePopover("calendar")` | `Super+N` |
+| `toggleSystemMenu` | `toggleSystemMenu(): void` | `ShellState.togglePopover("system")` | Manual IPC only (GUI trigger is top-bar logo) |
+| `toggleWidgets` | `toggleWidgets(): void` | `ShellState.widgetsVisible = !ShellState.widgetsVisible` | `Super+W` |
+| `showVolumeOsd` | `showVolumeOsd(): void` | `ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted)` | `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`, `KEY_MUTE` |
+| `showBrightnessOsd` | `showBrightnessOsd(): void` | Calls `SystemService.refreshBrightness()` and restarts `brightOsdDelay` | `KEY_BRIGHTNESSUP`, `KEY_BRIGHTNESSDOWN` |
+| `setWallpaper` | `setWallpaper(path: string): void` | `ShellState.setWallpaper(path)` | Manual IPC |
+
+**Internal timer `brightOsdDelay`:**
+- `interval: 80` ms (gives `brightnessctl -m` async read time to finish after `brightnessctl set` before displaying the OSD).
+- Icon threshold logic: `> 0.6` -> `"brightness_high"`, `> 0.3` -> `"brightness_medium"`, else `"brightness_low"`.
+- Calls `ShellState.showOsd(ic, "Brightness", SystemService.brightness, false)`.
+
+---
+
+## 4. Installation Script (`install.sh`)
+
+Uses `#!/usr/bin/env bash` with `set -euo pipefail`. Resolves `REPO_DIR` from `${BASH_SOURCE[0]}`.
+
+### `link_item(src, dst)` behavior
+1. `mkdir -p "$(dirname "$dst")"`
+2. If `$dst` is already a symlink (`-L`), removes it with `rm -f "$dst"`.
+3. Else if `$dst` exists (`-e`), backs it up to `${dst}.bak.$(date +%Y%m%d%H%M%S)` via `mv`.
+4. Creates symlink: `ln -s "$src" "$dst"`.
+
+### Execution steps
+1. **Shader build (conditional):** If `qsb-qt6` or `qsb` is in `PATH`, runs `"$REPO_DIR/scripts/build-shaders.sh"`.
+2. **Wayfire decoration plugin build (conditional):** If `g++` is in `PATH`, runs `"$REPO_DIR/scripts/build-decor.sh"`.
+3. **Config symlinks:**
+
+| Repository Source | Destination Symlink |
+|---|---|
+| `config/wayfire.ini` | `~/.config/wayfire.ini` |
+| `config/hyprlock.conf` | `~/.config/hypr/hyprlock.conf` |
+| `config/liquid-glass.json` | `~/.config/material-glass/liquid-glass.json` |
+| `config/shell.json` | `~/.config/material-glass/shell.json` |
+| `quickshell/` | `~/.config/quickshell/material-glass` |
+| `bin/wf-ipc` | `~/.local/bin/wf-ipc` (also `chmod +x`) |
+| `bin/wf-screenshot` | `~/.local/bin/wf-screenshot` (also `chmod +x`) |
+| `bin/wf-wallpaper` | `~/.local/bin/wf-wallpaper` (also `chmod +x`) |
+| `bin/wf-touchpad-gestures` | `~/.local/bin/wf-touchpad-gestures` (also `chmod +x`) |
+| `bin/wf-theme` | `~/.local/bin/wf-theme` (also `chmod +x`) |
+
+4. **Printed optional sudo steps (not run automatically):**
+   - `sudo install -Dm755 "$REPO_DIR/session/material-glass-session" /usr/local/bin/material-glass-session`
+   - `sudo install -Dm644 "$REPO_DIR/session/material-glass.desktop" /usr/share/wayland-sessions/material-glass.desktop`
+   - `sudo usermod -aG input "$USER"` (required for `wf-touchpad-gestures`; comment in `install.sh` says "swipe-down" though the script implements 3-finger swipe **up**).
+
+---
+
+## 5. Build Scripts
+
+### `scripts/build-shaders.sh`
+- Resolves `QSB="${QSB:-$(command -v qsb-qt6 || command -v qsb || true)}"`. Fails with exit code 1 if missing.
+- Compiles:
+  ```bash
+  "$QSB" --qt6 \
+      -o "$REPO_DIR/quickshell/shaders/liquid_glass.frag.qsb" \
+      "$REPO_DIR/quickshell/shaders/liquid_glass.frag"
+  ```
+- Output artifact `quickshell/shaders/liquid_glass.frag.qsb` **is tracked in git** so Quickshell works without `qsb-qt6` installed.
+
+### `scripts/build-decor.sh`
+- Output directory: `OUT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/wayfire/plugins"`
+- Output binary: `OUT_SO="$OUT_DIR/libmaterial-glass-decor.so"` (not tracked in git; see `.gitignore`).
+- **Header resolution:**
+  1. Checks `pkg-config --exists wayfire wf-config wlroots-0.19` and `[ -f /usr/include/glm/glm.hpp ]`. If present, uses `pkg-config --cflags wayfire wf-config wlroots-0.19`.
+  2. Otherwise, checks `decor/.deps/usr/include/` for `wayfire/plugin.hpp`, `wayfire/config/file.hpp`, and `glm/glm.hpp`. If missing, downloads Fedora RPMs via `dnf5 download wayfire-devel.x86_64 wf-config-devel.x86_64 wlroots0.19-devel.x86_64 glm-devel.noarch` into `decor/.deps/rpms/`, extracts with `rpm2cpio ... | cpio -id --quiet`, and deletes `decor/.deps/rpms/`.
+- **System dependencies via `pkg-config`:**
+  - `--cflags`: `cairo pango pangocairo pixman-1 wayland-server libdrm`
+  - `--libs`: `cairo pango pangocairo pixman-1 wayland-server`
+- **Compiler invocation:**
+  ```bash
+  g++ -std=c++17 -O2 -fPIC -shared -fvisibility=hidden -fvisibility-inlines-hidden -Wl,-Bsymbolic \
+      -DWLR_USE_UNSTABLE -DWAYFIRE_PLUGIN \
+      "${EXTRA_INC[@]}" "${SYS_CFLAGS[@]}" \
+      decor/decoration.cpp decor/deco-subsurface.cpp decor/deco-layout.cpp \
+      decor/deco-button.cpp decor/deco-theme.cpp \
+      "${SYS_LIBS[@]}" \
+      -o "$OUT_SO.tmp"
+  mv -f "$OUT_SO.tmp" "$OUT_SO"   # atomic replacement
+  ```
+
+---
+
+## 6. `.gitignore`
+
+Ignored paths/patterns:
+- `*.bak*`, `*.log`, `*.swp`, `*~`, `.DS_Store`
+- `__pycache__/`
+- `decor/.deps/`
+- `decor/build/`
+- `decor/*.so`
+
+---
+
+## 7. Complete Dependency Inventory
+
+### Build-time
+| Tool / Package | Used By | Notes |
+|---|---|---|
+| `qsb-qt6` or `qsb` (`qt6-qtshadertools`) | `scripts/build-shaders.sh`, `install.sh` | Optional if using committed `.qsb` |
+| `g++` (C++17) | `scripts/build-decor.sh`, `install.sh` | Required to compile `libmaterial-glass-decor.so` |
+| `pkg-config` | `scripts/build-decor.sh` | Queries system headers & libs |
+| `cairo`, `pango`, `pangocairo`, `pixman-1`, `wayland-server`, `libdrm` dev headers | `scripts/build-decor.sh` | Always needed via `pkg-config` |
+| `wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel` | `scripts/build-decor.sh` | System packages OR auto-fetched via `dnf5` + `rpm2cpio` + `cpio` |
+
+### Runtime — Core Compositor & Shell
+| Binary / Service | Used By |
+|---|---|
+| `wayfire` (with `ipc`, `ipc-rules`, `blur`, `animate`, `expo`, `scale`, `vswipe`, `vswitch`, `grid`, `wobbly`, etc.) | `session/material-glass-session`, `config/wayfire.ini` |
+| `qs` (Quickshell, Qt 6.x) with modules `Quickshell.Io`, `Quickshell.Wayland`, `Quickshell.Widgets`, `Quickshell.Bluetooth`, `Quickshell.Networking`, `Quickshell.Services.Pipewire`, `Quickshell.Services.UPower`, `Quickshell.Services.Mpris`, `Quickshell.Services.Notifications`, `Quickshell.Services.SystemTray`, `QtQuick.Effects`, `QtQuick.Controls`, `QtQuick.Layouts`, `QtQuick.Shapes` | `config/wayfire.ini`, `quickshell/**` |
+| `python3` (stdlib only: `glob`, `json`, `os`, `socket`, `struct`, `sys`, `pty`, `re`, `shutil`, `subprocess`, `time`, `platform`, `urllib.request`) | `bin/wf-ipc`, `bin/wf-touchpad-gestures`, `ShellState.qml`, `SystemService.qml` |
+| `dbus-update-activation-environment` | `session/material-glass-session`, `config/wayfire.ini` |
+| `gnome-keyring-daemon` | `session/material-glass-session` (optional) |
+| `/usr/libexec/lxqt-policykit-agent` | `config/wayfire.ini` `[autostart]` |
+| `swaybg` | `bin/wf-wallpaper` |
+| `libinput` (`libinput debug-events`) + `input` group membership | `bin/wf-touchpad-gestures` |
+| `wl-paste`, `wl-copy`, `cliphist` | `config/wayfire.ini`, `bin/wf-screenshot`, `SpotlightOverlay.qml` |
+| `slurp`, `grim`, `notify-send` | `bin/wf-screenshot` |
+| `wpctl` (PipeWire/WirePlumber) | `config/wayfire.ini`, `SystemService.qml` (fallback) |
+| `brightnessctl` | `config/wayfire.ini`, `SystemService.qml` |
+| `playerctl` | `config/wayfire.ini` |
+| `nmcli` (NetworkManager) | `SystemService.qml` |
+| `bluetoothctl` (BlueZ) | `SystemService.qml` (fallback) |
+| `hyprlock` | `config/wayfire.ini`, `ControlCenter.qml`, `SystemMenuPopover.qml` |
+| `systemctl` (`suspend`, `reboot`), `wayland-logout` | `SystemMenuPopover.qml` |
+| `kitty`, `nautilus`, `gtk-launch`, `gnome-control-center`, `wcm` | `config/wayfire.ini`, `ShellState.qml`, `Dock.qml`, `SpotlightOverlay.qml`, `ControlCenter.qml`, `SystemMenuPopover.qml` |
+| `agy` (`agy usage --json`, optional; resolved from `PATH` or `~/.local/bin/agy`) | `SystemService.qml` |
+| `cava` (optional; real-time PipeWire/PulseAudio spectrum visualizer) | `SystemService.qml` |
+| `matugen` (Material 3 palette CLI; resolved from `PATH`, `~/.cargo/bin/matugen`, or `~/.local/bin/matugen`; fallback: Python `materialyoucolor` + `PIL`) | `bin/wf-theme` |
+| `gsettings` (optional; live GNOME/libadwaita `accent-color` sync) | `bin/wf-theme` |
+
+### Runtime — Assets & Fonts
+| Asset / Font | Path / Name | Referenced By |
+|---|---|---|
+| Sans font | `Adwaita Sans` | `Theme.qml`, `config/wayfire.ini`, `config/hyprlock.conf` |
+| Monospace font | `JetBrainsMono Nerd Font` | `Theme.qml` |
+| Icon font | `Material Symbols Rounded` | `Theme.qml`, `MaterialIcon.qml` |
+| Cursor theme | `Bibata-Modern-Classic` (size `24`) | `session/material-glass-session`, `config/wayfire.ini` |
+| Default wallpaper | `~/Pictures/Wallpapers/unika.png` (fallback: scan `~/Pictures/Wallpapers`, `/usr/share/backgrounds/gnome`) | `bin/wf-wallpaper`, `ShellState.qml` (also scans `~/.local/share/backgrounds`) |
+| Weather API | `https://wttr.in/?format=j1` (optional, graceful offline fallback) | `SystemService.qml` |

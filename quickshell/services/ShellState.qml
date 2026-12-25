@@ -33,12 +33,8 @@ Singleton {
     property real osdValue: 0.5
     property bool osdMuted: false
 
-    // Persistent scratchpad note
-    property string noteText: ""
-
     readonly property string homeDir: Quickshell.env("HOME") || "/home/lordofthesticks"
     readonly property string stateDir: homeDir + "/.local/state/material-glass"
-    readonly property string notePath: stateDir + "/notes.txt"
     readonly property string pinnedPath: stateDir + "/pinned-apps.json"
     readonly property string settingsPath: stateDir + "/settings.json"
 
@@ -174,14 +170,6 @@ Singleton {
         wpScanner.running = true;
     }
 
-    function saveNote(text) {
-        noteText = text;
-        noteSaver.command = ["python3", "-c",
-            "import os, sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); open(p,'w').write(sys.argv[2])",
-            notePath, text];
-        noteSaver.running = true;
-    }
-
     function toggleWobbly() {
         wobblyEnabled = !wobblyEnabled;
         wobblyToggleProc.command = ["python3", "-c",
@@ -291,23 +279,6 @@ Singleton {
 
     Process {
         id: wpSetter
-    }
-
-    Process {
-        id: noteLoader
-        command: ["python3", "-c",
-            "import os, sys; p=sys.argv[1]\n" +
-            "if os.path.isfile(p): print(open(p).read(), end='')\n" +
-            "else: print('• Super + Space → Spotlight\\n• Super + A → Mission Control\\n• Super + W → Toggle Widgets\\n• 3-finger swipe → Switch Spaces\\n• 3-finger swipe up → All Windows', end='')",
-            root.notePath]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.noteText = text
-        }
-    }
-
-    Process {
-        id: noteSaver
     }
 
     Process {

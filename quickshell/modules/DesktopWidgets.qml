@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
@@ -34,14 +33,12 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "material-glass-widget"
-    WlrLayershell.keyboardFocus: ShellState.widgetsVisible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     LiquidGlassBackdrop {
         id: widgetBackdrop
         targetScreen: widgetLayer.targetScreen
         useScreencopy: false
-        blurStrength: 0.85
-        blurMax: 24
     }
 
     Item {
@@ -56,7 +53,7 @@ PanelWindow {
         Region { item: ShellState.widgetsVisible ? rightCol : zeroMask }
     }
 
-    // LEFT WIDGET STACK: Hero Clock + Weather + Editable Scratchpad Notes
+    // LEFT WIDGET STACK: Hero Clock + Weather + Antigravity Quota
     Column {
         id: leftCol
         visible: ShellState.widgetsVisible
@@ -229,87 +226,429 @@ PanelWindow {
             }
         }
 
-        // 3. PERSISTENT SCRATCHPAD / STICKY NOTES WIDGET
+        // 3. ANTIGRAVITY GEMINI QUOTA INDICATOR WIDGET (CONCENTRIC DUAL RING)
         GlassCard {
+            id: quotaCard
             width: parent.width
-            height: 182
+            height: 184
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
             windowOffsetX: widgetLayer.margins.left
             windowOffsetY: widgetLayer.margins.top
 
+            readonly property color weeklyColor: SystemService.geminiWeeklyFraction <= 0.20
+                ? Theme.red
+                : (SystemService.geminiWeeklyFraction <= 0.50 ? Theme.amber : Theme.accent)
+            readonly property color fiveHColor: SystemService.gemini5hFraction <= 0.20
+                ? Theme.red
+                : (SystemService.gemini5hFraction <= 0.50 ? Theme.amber : Theme.cyan)
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: SystemService.refreshAgyQuota()
+            }
+
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 14
-                spacing: 8
+                spacing: 6
 
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: 6
 
-                    // Subtle macOS traffic-light dots
-                    Row {
-                        spacing: 5
-                        Rectangle { width: 8; height: 8; radius: 4; color: Theme.trafficRed }
-                        Rectangle { width: 8; height: 8; radius: 4; color: Theme.trafficYellow }
-                        Rectangle { width: 8; height: 8; radius: 4; color: Theme.trafficGreen }
+                    MaterialIcon {
+                        icon: "auto_awesome"
+                        size: 15
+                        color: Theme.accent
                     }
 
                     Text {
-                        text: "Quick Notes"
+                        text: "Antigravity Quota"
                         font.family: Theme.fontSans
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
                         color: Theme.textPrimary
-                        Layout.leftMargin: 6
                         Layout.fillWidth: true
                     }
 
-                    Text {
-                        id: saveBadge
-                        text: noteSaveDebounce.running ? "Saving..." : "Saved"
-                        font.family: Theme.fontSans
-                        font.pixelSize: 10
-                        color: Theme.textMuted
+                    Rectangle {
+                        implicitWidth: quotaStatusRow.implicitWidth + 12
+                        implicitHeight: 20
+                        radius: Theme.radiusPill
+                        color: quotaRefreshMouse.containsMouse ? Theme.glassTileHover : Theme.glassTile
+                        border.width: 1
+                        border.color: SystemService.agyQuotaError !== "" ? Theme.red : Theme.glassBorder
+
+                        Row {
+                            id: quotaStatusRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            MaterialIcon {
+                                id: quotaRefreshIcon
+                                icon: "refresh"
+                                size: 12
+                                color: SystemService.agyQuotaLoading
+                                    ? Theme.accent
+                                    : (SystemService.agyQuotaError !== "" ? Theme.red : Theme.textSecondary)
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                RotationAnimation on rotation {
+                                    from: 0
+                                    to: 360
+                                    duration: 900
+                                    loops: Animation.Infinite
+                                    running: SystemService.agyQuotaLoading
+                                    onStopped: quotaRefreshIcon.rotation = 0
+                                }
+                            }
+
+                            Text {
+                                text: SystemService.agyQuotaLoading
+                                    ? "Sync"
+                                    : (SystemService.agyQuotaError !== ""
+                                        ? "Retry"
+                                        : (SystemService.agyQuotaUpdated !== "" ? SystemService.agyQuotaUpdated : "—"))
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: SystemService.agyQuotaError !== "" ? Theme.red : Theme.textSecondary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: quotaRefreshMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: SystemService.refreshAgyQuota()
+                        }
                     }
                 }
 
+                // Loaded Gemini concentric rings (outer: Weekly, inner: 5-Hour) + legend
+                RowLayout {
+                    visible: SystemService.agyQuotaLoaded
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 14
+
+                    // Concentric dual ring
+                    Item {
+                        id: concentricRings
+                        Layout.preferredWidth: 124
+                        Layout.preferredHeight: 124
+                        Layout.alignment: Qt.AlignVCenter
+
+                        property real animatedWeekly: SystemService.geminiWeeklyFraction
+                        property real animated5h: SystemService.gemini5hFraction
+                        readonly property real weeklyPace: SystemService.geminiWeeklyPace
+
+                        Behavior on animatedWeekly {
+                            NumberAnimation { duration: 520; easing.type: Easing.OutCubic }
+                        }
+                        Behavior on animated5h {
+                            NumberAnimation { duration: 520; easing.type: Easing.OutCubic }
+                        }
+
+                        onAnimatedWeeklyChanged: quotaCanvas.requestPaint()
+                        onAnimated5hChanged: quotaCanvas.requestPaint()
+                        onWeeklyPaceChanged: quotaCanvas.requestPaint()
+                        onVisibleChanged: if (visible) quotaCanvas.requestPaint()
+
+                        Connections {
+                            target: quotaCard
+                            function onWeeklyColorChanged() { quotaCanvas.requestPaint(); }
+                            function onFiveHColorChanged() { quotaCanvas.requestPaint(); }
+                        }
+
+                        Canvas {
+                            id: quotaCanvas
+                            anchors.fill: parent
+                            antialiasing: true
+
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                const cx = width / 2;
+                                const cy = height / 2;
+                                const start = -Math.PI / 2;
+
+                                const outerStroke = 9.5;
+                                const outerR = Math.min(cx, cy) - outerStroke / 2 - 2;
+                                const innerStroke = 7.5;
+                                const innerR = outerR - outerStroke / 2 - 5.0 - innerStroke / 2;
+
+                                // Outer track (Weekly)
+                                ctx.beginPath();
+                                ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+                                ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+                                ctx.lineWidth = outerStroke;
+                                ctx.lineCap = "round";
+                                ctx.stroke();
+
+                                // Outer arc (Weekly)
+                                const wv = Math.max(0, Math.min(1, concentricRings.animatedWeekly));
+                                if (wv > 0.001) {
+                                    ctx.beginPath();
+                                    ctx.arc(cx, cy, outerR, start, start + Math.max(0.02, wv) * Math.PI * 2);
+                                    ctx.strokeStyle = quotaCard.weeklyColor.toString();
+                                    ctx.lineWidth = outerStroke;
+                                    ctx.lineCap = "round";
+                                    ctx.stroke();
+                                }
+
+                                // Weekly pace strip (time remaining / 7 days)
+                                const pace = concentricRings.weeklyPace;
+                                if (pace >= 0) {
+                                    const pa = start + pace * Math.PI * 2;
+                                    const r0 = outerR - outerStroke / 2 - 1.0;
+                                    const r1 = outerR + outerStroke / 2 + 1.0;
+                                    const cosA = Math.cos(pa);
+                                    const sinA = Math.sin(pa);
+
+                                    ctx.beginPath();
+                                    ctx.moveTo(cx + cosA * r0, cy + sinA * r0);
+                                    ctx.lineTo(cx + cosA * r1, cy + sinA * r1);
+                                    ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+                                    ctx.lineWidth = 3.6;
+                                    ctx.lineCap = "round";
+                                    ctx.stroke();
+
+                                    ctx.beginPath();
+                                    ctx.moveTo(cx + cosA * r0, cy + sinA * r0);
+                                    ctx.lineTo(cx + cosA * r1, cy + sinA * r1);
+                                    ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+                                    ctx.lineWidth = 2.0;
+                                    ctx.lineCap = "round";
+                                    ctx.stroke();
+                                }
+
+                                // Inner track (5 Hour)
+                                ctx.beginPath();
+                                ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+                                ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+                                ctx.lineWidth = innerStroke;
+                                ctx.lineCap = "round";
+                                ctx.stroke();
+
+                                // Inner arc (5 Hour)
+                                const fv = Math.max(0, Math.min(1, concentricRings.animated5h));
+                                if (fv > 0.001) {
+                                    ctx.beginPath();
+                                    ctx.arc(cx, cy, innerR, start, start + Math.max(0.02, fv) * Math.PI * 2);
+                                    ctx.strokeStyle = quotaCard.fiveHColor.toString();
+                                    ctx.lineWidth = innerStroke;
+                                    ctx.lineCap = "round";
+                                    ctx.stroke();
+                                }
+                            }
+
+                            Component.onCompleted: requestPaint()
+                        }
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 1
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: SystemService.geminiWeeklyPercent + "%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 20
+                                font.weight: Font.Bold
+                                color: SystemService.geminiWeeklyFraction <= 0.20
+                                    ? Theme.red
+                                    : (SystemService.geminiWeeklyFraction <= 0.50 ? Theme.amber : Theme.textPrimary)
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: "GEMINI"
+                                font.family: Theme.fontSans
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 0.9
+                                color: Theme.textMuted
+                            }
+                        }
+                    }
+
+                    // Legend for Outer (Weekly) & Inner (5 Hour)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 10
+
+                        // Weekly row
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Rectangle {
+                                    width: 8
+                                    height: 8
+                                    radius: 4
+                                    color: quotaCard.weeklyColor
+                                }
+
+                                Text {
+                                    text: "Weekly"
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: Theme.textSecondary
+                                    Layout.fillWidth: true
+                                }
+
+                                Text {
+                                    text: SystemService.geminiWeeklyPercent + "%"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                    color: SystemService.geminiWeeklyFraction <= 0.20
+                                        ? Theme.red
+                                        : (SystemService.geminiWeeklyFraction <= 0.50 ? Theme.amber : Theme.textPrimary)
+                                }
+                            }
+
+                            Row {
+                                Layout.leftMargin: 14
+                                spacing: 3
+
+                                MaterialIcon {
+                                    icon: "schedule"
+                                    size: 10
+                                    color: Theme.textMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: SystemService.formatQuotaReset(
+                                        SystemService.geminiWeeklyResetMs,
+                                        SystemService.geminiWeeklyFraction
+                                    )
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.textMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: Theme.glassBorder
+                            opacity: 0.65
+                        }
+
+                        // 5 Hour row
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Rectangle {
+                                    width: 8
+                                    height: 8
+                                    radius: 4
+                                    color: quotaCard.fiveHColor
+                                }
+
+                                Text {
+                                    text: "5 Hour"
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: Theme.textSecondary
+                                    Layout.fillWidth: true
+                                }
+
+                                Text {
+                                    text: SystemService.gemini5hPercent + "%"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                    color: SystemService.gemini5hFraction <= 0.20
+                                        ? Theme.red
+                                        : (SystemService.gemini5hFraction <= 0.50 ? Theme.amber : Theme.textPrimary)
+                                }
+                            }
+
+                            Row {
+                                Layout.leftMargin: 14
+                                spacing: 3
+
+                                MaterialIcon {
+                                    icon: "schedule"
+                                    size: 10
+                                    color: Theme.textMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: SystemService.formatQuotaReset(
+                                        SystemService.gemini5hResetMs,
+                                        SystemService.gemini5hFraction
+                                    )
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    color: Theme.textMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Loading / offline fallback
                 Rectangle {
+                    visible: !SystemService.agyQuotaLoaded
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: Theme.radiusSm
                     color: Qt.rgba(0, 0, 0, 0.22)
                     border.width: 1
-                    border.color: noteEditor.activeFocus ? Theme.accentBorder : Theme.glassBorder
+                    border.color: Theme.glassBorder
 
-                    Flickable {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        contentHeight: noteEditor.contentHeight
-                        clip: true
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 4
 
-                        TextEdit {
-                            id: noteEditor
-                            width: parent.width
-                            text: ShellState.noteText
-                            color: Theme.textPrimary
-                            selectionColor: Theme.accentStrong
-                            selectedTextColor: Theme.textPrimary
+                        MaterialIcon {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            icon: SystemService.agyQuotaLoading ? "hourglass_top" : "cloud_off"
+                            size: 22
+                            color: SystemService.agyQuotaLoading ? Theme.accent : Theme.textMuted
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: SystemService.agyQuotaLoading ? "Fetching quota..." : "Quota unavailable"
                             font.family: Theme.fontSans
                             font.pixelSize: 12
-                            wrapMode: TextEdit.Wrap
-                            onTextChanged: {
-                                if (text !== ShellState.noteText) {
-                                    noteSaveDebounce.restart();
-                                }
-                            }
+                            font.weight: Font.Medium
+                            color: Theme.textSecondary
                         }
-                    }
 
-                    Timer {
-                        id: noteSaveDebounce
-                        interval: 600
-                        onTriggered: ShellState.saveNote(noteEditor.text)
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: SystemService.agyQuotaLoading ? "Running agy usage" : "Click to retry"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            color: Theme.textMuted
+                        }
                     }
                 }
             }
@@ -428,8 +767,9 @@ PanelWindow {
 
                 // Album Art or Stylish Vinyl Placeholder
                 ClippingRectangle {
-                    width: 84
-                    height: 84
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 84
+                    Layout.alignment: Qt.AlignVCenter
                     radius: 14
                     color: Theme.glassTile
                     border.width: 1
@@ -454,65 +794,92 @@ PanelWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 4
+                    spacing: 10
 
-                    Text {
-                        text: SystemService.mediaTitle
-                        font.family: Theme.fontSans
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                        color: Theme.textPrimary
-                        elide: Text.ElideRight
+                    // Top row: Track Info on left + Tall real-time CAVA visualizer on right
+                    RowLayout {
                         Layout.fillWidth: true
-                    }
+                        Layout.fillHeight: true
+                        spacing: 8
 
-                    Text {
-                        text: SystemService.mediaArtist !== "" ? SystemService.mediaArtist : "Play music to control here"
-                        font.family: Theme.fontSans
-                        font.pixelSize: 12
-                        color: Theme.textSecondary
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 0
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: 4
 
-                    // Mini reactive equalizer bars
-                    Row {
-                        spacing: 3
-                        height: 16
-                        Layout.topMargin: 2
+                            MarqueeText {
+                                text: SystemService.mediaTitle
+                                maxChars: 12
+                                fontFamily: Theme.fontSans
+                                fontPixelSize: 14
+                                fontWeight: Font.Bold
+                                color: Theme.textPrimary
+                                active: ShellState.widgetsVisible
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 0
+                            }
 
-                        Repeater {
-                            model: 12
-                            Rectangle {
-                                required property int index
-                                readonly property real phase: Math.abs(Math.sin((index * 0.72) + (eqTick.step * 0.45)))
-                                readonly property real amp: SystemService.mediaPlaying
-                                    ? Math.max(0.22, Math.min(1.0, (SystemService.audioPeak > 0.02 ? SystemService.audioPeak * 1.4 : 0.7) * phase + 0.18))
-                                    : 0.18
-                                width: 4
-                                height: Math.max(3, 15 * amp)
-                                radius: 2
-                                anchors.bottom: parent.bottom
-                                color: SystemService.mediaPlaying ? Theme.accent : Theme.glassBorderStrong
-
-                                Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutQuad } }
+                            MarqueeText {
+                                text: SystemService.mediaArtist !== "" ? SystemService.mediaArtist : "Play music to control here"
+                                maxChars: 15
+                                fontFamily: Theme.fontSans
+                                fontPixelSize: 12
+                                fontWeight: Font.Normal
+                                color: Theme.textSecondary
+                                active: ShellState.widgetsVisible
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 0
                             }
                         }
 
-                        Timer {
-                            id: eqTick
-                            property int step: 0
-                            interval: 120
-                            running: SystemService.mediaPlaying && ShellState.widgetsVisible
-                            repeat: true
-                            onTriggered: step = (step + 1) % 1000
+                        // Real-time CAVA spectrum visualizer
+                        Item {
+                            id: widgetEqRow
+                            readonly property int barCount: SystemService.audioSpectrumBars
+                            readonly property int barWidth: 4
+                            readonly property int barGap: 3
+                            Layout.preferredWidth: barCount * barWidth + (barCount - 1) * barGap
+                            Layout.minimumWidth: Layout.preferredWidth
+                            Layout.maximumWidth: Layout.preferredWidth
+                            Layout.preferredHeight: 58
+                            Layout.minimumHeight: 58
+                            Layout.maximumHeight: 58
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Repeater {
+                                model: widgetEqRow.barCount
+
+                                Rectangle {
+                                    required property int index
+                                    readonly property real level: (SystemService.audioSpectrum && index < SystemService.audioSpectrum.length)
+                                        ? SystemService.audioSpectrum[index]
+                                        : 0.0
+                                    readonly property real barHeight: 4.0 + (widgetEqRow.height - 4.0) * level
+
+                                    x: index * (widgetEqRow.barWidth + widgetEqRow.barGap)
+                                    width: widgetEqRow.barWidth
+                                    height: barHeight
+                                    y: widgetEqRow.height - height
+                                    radius: 2
+                                    color: (SystemService.audioSpectrumActive || SystemService.mediaPlaying)
+                                        ? Theme.accent
+                                        : Theme.glassBorderStrong
+
+                                    Behavior on height { NumberAnimation { duration: 55; easing.type: Easing.OutQuad } }
+                                    Behavior on color { ColorAnimation { duration: 300 } }
+                                }
+                            }
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
-
-                    // Playback Controls
-                    Row {
+                    // Full-width Playback Controls (beside album art)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
                         spacing: 8
 
                         Repeater {
@@ -525,18 +892,21 @@ PanelWindow {
                             Rectangle {
                                 required property var modelData
                                 readonly property bool isMain: modelData.act === "toggle"
-                                width: isMain ? 36 : 28
-                                height: 26
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: isMain ? 74 : 46
+                                Layout.preferredHeight: 30
                                 radius: Theme.radiusPill
                                 color: isMain
-                                    ? Theme.accent
+                                    ? (ctrlM.containsMouse ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
                                     : (ctrlM.containsMouse ? Theme.glassTileHover : Theme.glassTile)
+                                border.width: isMain ? 0 : 1
+                                border.color: ctrlM.containsMouse ? Theme.glassBorderStrong : Theme.glassBorder
 
                                 MaterialIcon {
                                     anchors.centerIn: parent
                                     icon: modelData.ic
-                                    size: isMain ? 18 : 16
-                                    color: isMain ? "#0e1118" : Theme.textPrimary
+                                    size: isMain ? 20 : 18
+                                    color: isMain ? Theme.accentFg : Theme.textPrimary
                                 }
 
                                 MouseArea {

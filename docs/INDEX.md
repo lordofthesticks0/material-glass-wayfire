@@ -1,0 +1,161 @@
+# Material Glass — Documentation Index
+
+Complete architectural and API reference for **Material Glass** (Wayfire + Quickshell Qt 6 + custom C++ Wayfire SSD plugin + Liquid Glass GLSL shader). Designed so AI agents can understand, navigate, debug, and plan changes without reading source files.
+
+> **For AI Agents:** Follow [../AGENTS.md](../AGENTS.md) — read docs first, and update every affected doc in the same task whenever you modify code, configs, shaders, or scripts.
+
+---
+
+## 1. Architecture & IPC Flow
+
+```mermaid
+flowchart LR
+    GDM["GDM / material-glass.desktop"] --> Session["material-glass-session"]
+    Session --> Wayfire["Wayfire Compositor"]
+    Wayfire --> Decor["libmaterial-glass-decor.so (C++ SSD)"]
+    Wayfire --> Autostart["Wayfire Autostart"]
+    Autostart --> WP["wf-wallpaper (swaybg)"]
+    Autostart --> Gestures["wf-touchpad-gestures"]
+    Autostart --> QS["Quickshell (shell.qml)"]
+    Gestures --> IPC["wf-ipc (UNIX socket)"]
+    QS <--> IPC
+    IPC <--> Wayfire
+    JSON["liquid-glass.json / shell.json"] -->|"FileView hot-reload"| QS
+    State["~/.local/state/material-glass/"] <--> QS
+    State <--> WP
+    QS --> Shader["liquid_glass.frag.qsb"]
+```
+
+---
+
+## 2. Complete Repository File Map
+
+Every tracked file (plus key ignored/generated artifacts) and the doc covering it:
+
+| File | Doc | Role |
+|---|---|---|
+| `AGENTS.md` | (self) | AI agent rules: docs-first workflow & mandatory doc maintenance |
+| `README.md` | (self) | High-level overview & quick setup |
+| `.gitignore` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#6-gitignore) | Ignored backups, `__pycache__/`, `decor/.deps/`, `*.so` |
+| `install.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#4-installation-script-installsh) | Builds shader/decor, symlinks configs/scripts |
+| `scripts/build-shaders.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-shaderssh) | Compiles `liquid_glass.frag` via `qsb-qt6` |
+| `scripts/build-decor.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-decorsh) | Builds & installs `libmaterial-glass-decor.so` |
+| `session/material-glass.desktop` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glassdesktop) | GDM Wayland session entry |
+| `session/material-glass-session` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glass-session) | Env vars, D-Bus, keyring, `exec wayfire` |
+| `config/wayfire.ini` | [config-and-state.md](config-and-state.md#3-configwayfireini) | Wayfire plugins, rules, autostart, keybinds |
+| `config/hyprlock.conf` | [config-and-state.md](config-and-state.md#4-confighyprlockconf) | Lock screen layout & blurred screenshot bg |
+| `config/liquid-glass.json` | [config-and-state.md](config-and-state.md#1-configliquid-glassjson) | Hot-reloading Liquid Glass shader params & surface overrides |
+| `config/shell.json` | [config-and-state.md](config-and-state.md#2-configshelljson) | Hot-reloading clock, media, workspace config |
+| `bin/wf-ipc` | [cli-tools.md](cli-tools.md#1-binwf-ipc) | Wayfire UNIX socket IPC client |
+| `bin/wf-wallpaper` | [cli-tools.md](cli-tools.md#2-binwf-wallpaper) | Wallpaper persistence & smooth `swaybg` swap |
+| `bin/wf-screenshot` | [cli-tools.md](cli-tools.md#3-binwf-screenshot) | Area/full screenshot (`slurp` + `grim` + `wl-copy`) |
+| `bin/wf-touchpad-gestures` | [cli-tools.md](cli-tools.md#4-binwf-touchpad-gestures) | PTY `libinput` 3-finger swipe-up daemon |
+| `bin/wf-theme` | [cli-tools.md](cli-tools.md#5-binwf-theme) | Material 3 dynamic color scheme generator & system applier (`matugen`) |
+| `decor/decoration.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordecorationcpp-plugin-entry--lifecycle) | Plugin entry, exports, tx/view hooks |
+| `decor/deco-subsurface.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-subsurfacehpp--decordeco-subsurfacecpp-scene-node--decorator) | `glass_decorator_t` header |
+| `decor/deco-subsurface.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-subsurfacehpp--decordeco-subsurfacecpp-scene-node--decorator) | Scene node, damage, textures, input |
+| `decor/deco-layout.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-layouthpp--decordeco-layoutcpp-layout--hit-testing) | Layout & area types header |
+| `decor/deco-layout.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-layouthpp--decordeco-layoutcpp-layout--hit-testing) | Hit-testing, double-click, buttons, resize edges |
+| `decor/deco-button.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-buttonhpp--decordeco-buttoncpp-animated-window-buttons) | `button_t` header |
+| `decor/deco-button.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-buttonhpp--decordeco-buttoncpp-animated-window-buttons) | Animated hover/press window buttons |
+| `decor/deco-theme.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Theme renderer header & option wrappers |
+| `decor/deco-theme.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Cairo titlebar, borders, Pango text, 2x buttons |
+| `quickshell/shell.qml` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#3-quickshell-root-quickshellshellqml) | `ShellRoot`, per-monitor mounting, `IpcHandler` |
+| `quickshell/shaders/liquid_glass.frag` | [liquid-glass-pipeline.md](liquid-glass-pipeline.md) | GLSL 440 Liquid Glass fragment shader |
+| `quickshell/shaders/liquid_glass.frag.qsb` | [liquid-glass-pipeline.md](liquid-glass-pipeline.md) | Compiled Qt 6 shader bundle (tracked) |
+| `quickshell/services/qmldir` | [quickshell-services.md](quickshell-services.md#qmldir-registration) | Singleton registration |
+| `quickshell/services/Theme.qml` | [quickshell-services.md](quickshell-services.md#1-theme-quickshellservicesthemeqml) | Material 3 dynamic colors (`wf-theme`/`matugen`), typography, radii |
+| `quickshell/services/ShellState.qml` | [quickshell-services.md](quickshell-services.md#2-shellstate-quickshellservicesshellstateqml) | UI state, popovers, OSD, pinned apps, wobbly |
+| `quickshell/services/GlassConfig.qml` | [quickshell-services.md](quickshell-services.md#3-glassconfig-quickshellservicesglassconfigqml) | Live `liquid-glass.json` store & G2 corners |
+| `quickshell/services/ShellConfig.qml` | [quickshell-services.md](quickshell-services.md#4-shellconfig-quickshellservicesshellconfigqml) | Live `shell.json` store |
+| `quickshell/services/WayfireService.qml` | [quickshell-services.md](quickshell-services.md#5-wayfireservice-quickshellserviceswayfireserviceqml) | `wf-ipc` bridge & dynamic workspaces |
+| `quickshell/services/SystemService.qml` | [quickshell-services.md](quickshell-services.md#6-systemservice-quickshellservicessystemserviceqml) | Audio, brightness, battery, Wi-Fi, BT, MPRIS, telemetry, weather, Antigravity quota |
+| `quickshell/services/NotifService.qml` | [quickshell-services.md](quickshell-services.md#7-notifservice-quickshellservicesnotifserviceqml) | D-Bus `NotificationServer`, history & toasts |
+| `quickshell/components/qmldir` | [quickshell-components.md](quickshell-components.md#qmldir-registration) | Component registration |
+| `quickshell/components/GlassCard.qml` | [quickshell-components.md](quickshell-components.md#1-glasscard-quickshellcomponentsglasscardqml) | Shader + shadow + fallback glass container |
+| `quickshell/components/LiquidGlassBackdrop.qml` | [quickshell-components.md](quickshell-components.md#2-liquidglassbackdrop-quickshellcomponentsliquidglassbackdropqml) | Wallpaper / `ScreencopyView` + `MultiEffect` blur |
+| `quickshell/components/MaterialIcon.qml` | [quickshell-components.md](quickshell-components.md#3-materialicon-quickshellcomponentsmaterialiconqml) | `Material Symbols Rounded` glyph wrapper |
+| `quickshell/components/PillSlider.qml` | [quickshell-components.md](quickshell-components.md#4-pillslider-quickshellcomponentspillsliderqml) | Capsule drag/wheel slider |
+| `quickshell/components/CircularGauge.qml` | [quickshell-components.md](quickshell-components.md#5-circulargauge-quickshellcomponentscirculargaugeqml) | Animated 2D Canvas ring gauge |
+| `quickshell/components/FedoraLogo.qml` | [quickshell-components.md](quickshell-components.md#6-fedoralogo-quickshellcomponentsfedoralogoqml) | Adaptive Material 3 vector Fedora logomark (`QtQuick.Shapes`) |
+| `quickshell/components/MarqueeText.qml` | [quickshell-components.md](quickshell-components.md#7-marqueetext-quickshellcomponentsmarqueetextqml) | Single-line marquee text with `maxChars` threshold & `MultiEffect` edge fades |
+| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, media, clock, tray, status) |
+| `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |
+| `quickshell/modules/OverlayHost.qml` | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml) | Always-mapped overlay host + shared `ScreencopyView` |
+| `quickshell/modules/SystemMenuPopover.qml` | [quickshell-modules.md](quickshell-modules.md#4-systemmenupopoverqml) | About card, shell actions, power row |
+| `quickshell/modules/ControlCenter.qml` | [quickshell-modules.md](quickshell-modules.md#5-controlcenterqml) | Quick toggles, sliders, mini media player |
+| `quickshell/modules/CalendarNotifPopover.qml` | [quickshell-modules.md](quickshell-modules.md#6-calendarnotifpopoverqml) | Notification center + interactive calendar |
+| `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |
+| `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
+| `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer clock, weather, Antigravity quota, telemetry, media, wallpapers |
+| `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |
+| `quickshell/modules/OsdOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#11-osdoverlayqml) | Volume/brightness HUD pill |
+
+**Generated / Ignored Artifacts (not in git):**
+- `decor/.deps/` — auto-fetched Fedora dev RPM headers (`wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel`)
+- `decor/build/`, `decor/*.so` — local build outputs
+- `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so` — installed Wayfire SSD plugin
+- `bin/__pycache__/` — Python bytecode cache
+
+---
+
+## 3. "Where to Look" Task Routing
+
+| Task | Read First |
+|---|---|
+| Tune Liquid Glass refraction, blur, glare, tint, dark edge, shadow | [config-and-state.md](config-and-state.md#1-configliquid-glassjson), [liquid-glass-pipeline.md](liquid-glass-pipeline.md) |
+| Add/rename a shader uniform | [liquid-glass-pipeline.md](liquid-glass-pipeline.md#5-synchronization-checklist-adding--renaming-a-uniform) |
+| Change top bar clock format, media animation, or workspace min/max | [config-and-state.md](config-and-state.md#2-configshelljson) |
+| Add/modify a keybind or Wayfire plugin setting | [config-and-state.md](config-and-state.md#3-configwayfireini) |
+| Add a Quickshell IPC method (`qs -c material-glass ipc call shell ...`) | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#quickshell-ipchandler-target-shell) |
+| Debug Wayfire socket / dynamic workspaces / `wf-ipc` | [cli-tools.md](cli-tools.md#1-binwf-ipc), [quickshell-services.md](quickshell-services.md#5-wayfireservice-quickshellserviceswayfireserviceqml) |
+| Debug 3-finger swipe up overview gesture | [cli-tools.md](cli-tools.md#4-binwf-touchpad-gestures) |
+| Change default pinned apps or persisted shell preferences | [quickshell-services.md](quickshell-services.md#2-shellstate-quickshellservicesshellstateqml), [config-and-state.md](config-and-state.md#5-runtime-state-localstatematerial-glass) |
+| Change wallpaper loading, `swaybg` swap, or Material 3 dynamic theming (album art / wallpaper) | [cli-tools.md](cli-tools.md#2-binwf-wallpaper), [cli-tools.md](cli-tools.md#5-binwf-theme), [quickshell-services.md](quickshell-services.md#1-theme-quickshellservicesthemeqml) |
+| Debug misaligned refraction UV on dock/widgets/popovers | [quickshell-components.md](quickshell-components.md#1-glasscard-quickshellcomponentsglasscardqml) |
+| Debug popover reveal timing, focus, or Qt 6.11.3 Wayland crash | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml) |
+| Change audio, brightness, battery, Wi-Fi, BT, MPRIS, telemetry, weather, or Antigravity quota | [quickshell-services.md](quickshell-services.md#6-systemservice-quickshellservicessystemserviceqml) |
+| Change notification limits, DND override, or toast timeouts | [quickshell-services.md](quickshell-services.md#7-notifservice-quickshellservicesnotifserviceqml) |
+| Modify window titlebar height, rounded corners, buttons, or borders | [wayfire-decor-plugin.md](wayfire-decor-plugin.md) |
+| Change lock screen appearance | [config-and-state.md](config-and-state.md#4-confighyprlockconf) |
+| Change screenshot tool behavior | [cli-tools.md](cli-tools.md#3-binwf-screenshot) |
+| Set up a fresh machine / check symlinks & packages | [architecture-and-lifecycle.md](architecture-and-lifecycle.md) |
+| Add a new reusable UI widget | [quickshell-components.md](quickshell-components.md) |
+| Add a new popover overlay | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml), [quickshell-services.md](quickshell-services.md#2-shellstate-quickshellservicesshellstateqml) |
+
+---
+
+## 4. Symlink & Runtime State Quick Reference
+
+**Symlinks created by `./install.sh`:**
+- `config/wayfire.ini` -> `~/.config/wayfire.ini`
+- `config/hyprlock.conf` -> `~/.config/hypr/hyprlock.conf`
+- `config/liquid-glass.json` -> `~/.config/material-glass/liquid-glass.json`
+- `config/shell.json` -> `~/.config/material-glass/shell.json`
+- `quickshell/` -> `~/.config/quickshell/material-glass`
+- `bin/wf-{ipc,screenshot,wallpaper,touchpad-gestures,theme}` -> `~/.local/bin/wf-*`
+
+**Manual system installs:**
+- `session/material-glass-session` -> `/usr/local/bin/material-glass-session` (`0755`)
+- `session/material-glass.desktop` -> `/usr/share/wayland-sessions/material-glass.desktop` (`0644`)
+
+**Runtime state (`~/.local/state/material-glass/`):**
+- `pinned-apps.json`, `settings.json`, `wallpaper`, `theme.json` (details in [config-and-state.md §5](config-and-state.md#5-runtime-state-localstatematerial-glass)).
+
+---
+
+## 5. Cross-File Coupling Matrix
+
+| When you change… | You must also update… |
+|---|---|
+| `quickshell/shaders/liquid_glass.frag` uniforms | Rebuild `.qsb` (`./scripts/build-shaders.sh`), `GlassCard.qml`, `GlassConfig.qml`, `config/liquid-glass.json` |
+| `config/liquid-glass.json` keys | `GlassConfig.qml`, `GlassCard.qml`, `liquid_glass.frag` (if shader-facing) |
+| `config/shell.json` keys | `ShellConfig.qml`, consuming module (`TopBar.qml` / `WayfireService.qml` / `Theme.qml`) |
+| `IpcHandler` methods in `quickshell/shell.qml` | `config/wayfire.ini` `[command]` bindings |
+| `config/wayfire.ini` `[decoration]` options | `decor/deco-theme.hpp` / `decor/deco-layout.hpp` / `decor/decoration.cpp` |
+| Any file in `decor/` | Rebuild via `./scripts/build-decor.sh` |
+| New script in `bin/` or file in `config/` | `install.sh` symlink loop/calls |
+| New file in `quickshell/services/` or `quickshell/components/` | Respective `qmldir` |
+| New popover module in `quickshell/modules/` | `OverlayHost.qml`, `ShellState.activePopover` docs, `shell.qml` IPC if keybound |
+| `~/.local/state/material-glass/*` schema | `ShellState.qml` (and `bin/wf-wallpaper` for `wallpaper`) |
+| Any source/config/script/shader | Affected `docs/*.md` + `docs/INDEX.md` (see [../AGENTS.md](../AGENTS.md)) |

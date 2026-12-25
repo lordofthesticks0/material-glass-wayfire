@@ -1,0 +1,28 @@
+{
+  "_info": "Material Glass shell configuration (hot-reloads live on save).",
+  "topBar": {
+    "clock": {
+      "showDate": false,
+      "dateFormat": "ddd MMM d",
+      "showSeconds": true,
+      "use12Hour": false,
+      "timeFormat": "",
+      "letterSpacing": 1.5,
+      "fontSize": 13,
+      "fontFamily": ""
+    },
+    "media": {
+      "animate": true
+    }
+  },
+  "workspaces": {
+    "dynamic": true,
+    "minCount": 2,
+    "maxCount": 9
+  },
+  "theme": {
+    "dynamicFromAudio": true,
+    "schemeType": "scheme-tonal-spot",
+    "applySystem": true
+  }
+}

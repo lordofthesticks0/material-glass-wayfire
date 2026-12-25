@@ -4,3 +4,5 @@ LiquidGlassBackdrop 1.0 LiquidGlassBackdrop.qml
 MaterialIcon 1.0 MaterialIcon.qml
 PillSlider 1.0 PillSlider.qml
 CircularGauge 1.0 CircularGauge.qml
+FedoraLogo 1.0 FedoraLogo.qml
+MarqueeText 1.0 MarqueeText.qml

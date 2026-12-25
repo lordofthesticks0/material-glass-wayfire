@@ -31,10 +31,12 @@ fi
 # 2. Symlink user configs
 link_item "$REPO_DIR/config/wayfire.ini" "$HOME/.config/wayfire.ini"
 link_item "$REPO_DIR/config/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf"
+link_item "$REPO_DIR/config/liquid-glass.json" "$HOME/.config/material-glass/liquid-glass.json"
+link_item "$REPO_DIR/config/shell.json" "$HOME/.config/material-glass/shell.json"
 link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/material-glass"
 
 # 3. Symlink helper scripts
-for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures; do
+for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures wf-theme; do
     chmod +x "$REPO_DIR/bin/$script"
     link_item "$REPO_DIR/bin/$script" "$HOME/.local/bin/$script"
 done

@@ -9,9 +9,9 @@ Item {
 
     property var targetScreen: null
     property bool useScreencopy: false
-    property real blurStrength: 0.85
+    property real blurStrength: Math.max(0.0, Math.min(1.0, GlassConfig.blurRadius / 20.0))
     property int blurMax: 24
-    property real saturationBoost: 0.22
+    property real saturationBoost: 0.16
 
     readonly property var effectiveScreen: targetScreen || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     readonly property real screenW: effectiveScreen ? effectiveScreen.width : 1536
@@ -60,6 +60,13 @@ Item {
         target: ShellState
         function onCurrentWallpaperChanged() {
             wpRefreshDelay.restart();
+        }
+    }
+
+    Connections {
+        target: GlassConfig
+        function onBlurRadiusChanged() {
+            blurRefreshTimer.restart();
         }
     }
 
@@ -138,7 +145,7 @@ Item {
         width: Math.max(64, Math.round(root.screenW))
         height: Math.max(64, Math.round(root.screenH))
         source: sharpSrc
-        blurEnabled: true
+        blurEnabled: root.blurStrength > 0.01
         blur: root.blurStrength
         blurMax: root.blurMax
         blurMultiplier: 1.0

@@ -89,6 +89,8 @@ def query_state(client):
             continue
         if v.get("type") != "toplevel" or not v.get("mapped", True):
             continue
+        if v.get("output-id") is not None and int(v.get("output-id")) != out_id:
+            continue
         geom = v.get("geometry") or {}
         cx = geom.get("x", 0) + geom.get("width", 0) / 2
         cy = geom.get("y", 0) + geom.get("height", 0) / 2
@@ -138,7 +140,7 @@ def query_state(client):
 def main():
     args = sys.argv[1:]
     if not args:
-        print("usage: wf-ipc <state|watch|ws|expo|scale|scale-all|focus|close|set-opt>", file=sys.stderr)
+        print("usage: wf-ipc <state|watch|ws|vwidth|expo|scale|scale-all|focus|close|set-opt>", file=sys.stderr)
         sys.exit(2)
 
     sock_path = find_socket()
@@ -147,10 +149,10 @@ def main():
             print(json.dumps({
                 "connected": False,
                 "outputId": 1,
-                "x": 0, "y": 0, "width": 4, "height": 1,
+                "x": 0, "y": 0, "width": 2, "height": 1,
                 "workspaces": [
                     {"x": i, "y": 0, "index": i + 1, "active": i == 0, "count": 0}
-                    for i in range(4)
+                    for i in range(2)
                 ],
                 "focused": None,
                 "views": [],
@@ -193,6 +195,12 @@ def main():
             info = out.get("info") if isinstance(out, dict) and "info" in out else out
             out_id = int((info or {}).get("id", 1))
             print(json.dumps(c.send("vswitch/set-workspace", {"x": x, "y": y, "output-id": out_id})))
+            c.close()
+        elif cmd == "vwidth":
+            n = max(1, min(12, int(args[1])))
+            c = WayfireClient(sock_path)
+            c.send("wayfire/set-config-options", {"core/vwidth": str(n)})
+            print(json.dumps(query_state(c)), flush=True)
             c.close()
         elif cmd == "expo":
             c = WayfireClient(sock_path)

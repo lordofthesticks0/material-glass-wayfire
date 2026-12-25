@@ -1,0 +1,117 @@
+{
+  "_info": "Liquid Glass Studio parameters (hot-reloads live on save). Matches https://github.com/iyinchao/liquid-glass-studio — you can also paste a 'controls' object exported directly from the site.",
+  "shape": {
+    "shapeSmoothing": 100
+  },
+  "material": {
+    "refThickness": 24,
+    "refDistance": 0.05,
+    "refFactor": 1.45,
+    "refDispersion": 10,
+    "tint": {
+      "r": 28,
+      "g": 34,
+      "b": 48,
+      "a": 0.1
+    },
+    "adaptiveScrim": 0.12,
+    "blurRadius": 5,
+    "blurEdge": true
+  },
+  "lighting": {
+    "glareAngle": -45,
+    "glareFactor": 42,
+    "glareRange": 32,
+    "glareHardness": 20,
+    "glareConvergence": 50,
+    "glareOppositeFactor": 65,
+    "timeOfDay": {
+      "enabled": true,
+      "overrideHour": -1,
+      "lightElevation": 0.55,
+      "colorStrength": 0.55,
+      "nightIntensity": 0.82,
+      "ambientFill": 0.22,
+      "dynamicShadow": true
+    },
+    "environment": {
+      "enabled": true,
+      "strength": 0.45,
+      "sampleRadius": 28,
+      "saturation": 1.35
+    },
+    "hemisphere": {
+      "enabled": true,
+      "skyStrength": 0.34,
+      "groundDarken": 0.18,
+      "accentRimStrength": 0.34
+    },
+    "pointer": {
+      "enabled": true,
+      "strength": 0.65,
+      "radius": 200,
+      "surfaceBloom": 0.14
+    }
+  },
+  "reflection": {
+    "refFresnelFactor": 18,
+    "refFresnelRange": 32,
+    "refFresnelHardness": 20
+  },
+  "darkEdge": {
+    "darkEdgeFactor": 18,
+    "darkEdgeWidth": 1.5,
+    "darkEdgeRange": 75,
+    "darkEdgeFade": 67,
+    "darkEdgeSoftness": 0.3,
+    "darkEdgeLighting": 25
+  },
+  "shadow": {
+    "shadowFactor": 35,
+    "shadowExpand": 26,
+    "shadowPosition": {
+      "x": 0,
+      "y": -10
+    }
+  },
+  "debug": {
+    "step": 9
+  },
+  "surfaces": {
+    "bar": {
+      "refThickness": 12,
+      "refDistance": 0.022,
+      "refDispersion": 4,
+      "glareFactor": 18,
+      "refFresnelFactor": 14,
+      "darkEdgeFactor": 0,
+      "shadowFactor": 0,
+      "envRimStrength": 0.25,
+      "hemiSkyStrength": 0.12,
+      "hemiAccentRimStrength": 0.12,
+      "pointerStrength": 0.28,
+      "pointerSurfaceBloom": 0.06
+    },
+    "dock": {
+      "refThickness": 22,
+      "refFactor": 1.48,
+      "glareFactor": 48,
+      "shadowFactor": 28,
+      "shadowExpand": 18,
+      "shadowPosition": {
+        "x": 0,
+        "y": -4
+      }
+    },
+    "popover": {},
+    "widget": {
+      "tint": {
+        "r": 24,
+        "g": 30,
+        "b": 44,
+        "a": 0.09
+      },
+      "shadowFactor": 0
+    }
+  }
+}

@@ -4,3 +4,5 @@ singleton ShellState 1.0 ShellState.qml
 singleton WayfireService 1.0 WayfireService.qml
 singleton SystemService 1.0 SystemService.qml
 singleton NotifService 1.0 NotifService.qml
+singleton GlassConfig 1.0 GlassConfig.qml
+singleton ShellConfig 1.0 ShellConfig.qml

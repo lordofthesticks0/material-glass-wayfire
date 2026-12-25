@@ -23,18 +23,11 @@ Singleton {
         objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
     }
 
-    PwNodePeakMonitor {
-        id: peakMonitor
-        node: Pipewire.defaultAudioSink
-        enabled: root.hasActiveMedia && root.mediaPlaying
-    }
-
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property real volume: (sink && sink.audio && typeof sink.audio.volume === "number")
         ? Math.max(0, Math.min(1.25, sink.audio.volume))
         : 0.5
     readonly property bool muted: (sink && sink.audio) ? !!sink.audio.muted : false
-    readonly property real audioPeak: peakMonitor.peak || 0
 
     function setVolume(val) {
         const clamped = Math.max(0, Math.min(1.25, val));
@@ -192,6 +185,91 @@ Singleton {
     readonly property string mediaTitle: (activePlayer && activePlayer.trackTitle) ? activePlayer.trackTitle : "Nothing Playing"
     readonly property string mediaArtist: (activePlayer && activePlayer.trackArtist) ? activePlayer.trackArtist : (activePlayer ? (activePlayer.identity || "") : "")
     readonly property string mediaArtUrl: (activePlayer && activePlayer.trackArtUrl) ? activePlayer.trackArtUrl : ""
+
+    // Real-time Audio Spectrum Visualizer (cava via PipeWire/PulseAudio monitor)
+    readonly property int audioSpectrumBars: 10
+    property var audioSpectrum: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    property bool audioSpectrumActive: false
+    property bool cavaAvailable: true
+
+    function _resetAudioSpectrum() {
+        const zeros = new Array(root.audioSpectrumBars);
+        for (let i = 0; i < root.audioSpectrumBars; i++) zeros[i] = 0;
+        root.audioSpectrum = zeros;
+        root.audioSpectrumActive = false;
+    }
+
+    Process {
+        id: cavaProc
+        command: ["sh", "-c",
+            "command -v cava >/dev/null 2>&1 || exit 127\n" +
+            "exec cava -p /dev/fd/3 3<<'EOF'\n" +
+            "[general]\n" +
+            "framerate = 45\n" +
+            "bars = 10\n" +
+            "autosens = 1\n" +
+            "sensitivity = 70\n" +
+            "lower_cutoff_freq = 50\n" +
+            "higher_cutoff_freq = 12000\n" +
+            "sleep_timer = 3\n" +
+            "[input]\n" +
+            "method = pulse\n" +
+            "source = auto\n" +
+            "[output]\n" +
+            "method = raw\n" +
+            "raw_target = /dev/stdout\n" +
+            "data_format = ascii\n" +
+            "ascii_max_range = 100\n" +
+            "bar_delimiter = 59\n" +
+            "[smoothing]\n" +
+            "monstercat = 0\n" +
+            "waves = 0\n" +
+            "noise_reduction = 75\n" +
+            "EOF"
+        ]
+        running: ShellState.widgetsVisible && root.cavaAvailable
+        stdout: SplitParser {
+            onRead: line => {
+                const parts = line.trim().split(";");
+                if (parts.length < root.audioSpectrumBars) return;
+                const next = new Array(root.audioSpectrumBars);
+                let anyActive = false;
+                for (let i = 0; i < root.audioSpectrumBars; i++) {
+                    const v = parseInt(parts[i], 10);
+                    const norm = isNaN(v) ? 0 : Math.max(0, Math.min(1, v / 100.0));
+                    next[i] = norm;
+                    if (norm > 0.01) anyActive = true;
+                }
+                if (!anyActive && !root.audioSpectrumActive) return;
+                root.audioSpectrum = next;
+                root.audioSpectrumActive = anyActive;
+            }
+        }
+        onRunningChanged: {
+            if (!running) root._resetAudioSpectrum();
+        }
+        onExited: (exitCode, exitStatus) => {
+            root._resetAudioSpectrum();
+            if (exitCode === 127) {
+                root.cavaAvailable = false;
+                return;
+            }
+            if (ShellState.widgetsVisible && root.cavaAvailable) {
+                cavaRestartTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: cavaRestartTimer
+        interval: 3000
+        repeat: false
+        onTriggered: {
+            if (ShellState.widgetsVisible && root.cavaAvailable && !cavaProc.running) {
+                cavaProc.running = true;
+            }
+        }
+    }
 
     // Telemetry (CPU, RAM, Disk, Temp, Uptime, Host/OS)
     property real cpuUsage: 0.0
@@ -374,6 +452,128 @@ Singleton {
         running: true
         repeat: true
         onTriggered: weatherProc.running = true
+    }
+
+    // Antigravity Gemini Quota Data (`agy usage --json`)
+    property bool agyQuotaLoaded: false
+    readonly property bool agyQuotaLoading: agyQuotaProc.running
+    property string agyQuotaError: ""
+    property string agyQuotaUpdated: ""
+    property real geminiWeeklyFraction: 0.0
+    property int geminiWeeklyPercent: 0
+    property real geminiWeeklyResetMs: 0
+    readonly property real geminiWeeklyPace: {
+        if (!geminiWeeklyResetMs || geminiWeeklyResetMs <= 0) return -1;
+        const nowMinMs = Math.floor(now.getTime() / 60000) * 60000;
+        const diffMs = geminiWeeklyResetMs - nowMinMs;
+        return Math.max(0, Math.min(1, diffMs / 604800000.0));
+    }
+    property real gemini5hFraction: 0.0
+    property int gemini5hPercent: 0
+    property real gemini5hResetMs: 0
+
+    function refreshAgyQuota() {
+        if (agyQuotaProc.running) return;
+        agyQuotaProc.running = true;
+        agyQuotaTimer.restart();
+    }
+
+    function formatQuotaReset(resetMs, fraction) {
+        if (!resetMs || resetMs <= 0) {
+            return fraction >= 0.995 ? "Full" : "—";
+        }
+        const diffSec = Math.floor((resetMs - root.now.getTime()) / 1000);
+        if (diffSec <= 0) return "Now";
+        const days = Math.floor(diffSec / 86400);
+        const hours = Math.floor((diffSec % 86400) / 3600);
+        const mins = Math.floor((diffSec % 3600) / 60);
+        if (days > 0) return days + "d " + hours + "h";
+        if (hours > 0) return hours + "h " + mins + "m";
+        if (mins > 0) return mins + "m";
+        return "<1m";
+    }
+
+    Process {
+        id: agyQuotaProc
+        command: ["sh", "-c", "agy_bin=$(command -v agy 2>/dev/null || printf '%s/.local/bin/agy' \"$HOME\"); [ -x \"$agy_bin\" ] && exec \"$agy_bin\" usage --json 2>/dev/null"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (!raw) {
+                    root.agyQuotaError = "Unavailable";
+                    return;
+                }
+                try {
+                    const d = JSON.parse(raw);
+                    const groupsRaw = (d && d.status === "SUCCESS" && d.command && d.command.data && Array.isArray(d.command.data.groups))
+                        ? d.command.data.groups
+                        : null;
+                    if (!groupsRaw) {
+                        root.agyQuotaError = (d && d.status && d.status !== "SUCCESS") ? String(d.status) : "Unavailable";
+                        return;
+                    }
+                    let geminiGroup = null;
+                    for (let i = 0; i < groupsRaw.length; i++) {
+                        if (/gemini/i.test(groupsRaw[i].name || "")) {
+                            geminiGroup = groupsRaw[i];
+                            break;
+                        }
+                    }
+                    const buckets = (geminiGroup && Array.isArray(geminiGroup.buckets)) ? geminiGroup.buckets : [];
+                    let weekly = null;
+                    let fiveH = null;
+                    for (let i = 0; i < buckets.length; i++) {
+                        const b = buckets[i];
+                        const win = (b.window || "").toLowerCase();
+                        const bid = (b.id || "").toLowerCase();
+                        if (win === "weekly" || bid === "gemini-weekly") weekly = b;
+                        else if (win === "5h" || bid === "gemini-5h") fiveH = b;
+                    }
+                    if (!weekly && !fiveH) {
+                        root.agyQuotaError = "No Gemini data";
+                        return;
+                    }
+                    if (weekly) {
+                        const wf = (typeof weekly.remaining_fraction === "number")
+                            ? Math.max(0, Math.min(1, weekly.remaining_fraction))
+                            : 0;
+                        const wMs = (typeof weekly.reset_time === "string" && weekly.reset_time !== "")
+                            ? Date.parse(weekly.reset_time)
+                            : 0;
+                        root.geminiWeeklyFraction = wf;
+                        root.geminiWeeklyPercent = Math.round(wf * 100);
+                        root.geminiWeeklyResetMs = isNaN(wMs) ? 0 : wMs;
+                    }
+                    if (fiveH) {
+                        const ff = (typeof fiveH.remaining_fraction === "number")
+                            ? Math.max(0, Math.min(1, fiveH.remaining_fraction))
+                            : 0;
+                        const fMs = (typeof fiveH.reset_time === "string" && fiveH.reset_time !== "")
+                            ? Date.parse(fiveH.reset_time)
+                            : 0;
+                        root.gemini5hFraction = ff;
+                        root.gemini5hPercent = Math.round(ff * 100);
+                        root.gemini5hResetMs = isNaN(fMs) ? 0 : fMs;
+                    }
+                    root.agyQuotaLoaded = true;
+                    root.agyQuotaError = "";
+                    root.agyQuotaUpdated = Qt.formatTime(root.now, "HH:mm");
+                } catch (e) {
+                    root.agyQuotaError = "Parse error";
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: agyQuotaTimer
+        interval: 300000 // 5 mins
+        running: true
+        repeat: true
+        onTriggered: {
+            if (!agyQuotaProc.running) agyQuotaProc.running = true;
+        }
     }
 
     // Greeting helper

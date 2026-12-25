@@ -1,0 +1,315 @@
+# Quickshell Services (`quickshell/services/`)
+
+All 7 singletons are registered in `quickshell/services/qmldir` (`module services`) and imported from modules/components via `import "../services"` (or `import "./services"` from `shell.qml`).
+
+Related docs:
+- [INDEX.md](INDEX.md) — Master file map
+- [config-and-state.md](config-and-state.md) — JSON config schemas & `~/.local/state/material-glass/`
+- [cli-tools.md](cli-tools.md) — `wf-ipc` & `wf-wallpaper`
+- [quickshell-components.md](quickshell-components.md) — Consumers (`GlassCard`, `LiquidGlassBackdrop`, etc.)
+- [quickshell-modules.md](quickshell-modules.md) — UI modules consuming these services
+
+---
+
+## `qmldir` Registration
+```
+module services
+singleton Theme 1.0 Theme.qml
+singleton ShellState 1.0 ShellState.qml
+singleton WayfireService 1.0 WayfireService.qml
+singleton SystemService 1.0 SystemService.qml
+singleton NotifService 1.0 NotifService.qml
+singleton GlassConfig 1.0 GlassConfig.qml
+singleton ShellConfig 1.0 ShellConfig.qml
+```
+
+---
+
+## 1. `Theme` (`quickshell/services/Theme.qml`)
+
+Design tokens, typography, radii, animation timings, and **live Material 3 dynamic theming** powered by `~/.local/bin/wf-theme` (`matugen` CLI with `materialyoucolor` fallback).
+
+### Material 3 Dynamic Source & Lifecycle
+- **Source priority:**
+  1. When `ShellConfig.themeDynamicFromAudio && SystemService.mediaPlaying && SystemService.mediaArtUrl !== ""` -> extracts Material 3 palette from the active track's album art (`schemeSource: "album"`).
+  2. Otherwise, when `ShellState.currentWallpaper !== ""` -> extracts Material 3 palette from the active wallpaper (`schemeSource: "wallpaper"`).
+  3. On startup, `stateFile` (`FileView`, `preload: true`) immediately hydrates the palette from `~/.local/state/material-glass/theme.json` before `wf-theme` confirms the active source.
+- **Debouncing & Coalescing:**
+  - `themeDebounceTimer` debounces changes (`180ms` for album/wallpaper updates; `450ms` when falling back from `"album"` to `"wallpaper"` so track skips do not flash the wallpaper palette).
+  - Deduplicates via `desiredKey` (`desiredSource|desiredTarget|themeSchemeType|themeApplySystem`) against `_appliedKey`, coalescing overlapping changes with `_queuedSync`.
+  - If an `"album"` fetch/extract fails, `themeProc` automatically falls back to `ShellState.currentWallpaper`.
+- **Smooth Transitions:** All Material 3 palette color properties use `ColorAnimation { duration: 450; easing.type: Easing.InOutCubic }`.
+
+### Functions
+- `_applyPaletteJson(raw)`: parses `wf-theme` JSON output and assigns all Material 3 color tokens plus `schemeSource`, `themeBackend`, `gnomeAccent`.
+- `scheduleThemeSync()`: restarts `themeDebounceTimer` when `desiredKey !== _appliedKey`.
+- `_runThemeSync(forceSource, forceTarget)`: spawns `themeProc` (`wf-theme apply <target> --source <src> --type <scheme> --mode dark [--no-system]`).
+
+### Properties
+
+| Property | Type | Value / Formula |
+|---|---|---|
+| `fontSans` | `readonly string` | `"Adwaita Sans"` |
+| `fontMono` | `readonly string` | `"JetBrainsMono Nerd Font"` |
+| `fontIcon` | `readonly string` | `"Material Symbols Rounded"` |
+| `themeBin` / `statePath` | `readonly string` | `$HOME/.local/bin/wf-theme` / `~/.local/state/material-glass/theme.json` |
+| `schemeSource` / `themeBackend` / `gnomeAccent` | `string` | `"fallback"\|"wallpaper"\|"album"`, `"matugen"\|"materialyoucolor"\|""`, GNOME accent enum |
+| `useAlbumTheme` | `readonly bool` | `ShellConfig.themeDynamicFromAudio && SystemService.mediaPlaying && SystemService.mediaArtUrl !== ""` |
+| `desiredSource` / `desiredTarget` / `desiredKey` | `readonly string` | Active target resolution & dedup key |
+| Material 3 palette tokens (animated `450ms InOutCubic`, `m3`-prefixed to avoid QML `on<Signal>` collisions) | `color` | `fallbackAccent`, `m3SourceColor`, `m3Primary`, `m3OnPrimary`, `m3PrimaryContainer`, `m3OnPrimaryContainer`, `m3Secondary`, `m3OnSecondary`, `m3SecondaryContainer`, `m3OnSecondaryContainer`, `m3Tertiary`, `m3OnTertiary`, `m3TertiaryContainer`, `m3OnTertiaryContainer`, `m3Surface`, `m3SurfaceDim`, `m3SurfaceBright`, `m3SurfaceContainerLowest`, `m3SurfaceContainerLow`, `m3SurfaceContainer`, `m3SurfaceContainerHigh`, `m3SurfaceContainerHighest`, `m3OnSurface`, `m3OnSurfaceVariant`, `m3Outline`, `m3OutlineVariant`, `m3Error`, `m3OnError`, `m3ErrorContainer` |
+| `accent` / `accentFg` | `readonly color` | `m3Primary` / `m3OnPrimary` |
+| `accentSoft` / `accentStrong` / `accentBorder` | `readonly color` | `accent` at alpha `0.22` / `0.42` / `0.55` |
+| `barBg` / `dockBg` | `readonly color` | `m3SurfaceContainerLowest` (`0.76`) / `m3SurfaceContainerLow` (`0.72`) |
+| `glassBg` / `glassWidgetBg` / `glassElevated` | `readonly color` | `m3Surface` (`0.84`) / `m3Surface` (`0.70`) / `m3SurfaceContainerLow` (`0.92`) |
+| `glassTile` / `glassTileHover` / `glassTilePressed` | `readonly color` | `m3SurfaceContainerHigh` (`0.30`) / `m3Primary` (`0.16`) / `m3Primary` (`0.24`) |
+| `glassBorder` / `glassBorderStrong` | `readonly color` | `m3Outline` at alpha `0.26` / `0.44` |
+| `specularTop` / `shadowColor` | `readonly color` | `m3OnSurface` (`0.22`) / `rgba(0,0,0,0.50)` |
+| `textPrimary` / `textSecondary` / `textMuted` | `readonly color` | `m3OnSurface` / `m3OnSurfaceVariant` / `m3Outline` |
+| `purple` / `cyan` | `readonly color` | `m3Tertiary` / `m3Secondary` (harmonized with active Material 3 scheme) |
+| `green` / `amber` / `orange` / `red` | `readonly color` | Semantic status accents: `#57e389` / `#f8d35c` / `#ff9b54` / `#ff646f` |
+| `trafficRed` / `trafficYellow` / `trafficGreen` | `readonly color` | `#ff5f57` / `#febc2e` / `#28c840` |
+| `barHeight` | `readonly int` | `34` |
+| `radiusXs` / `radiusSm` / `radiusMd` / `radiusLg` / `radiusPill` | `readonly int` | `8` / `12` / `16` / `22` / `999` |
+| `animFast` / `animNormal` / `animSlow` | `readonly int` | `140` / `220` / `320` (ms) |
+
+---
+
+## 2. `ShellState` (`quickshell/services/ShellState.qml`)
+
+Central mutable UI state, popover exclusivity, OSD HUD, pinned Dock apps, preferences, wallpaper list/selection, and Wayfire wobbly plugin toggle.
+
+### Properties
+
+| Property | Type | Default | Persistence |
+|---|---|---|---|
+| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"system"`, `"calendar"`, `"control"`, `"spotlight"`, `"dockmenu"` |
+| `dockMenuData` | `var` | `null` | Ephemeral; `{ mode: "dock"|"pinned"|"unpinned", appId?, label?, icon?, fallbackCmd?, pinnedIndex?, toplevels?, toplevel? }` |
+| `dockMenuAnchorX` | `real` | `0` | Ephemeral; logical screen X center of right-clicked dock item |
+| `widgetsVisible` | `bool` | `true` | Ephemeral |
+| `dnd` | `bool` | `false` | Ephemeral (not persisted to `settings.json`) |
+| `caffeine` | `bool` | `false` | Declared, currently unused by UI |
+| `wobblyEnabled` | `bool` | `true` | Mutates `~/.config/wayfire.ini` directly (not read back on startup) |
+| `liquidGlassEnabled` | `bool` | `true` | `~/.local/state/material-glass/settings.json` |
+| `dockAutoHide` | `bool` | `true` | `~/.local/state/material-glass/settings.json` |
+| `pinnedApps` | `var` | `defaultPinnedApps()` (8 entries) | `~/.local/state/material-glass/pinned-apps.json` |
+| `currentWallpaper` | `string` | `""` | `~/.local/state/material-glass/wallpaper` (via `wf-wallpaper`) |
+| `wallpapers` | `var` | `[]` | Scanned (max 16) from `~/Pictures/Wallpapers`, `~/.local/share/backgrounds`, `/usr/share/backgrounds/gnome` |
+| `osdVisible` | `bool` | `false` | Auto-hidden by `osdHideTimer` (`1700ms`) |
+| `osdIcon` / `osdLabel` | `string` | `"volume_up"` / `"Volume"` | Ephemeral |
+| `osdValue` | `real` | `0.5` | Clamped `0..1` |
+| `osdMuted` | `bool` | `false` | Ephemeral |
+| `homeDir` | `readonly string` | `Quickshell.env("HOME") \|\| "/home/lordofthesticks"` | — |
+| `stateDir` | `readonly string` | `homeDir + "/.local/state/material-glass"` | — |
+| `pinnedPath` / `settingsPath` | `readonly string` | `stateDir + "/pinned-apps.json"` / `"/settings.json"` | — |
+
+### Pinned App Object Schema
+```js
+{ id: "org.gnome.Nautilus", label: "Files", icon: "org.gnome.Nautilus", fallbackCmd: ["nautilus"] }
+```
+Default 8 apps: `org.gnome.Nautilus`, `helium`, `kitty`, `dev.zed.Zed`, `antigravity`, `vesktop`, `yt_music`, `org.gnome.Settings` (Zed, Vesktop, YT Music use absolute icon paths under `$HOME`).
+
+### Functions
+
+| Signature | Behavior / Side Effects |
+|---|---|
+| `defaultPinnedApps()` | Returns fresh array of the 8 default pinned app objects |
+| `_normId(s)` | `(s \|\| "").toLowerCase().trim()` |
+| `isPinned(appId)` | Substring match (`pid === target \|\| target.indexOf(pid) !== -1 \|\| pid.indexOf(target) !== -1`) |
+| `pinApp(appId, label, icon, fallbackCmd)` | Appends if non-empty & not already pinned; calls `savePinnedApps()` |
+| `unpinApp(appId)` | Filters out exact/substring matches; calls `savePinnedApps()` |
+| `movePinnedApp(index, delta)` | Swaps `index` and `index + delta` if in bounds; calls `savePinnedApps()` |
+| `resetPinnedApps()` | Resets to `defaultPinnedApps()` and calls `savePinnedApps()` |
+| `savePinnedApps()` | Runs `python3 -c` (`pinnedSaver`) to write JSON to `pinnedPath` |
+| `saveSettings()` | Runs `python3 -c` (`settingsSaver`) to write `{ liquidGlassEnabled, dockAutoHide }` |
+| `toggleDockAutoHide()` / `toggleLiquidGlass()` | Toggles boolean and calls `saveSettings()` |
+| `togglePopover(name)` | Sets `activePopover = (activePopover === name) ? "" : name` |
+| `openDockMenu(data, anchorX)` | Sets `dockMenuData`, `dockMenuAnchorX`, `activePopover = "dockmenu"` |
+| `closePopovers()` | Sets `activePopover = ""` |
+| `showOsd(icon, label, value, muted)` | Sets OSD props (clamps `value` to `0..1`), sets `osdVisible = true`, restarts `osdHideTimer` (`1700ms`) |
+| `setWallpaper(path)` | Updates `currentWallpaper` immediately and runs `~/.local/bin/wf-wallpaper <path>` |
+| `refreshWallpapers()` | Re-runs `wpScanner` |
+| `toggleWobbly()` | Toggles `wobblyEnabled` and regex-edits `~/.config/wayfire.ini` `plugins = ...` via `python3 -c` |
+
+### Processes & Timers
+- `osdHideTimer`: `1700ms`, sets `osdVisible = false`.
+- `pinnedLoader`, `settingsLoader`: run once on startup (`running: true`) via `python3 -c`.
+- `pinnedSaver`, `settingsSaver`, `wpSetter`, `wobblyToggleProc`: on-demand `Process` instances.
+- `wpCurrentProc`: runs `~/.local/bin/wf-wallpaper current` on startup.
+- `wpScanner`: runs on startup; scans `~/Pictures/Wallpapers`, `~/.local/share/backgrounds`, `/usr/share/backgrounds/gnome` for `.png`/`.jpg`/`.jpeg`/`.webp`, deduplicates, returns first 16 sorted paths.
+
+> **Pitfall:** `isPinned`/`unpinApp` use bidirectional substring matching, so a short app ID can match a longer one. Also `toggleWobbly()` modifies the repo-tracked `config/wayfire.ini` through the symlink.
+
+---
+
+## 3. `GlassConfig` (`quickshell/services/GlassConfig.qml`)
+
+Live-reloading Liquid Glass Studio parameter store watching `~/.config/material-glass/liquid-glass.json`.
+
+### FileView, Timers & Debounce
+- `configFile`: `FileView { path: root.configPath; watchChanges: true; preload: true }`.
+- `onLoaded`: calls `applyConfigText(text())`.
+- `onFileChanged`: restarts `reloadTimer` (`60ms` debounce so atomic editor rename-replace saves settle before `configFile.reload()`).
+- `celestialTimer`: `Timer { interval: 30000; running: true; repeat: true }` calling `updateCelestialLight()` every 30 seconds (plus once on `Component.onCompleted` and inside `applyConfigText()`).
+
+### Properties
+See [config-and-state.md §1](config-and-state.md#1-configliquid-glassjson) for the complete table of all 47 parameters (including `lighting.timeOfDay`, `lighting.environment`, `lighting.hemisphere`, and `lighting.pointer`), types, ranges, and defaults.
+Additionally:
+- `homeDir` (`readonly string`): `Quickshell.env("HOME") || "/home/lordofthesticks"`
+- `configPath` (`readonly string`): `homeDir + "/.config/material-glass/liquid-glass.json"`
+- `revision` (`int`, default `0`): Monotonic counter incremented on every valid reload so `GlassCard` bindings cleanly re-evaluate.
+- `surfaces` (`var`, default `{}`): Per-surface override map (`"bar"`, `"dock"`, `"popover"`, `"widget"`).
+- `timeOfDayEnabled` (`bool`, `true`), `timeOfDayOverrideHour` (`real`, `-1`), `timeOfDayLightElevation` (`real`, `0.55`), `timeOfDayColorStrength` (`real`, `0.55`), `timeOfDayNightIntensity` (`real`, `0.82`), `timeOfDayAmbientFill` (`real`, `0.22`), `timeOfDayDynamicShadow` (`bool`, `true`).
+- `envRimEnabled` (`bool`, `true`), `envRimStrength` (`real`, `0.45`), `envRimSampleRadius` (`real`, `28`), `envRimSaturation` (`real`, `1.35`).
+- `hemiEnabled` (`bool`, `true`), `hemiSkyStrength` (`real`, `0.28`), `hemiGroundDarken` (`real`, `0.16`), `hemiAccentRimStrength` (`real`, `0.24`).
+- `pointerEnabled` (`bool`, `true`), `pointerStrength` (`real`, `0.45`), `pointerRadius` (`real`, `180`), `pointerSurfaceBloom` (`real`, `0.14`).
+- **Computed celestial light state (shared across all `GlassCard` surfaces):**
+  - `celestialHour` (`real`, default `12.0`): Active decimal hour `[0, 24)`.
+  - `celestialPhase` (`string`, default `"noon"`): One of `"dawn"`, `"morning"`, `"noon"`, `"afternoon"`, `"sunset"`, `"dusk"`, `"night"`.
+  - `lightPos1` (`vector4d`): Primary celestial light `(screenUvX, screenUvY, weight, zElevation)`.
+  - `lightPos2` (`vector4d`): Secondary light (twilight counterpart or opposing ambient fill) `(screenUvX, screenUvY, weight, zElevation)`.
+  - `lightColor1` (`vector4d`): Primary light `(r, g, b, colorStrength)`.
+  - `lightColor2` (`vector4d`): Secondary light `(r, g, b, enabled ? 1.0 : 0.0)`.
+
+### Functions
+
+| Signature | Behavior |
+|---|---|
+| `_num(v, fallback)` / `_bool(v, fallback)` / `_tint(v, fallback)` / `_pos(v, fallback)` | Safe type-checked extractors |
+| `_smoothstep(edge0, edge1, x)` / `_mix(a, b, t)` / `_mixRgb(c1, c2, t)` | Interpolation helpers for celestial light curves & color temperature |
+| `val(surfaceName, key, fallback)` | Looks up `surfaces[surfaceName][key]`, then `root[key]`, then `fallback` |
+| `tintFor(surfaceName)` | Merges `surfaces[surfaceName].tint` over `root.tint`, normalizes `r,g,b` from `0..255` to `0..1`, clamps `a` to `0..1`, returns `Qt.rgba(...)` |
+| `shadowPosFor(surfaceName)` | Merges `surfaces[surfaceName].shadowPosition` over `root.shadowPosition`, returns `Qt.vector2d(x, y)` |
+| `updateCelestialLight()` | Computes Sun arc (`06:00` left -> `12:00` overhead -> `18:00` right, perimeter ellipse `rx=0.68, ry=0.64, horizonY=0.40`) and Moon arc (`18:00` left -> `00:00` overhead -> `06:00` right, `rx=0.64, ry=0.58, horizonY=0.36`), warm-to-daylight / cool-moonlight RGB color temperatures, smooth dawn/dusk dual-light crossfade, and opposing ambient sky fill; updates `celestialHour`, `celestialPhase`, `lightPos1/2`, `lightColor1/2` |
+| `computeDynamicShadow(basePos, cardCenterUvX, cardCenterUvY, aspect, lp1, lp2)` | Projects a subtle, clamped (`±1.35 * mag`, grounded downward `<= -0.25 * mag`) WebGL Y-up shadow offset pointing away from the intensity-weighted active screen-space light |
+| `_cornerTransition(angle)` | Computes Apple G2 continuous-curvature cubic parameters `(b, c, d, 3b + c - sin(angle))` |
+| `_fitTransition(smoothing, available)` | 32-iteration binary search fitting transition angle `<= smoothing * PI/4` within available straight-edge ratio |
+| `buildSmoothCorners(width, height, radius, smoothingPct)` | Returns `{ horizontal: vector4d, vertical: vector4d }` (`(0,0,0,0)` if `radius <= 0.001` or `smoothing <= 0.0001`) |
+| `_stripJsonComments(raw)` | Strips `/* ... */` and `// ...` comments (preserving `://` URLs) |
+| `applyConfigText(raw)` | Parses JSON (accepts grouped config including `lighting.{timeOfDay,environment,hemisphere,pointer}`, flat JSON, or studio `{ controls: {...} }` export), clamps ranges, updates all props, auto-populates `surfaces.bar` & `surfaces.widget` on studio `controls` import when `parsed.surfaces` is absent, calls `updateCelestialLight()`, increments `revision` |
+
+---
+
+## 4. `ShellConfig` (`quickshell/services/ShellConfig.qml`)
+
+Live-reloading shell UI configuration watching `~/.config/material-glass/shell.json`.
+
+### FileView & Debounce
+- Identical pattern to `GlassConfig`: `watchChanges: true`, `preload: true`, `60ms` `reloadTimer`.
+
+### Properties
+See [config-and-state.md §2](config-and-state.md#2-configshelljson) for full JSON key mapping.
+- `homeDir`, `configPath`, `revision` (`int`, default `0`).
+- `clockShowDate` (`false`), `clockDateFormat` (`"ddd MMM d"`), `clockShowSeconds` (`true`), `clockUse12Hour` (`false`), `clockTimeFormat` (`""`), `clockLetterSpacing` (`1.5`), `clockFontSize` (`13`), `clockFontFamily` (`""`).
+- `mediaAnimate` (`true`).
+- `workspacesDynamic` (`true`), `workspacesMinCount` (`2`), `workspacesMaxCount` (`9`).
+- `themeDynamicFromAudio` (`true`), `themeSchemeType` (`"scheme-tonal-spot"`, validated against `matugen`'s 10 scheme types), `themeApplySystem` (`true`).
+- `effectiveTimeFormat` (`readonly string`): returns `clockTimeFormat` if non-empty; else `"h:mm:ss AP"`/`"h:mm AP"` if 12h; else `"HH:mm:ss"`/`"HH:mm"`.
+
+### Functions
+- `_num`, `_bool`, `_str`, `_stripJsonComments`, `applyConfigText(raw)` (clamps `clockFontSize >= 8`, `workspacesMinCount` `1..12`, `workspacesMaxCount` `minCount..12`, increments `revision`).
+
+---
+
+## 5. `WayfireService` (`quickshell/services/WayfireService.qml`)
+
+Live compositor state bridge powered by `~/.local/bin/wf-ipc` and GNOME-style dynamic horizontal workspace management.
+
+### Properties
+
+| Property | Type | Default | Source |
+|---|---|---|---|
+| `ipcBin` | `readonly string` | `$HOME/.local/bin/wf-ipc` | — |
+| `connected` | `bool` | `false` | `wf-ipc watch` JSON |
+| `currentX` / `currentY` | `int` | `0` / `0` | Active workspace coords |
+| `gridWidth` / `gridHeight` | `int` | `2` / `1` | Workspace grid dimensions |
+| `workspaces` | `var` | 2 empty workspace objects | `[{ x, y, index, active, count }, ...]` |
+| `focusedView` | `var` | `null` | `{ id, app_id, title, activated, minimized, ws_x, ws_y }` |
+| `focusedAppName` | `string` | `"Desktop"` | `prettyAppName(app_id, title)` |
+| `focusedTitle` | `string` | `""` | Active view title |
+| `views` | `var` | `[]` | Array of mapped toplevels on focused output |
+| `_pendingVwidth` | `int` | `-1` | Debounced target for `vwidthTimer` |
+
+### Functions
+- `prettyAppName(appId, title)`: checks hardcoded 17-app map (`kitty`, `foot`, `org.gnome.Ptyxis`, `org.gnome.Nautilus`, `helium`, `google-chrome`, `firefox`, `dev.zed.Zed`, `antigravity`, `vesktop`, `discord`, `steam`, `org.gnome.Settings`, `org.gnome.Calendar`, `org.gnome.Calculator`, `com.obsproject.Studio`, `wcm`), then `DesktopEntries.heuristicLookup(appId)`, then capitalized last segment after `.`.
+- `applyState(rawLine)`: JSON-parses line from `wf-ipc`, updates all properties, calls `reconcileDynamicWorkspaces()`.
+- `reconcileDynamicWorkspaces()`: active only when `connected && ShellConfig.workspacesDynamic && gridHeight === 1`. Computes:
+  ```js
+  desired = clamp(max(currentX + 2, highestOccupied + 1), minW, maxW)
+  ```
+  Delays resizing past Wayfire's slide animation (`270ms` when growing, `320ms` when shrinking; retries in `80ms` if `vwidthProc.running`).
+- `switchWorkspace(x, y)`: clamped to grid bounds, runs `wf-ipc ws <x> <y>` detached.
+- `stepWorkspace(delta)`: `switchWorkspace(currentX + delta, currentY)`.
+- `toggleExpo()`, `toggleScale()`, `toggleScaleAll()`: call `ShellState.closePopovers()` then run `wf-ipc expo|scale|scale-all`.
+- `focusView(id)`, `closeView(id)`: run `wf-ipc focus|close <id>`.
+
+### Processes, Timers & Connections
+- `watchProc`: `wf-ipc watch` with `SplitParser`; restarts via `reconnectTimer` (`2500ms`) on exit.
+- `vwidthProc`: `wf-ipc vwidth <n>`; feeds stdout back into `applyState()`.
+- `vwidthTimer`: dynamic interval (`270`/`320`/`80` ms).
+- `Connections { target: ShellConfig }`: calls `reconcileDynamicWorkspaces()` on `onRevisionChanged`.
+
+---
+
+## 6. `SystemService` (`quickshell/services/SystemService.qml`)
+
+Hardware, networking, audio, power, MPRIS media, telemetry, clock, weather, and Antigravity Gemini quota aggregation.
+
+### Integrations & Properties
+
+| Subsystem | Source / API | Properties | Functions |
+|---|---|---|---|
+| Clock | `SystemClock` (`precision: Seconds`) | `now` (`readonly date`) | `greeting()` (`<5` Late night focus, `<12` Good morning, `<17` Good afternoon, `<21` Good evening, else Good night) |
+| Audio | `Quickshell.Services.Pipewire` (`PwObjectTracker` on `defaultAudioSink`) | `sink`, `volume` (`0..1.25`, default `0.5`), `muted` (`bool`) | `setVolume(val)` (clamps `0..1.25`, auto-unmutes if `>0`; fallback `wpctl`), `toggleMute()` (fallback `wpctl`), `volumeIcon()` (`volume_off`/`volume_down`/`volume_up`) |
+| Brightness | `brightnessctl -m` / `brightnessctl set <pct>% -q` | `brightness` (`0..1`, default `0.7`), `hasBacklight` (`bool`, default `true`) | `refreshBrightness()`, `setBrightness(val)` (clamps `0.05..1.0`) |
+| Battery / Power | `Quickshell.Services.UPower` (`UPower.displayDevice`, `PowerProfiles`) | `batteryDevice`, `hasBattery`, `batteryPercent` (`0..100`), `batteryCharging`, `batteryWatts`, `onBattery`, `powerProfileName` (`"Power Saver"` / `"Balanced"` / `"Performance"`) | `batteryIcon()`, `cyclePowerProfile()` (cycles Saver -> Balanced -> Performance if supported -> Saver) |
+| Networking | `Quickshell.Networking` + `nmcli` poll (`8000ms`) | `wifiEnabled` (`readonly bool`), `wifiSsid` (`string`), `wifiSignal` (`int`), `ethernetConnected` (`bool`) | `toggleWifi()` (restarts `netPollTimer`), `wifiIcon()` (`lan`/`wifi_off`/`wifi_find`/`wifi`/`wifi_2_bar`/`wifi_1_bar`) |
+| Bluetooth | `Quickshell.Bluetooth` (`defaultAdapter`) | `btAdapter`, `btEnabled` (`bool`), `btConnectedName` (`string`) | `toggleBluetooth()` (fallback `bluetoothctl power on/off`) |
+| MPRIS Media | `Quickshell.Services.Mpris` | `activePlayer` (prefers first playing, else `list[0]`), `hasActiveMedia`, `mediaPlaying`, `mediaTitle` (default `"Nothing Playing"`), `mediaArtist` (falls back to `identity`), `mediaArtUrl` | — (callers invoke `.previous()`, `.next()`, `.togglePlaying()` directly on `activePlayer`) |
+| Audio Visualizer | `cava` (`cavaProc`, `exec cava -p /dev/fd/3` inline config: `pulse`/`auto`, `45fps`, `10` bars, `autosens=1`, `sensitivity=70`, `50–12000Hz`, `sleep_timer=3`, `noise_reduction=75`, `raw` ASCII `0..100` `;`-delimited via `SplitParser`); runs only while `ShellState.widgetsVisible && cavaAvailable`; auto-restarts after `3000ms` (`cavaRestartTimer`) on unexpected exit (disables `cavaAvailable` on exit code `127`); skips updates while already silent | `audioSpectrumBars` (`readonly int`, `10`), `audioSpectrum` (`var`, 10 normalized `0..1` floats), `audioSpectrumActive` (`bool`, `true` when any bar `> 0.01`), `cavaAvailable` (`bool`, default `true`) | `_resetAudioSpectrum()` (zeros `audioSpectrum` and clears `audioSpectrumActive`) |
+| Telemetry | `python3` reading `/proc/stat`, `/proc/meminfo`, `shutil.disk_usage('/')`, `/sys/class/thermal/thermal_zone*/temp`, `/proc/uptime`, `socket.gethostname()`, `platform.release()` every `3000ms` | `cpuUsage` (`0..1`, delta from `_prevCpuTotal`/`_prevCpuIdle`), `ramUsage` (`0..1`), `ramDetail`, `diskUsage` (`0..1`), `diskDetail`, `cpuTemp` (`int` °C, `20..110`), `uptimeText`, `userName`, `hostName` (default `"fedora"`), `kernelVersion` | — |
+| Weather | `python3` `urllib.request` fetching `https://wttr.in/?format=j1` (timeout `6s`) every `1200000ms` (20 min) | `weatherLoaded`, `weatherTemp` (e.g. `"24°"`), `weatherFeels`, `weatherDesc` (default `"Loading sky..."`, fallback `"Offline"`), `weatherCity` (default `"Local"`), `weatherHumidity`, `weatherIcon` | `refreshWeather()`, `mapWeatherCode(code)` (maps wttr WWO codes to Material icons) |
+| Antigravity Quota | `sh -c` running `agy usage --json` (resolved from `PATH` or `~/.local/bin/agy`) on startup and every `300000ms` (5 min, `agyQuotaTimer`); extracts the Gemini group's `weekly` (`gemini-weekly`) and `5h` (`gemini-5h`) buckets | `agyQuotaLoaded` (`bool`), `agyQuotaLoading` (`readonly bool`, `agyQuotaProc.running`), `agyQuotaError` (`string`), `agyQuotaUpdated` (`string`, `HH:mm`), `geminiWeeklyFraction` (`real`, `0..1`), `geminiWeeklyPercent` (`int`), `geminiWeeklyResetMs` (`real`, epoch ms or `0`), `geminiWeeklyPace` (`readonly real`, `0..1` remaining time / 7 days quantized per minute, or `-1` if no reset time), `gemini5hFraction` (`real`, `0..1`), `gemini5hPercent` (`int`), `gemini5hResetMs` (`real`, epoch ms or `0`) | `refreshAgyQuota()` (no-op while already running; restarts `agyQuotaTimer`), `formatQuotaReset(resetMs, fraction)` (reactive against `now`; returns `"Full"`/`"—"`, `"Now"`, `"Xd Yh"`, `"Xh Ym"`, `"Xm"`, or `"<1m"`) |
+
+> **Note:** `cpuUsage` reports `0.0` on the very first poll (needs two samples to compute delta).
+
+---
+
+## 7. `NotifService` (`quickshell/services/NotifService.qml`)
+
+D-Bus notification server via `Quickshell.Services.Notifications` (`NotificationServer`).
+
+### `NotificationServer` Flags
+`keepOnReload: true`, `bodySupported: true`, `bodyMarkupSupported: true`, `actionsSupported: true`, `imageSupported: true`, `persistenceSupported: true`.
+
+### Properties
+- `history` (`var`, default `[]`): newest-first, capped at **30** entries.
+- `toasts` (`var`, default `[]`): newest-first, capped at **4** entries.
+- `unreadCount` (`readonly int`): `history.length`.
+
+### Notification Entry Schema
+```js
+{
+  id: notif.id,
+  notif: notif,            // tracked Notification object
+  appName: notif.appName || "Notification",
+  appIcon: notif.appIcon || "",
+  summary: notif.summary || "",
+  body: notif.body || "",
+  image: notif.image || "",
+  urgency: notif.urgency,
+  time: Qt.formatTime(new Date(), "HH:mm")
+}
+```
+
+### Toast & DND Behavior
+- Every incoming notification is marked `notif.tracked = true` and prepended to `history` (deduplicating by `id`).
+- Toast is shown unless `ShellState.dnd === true` **and** `urgency !== NotificationUrgency.Critical`.
+- Auto-dismiss timeout: `10000ms` for `Critical`, `5200ms` otherwise.
+- Implemented via dynamic `Qt.createQmlObject('import QtQuick; Timer { repeat: false }', root)` which self-destructs after firing.
+- Connects `notif.closed` to `removeToast(notif.id)`.
+
+### Functions
+- `scheduleToastDismiss(id, ms)` — creates one-shot timer calling `removeToast(id)` then `t.destroy()`.
+- `removeToast(id)` — removes from `toasts` only (stays in `history`).
+- `dismiss(id)` — calls `found.notif.dismiss()` (wrapped in try/catch), removes from both `history` and `toasts`.
+- `clearAll()` — dismisses every notification in `history` and clears both arrays.
