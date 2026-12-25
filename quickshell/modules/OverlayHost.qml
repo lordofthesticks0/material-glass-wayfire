@@ -47,8 +47,8 @@ PanelWindow {
         id: overlayBackdrop
         targetScreen: host.targetScreen
         useScreencopy: true
-        blurStrength: 0.34
-        blurMax: 14
+        blurStrength: 0.85
+        blurMax: 24
         onCaptured: {
             if (ShellState.activePopover !== "") {
                 host.revealedPopover = ShellState.activePopover;

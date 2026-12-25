@@ -40,8 +40,8 @@ PanelWindow {
         id: widgetBackdrop
         targetScreen: widgetLayer.targetScreen
         useScreencopy: false
-        blurStrength: 0.36
-        blurMax: 16
+        blurStrength: 0.85
+        blurMax: 24
     }
 
     Item {

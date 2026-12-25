@@ -85,7 +85,7 @@ Item {
             root.color.r,
             root.color.g,
             root.color.b,
-            root.barMode ? 0.24 : (root.elevated ? 0.26 : (root.widgetSurface ? 0.20 : 0.22))
+            root.barMode ? 0.14 : (root.elevated ? 0.14 : (root.widgetSurface ? 0.11 : 0.12))
         )
         readonly property real refFactor: root.refFactor
         readonly property real refDistance: root.refDistance

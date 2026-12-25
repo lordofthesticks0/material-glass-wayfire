@@ -140,6 +140,39 @@ vec3 lchToSRGB(vec3 lch) {
     return clamp(rgbToSRGB(xyz * XYZ_TO_RGB_M), 0.0, 1.0);
 }
 
+// Fast 17-tap 2-ring Gaussian disk blur in shader space on top of blurredBgTex
+// (with automatic fallback to bgTex if blurredBgTex is empty) for silky ~28px frost
+vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
+    vec2 px = vec2(1.0) / max(screenSize, vec2(1.0));
+    vec4 centerBlur = texture(blurredBgTex, clamp(baseUV, vec2(0.001), vec2(0.999)));
+    bool useBlurTex = (centerBlur.a > 0.05);
+
+    vec3 acc = (useBlurTex ? centerBlur.rgb : texture(bgTex, clamp(baseUV, vec2(0.001), vec2(0.999))).rgb) * 0.16;
+    float wSum = 0.16;
+
+    // Inner ring (8 taps at 0.48 * radiusPx)
+    float r1 = radiusPx * 0.48;
+    for (int i = 0; i < 8; i++) {
+        float ang = float(i) * (PI * 0.25);
+        vec2 uv = clamp(baseUV + vec2(cos(ang), sin(ang)) * r1 * px, vec2(0.001), vec2(0.999));
+        vec3 s = useBlurTex ? texture(blurredBgTex, uv).rgb : texture(bgTex, uv).rgb;
+        acc += s * 0.065;
+        wSum += 0.065;
+    }
+
+    // Outer ring (8 taps offset by 22.5 deg at 1.0 * radiusPx)
+    float r2 = radiusPx;
+    for (int i = 0; i < 8; i++) {
+        float ang = float(i) * (PI * 0.25) + (PI * 0.125);
+        vec2 uv = clamp(baseUV + vec2(cos(ang), sin(ang)) * r2 * px, vec2(0.001), vec2(0.999));
+        vec3 s = useBlurTex ? texture(blurredBgTex, uv).rgb : texture(bgTex, uv).rgb;
+        acc += s * 0.04;
+        wSum += 0.04;
+    }
+
+    return acc / wSum;
+}
+
 vec3 sampleDispersion(vec2 baseUV, float blurMixRate, vec2 offset, float dispFactor) {
     vec2 uvR = clamp(baseUV + offset * (1.0 - (N_R - 1.0) * dispFactor), vec2(0.001), vec2(0.999));
     vec2 uvG = clamp(baseUV + offset * (1.0 - (N_G - 1.0) * dispFactor), vec2(0.001), vec2(0.999));
@@ -149,9 +182,13 @@ vec3 sampleDispersion(vec2 baseUV, float blurMixRate, vec2 offset, float dispFac
     float bgG = texture(bgTex, uvG).g;
     float bgB = texture(bgTex, uvB).b;
 
-    float blurR = texture(blurredBgTex, uvR).r;
-    float blurG = texture(blurredBgTex, uvG).g;
-    float blurB = texture(blurredBgTex, uvB).b;
+    vec4 bR = texture(blurredBgTex, uvR);
+    vec4 bG = texture(blurredBgTex, uvG);
+    vec4 bB = texture(blurredBgTex, uvB);
+
+    float blurR = bR.a > 0.05 ? bR.r : bgR;
+    float blurG = bG.a > 0.05 ? bG.g : bgG;
+    float blurB = bB.a > 0.05 ? bB.b : bgB;
 
     return vec3(
         mix(bgR, blurR, blurMixRate),
@@ -193,26 +230,49 @@ void main() {
     float edgeFactor = (nmerged >= effThickness) ? 0.0 : (-tan(thetaT - thetaI));
 
     vec3 tintRGB = tintColor.rgb;
-    float tintA = clamp(tintColor.a, 0.04, 0.65);
+    float tintA = clamp(tintColor.a, 0.04, 0.85);
 
     vec3 baseSample;
     vec3 outCol;
     float outAlpha;
 
     if (hasBackdrop > 0.5) {
+        float frostRadius = barMode > 0.5 ? 14.0 : 20.0;
         if (edgeFactor <= 0.0001) {
-            // Flat center: airy micro-blur (subtle frost) with light glass tint so content stays clear & legible
-            vec2 cUV = clamp(bgUV, vec2(0.001), vec2(0.999));
-            baseSample = mix(texture(bgTex, cUV).rgb, texture(blurredBgTex, cUV).rgb, 0.78);
+            baseSample = sampleFrosted(bgUV, frostRadius);
         } else {
-            // Curved bevel: crystal-clear refractive edge blending smoothly into the center micro-blur
+            // Overlap the frosted glass seamlessly all the way through the curved refractive bezel (no inner square seam)
             vec2 safeScreen = max(screenSize, vec2(1.0));
             vec2 aspectFix = vec2(safeScreen.y / safeScreen.x, 1.0);
             vec2 uvOffset = -normal * edgeFactor * refDistance * aspectFix;
-            float blurMixRate = mix(1.0 - clamp(edgeClarity, 0.0, 0.85), 0.78, smoothstep(0.0, 1.0, edgeH));
-            baseSample = sampleDispersion(bgUV, blurMixRate, uvOffset, refDispersion);
+
+            vec2 uvR = clamp(bgUV + uvOffset * (1.0 - (N_R - 1.0) * refDispersion), vec2(0.001), vec2(0.999));
+            vec2 uvG = clamp(bgUV + uvOffset * (1.0 - (N_G - 1.0) * refDispersion), vec2(0.001), vec2(0.999));
+            vec2 uvB = clamp(bgUV + uvOffset * (1.0 - (N_B - 1.0) * refDispersion), vec2(0.001), vec2(0.999));
+
+            float localRadius = mix(frostRadius * 0.55, frostRadius, smoothstep(0.0, 0.9, edgeH));
+            vec3 frostG = sampleFrosted(uvG, localRadius);
+
+            vec4 bR = texture(blurredBgTex, uvR);
+            vec4 bG = texture(blurredBgTex, uvG);
+            vec4 bB = texture(blurredBgTex, uvB);
+            float rShift = (bR.a > 0.05 && bG.a > 0.05) ? (bR.r - bG.r) : (texture(bgTex, uvR).r - texture(bgTex, uvG).r);
+            float bShift = (bB.a > 0.05 && bG.a > 0.05) ? (bB.b - bG.b) : (texture(bgTex, uvB).b - texture(bgTex, uvG).b);
+            vec3 frostRefract = clamp(vec3(frostG.r + rShift, frostG.g, frostG.b + bShift), 0.0, 1.0);
+
+            // Subtle optical clarity glint only along the outermost curved glass lip
+            float lipGlint = (1.0 - smoothstep(0.0, 0.30, edgeH)) * clamp(edgeClarity * 0.35, 0.0, 0.28);
+            vec3 crispEdge = sampleDispersion(bgUV, 0.45, uvOffset, refDispersion);
+            baseSample = mix(frostRefract, crispEdge, lipGlint);
         }
-        outCol = mix(baseSample, tintRGB, tintA);
+
+        // Uniform edge-to-edge light dark smoked glass veil (no inner-square opacity step):
+        // stays very transparent on dark backdrops and lightly tones bright/white areas for readability.
+        float bgLuma = dot(baseSample, vec3(0.2126, 0.7152, 0.0722));
+        float adaptiveScrim = smoothstep(0.42, 0.96, bgLuma) * 0.18;
+        float effTintA = clamp(tintA + adaptiveScrim, 0.04, 0.34);
+
+        outCol = mix(baseSample, tintRGB, effTintA);
         outAlpha = 1.0;
     } else {
         baseSample = tintRGB;

@@ -31,8 +31,8 @@ PanelWindow {
         id: barBackdrop
         targetScreen: bar.targetScreen
         useScreencopy: false
-        blurStrength: 0.32
-        blurMax: 14
+        blurStrength: 0.78
+        blurMax: 20
     }
 
     // Material Glass top bar surface

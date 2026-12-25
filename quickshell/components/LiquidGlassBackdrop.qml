@@ -9,9 +9,9 @@ Item {
 
     property var targetScreen: null
     property bool useScreencopy: false
-    property real blurStrength: 0.34
-    property int blurMax: 14
-    property real saturationBoost: 0.18
+    property real blurStrength: 0.85
+    property int blurMax: 24
+    property real saturationBoost: 0.22
 
     readonly property var effectiveScreen: targetScreen || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     readonly property real screenW: effectiveScreen ? effectiveScreen.width : 1536
@@ -143,7 +143,7 @@ Item {
         blurMax: root.blurMax
         blurMultiplier: 1.0
         saturation: root.saturationBoost
-        brightness: 0.01
+        brightness: 0.0
         autoPaddingEnabled: false
     }
 

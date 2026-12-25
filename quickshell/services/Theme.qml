@@ -51,23 +51,23 @@ Singleton {
     readonly property color accentBorder: Qt.rgba(accent.r, accent.g, accent.b, 0.55)
 
     // macOS Sequoia + GNOME Adwaita Dark Glass Palette
-    readonly property color barBg: Qt.rgba(0.08, 0.09, 0.12, 0.62)
-    readonly property color dockBg: Qt.rgba(0.10, 0.11, 0.15, 0.58)
-    readonly property color glassBg: Qt.rgba(0.09, 0.10, 0.14, 0.80)
-    readonly property color glassWidgetBg: Qt.rgba(0.09, 0.10, 0.14, 0.58)
-    readonly property color glassElevated: Qt.rgba(0.11, 0.12, 0.17, 0.91)
-    readonly property color glassTile: Qt.rgba(1.0, 1.0, 1.0, 0.075)
+    readonly property color barBg: Qt.rgba(0.06, 0.07, 0.10, 0.72)
+    readonly property color dockBg: Qt.rgba(0.07, 0.08, 0.12, 0.68)
+    readonly property color glassBg: Qt.rgba(0.06, 0.07, 0.10, 0.84)
+    readonly property color glassWidgetBg: Qt.rgba(0.06, 0.07, 0.10, 0.68)
+    readonly property color glassElevated: Qt.rgba(0.07, 0.08, 0.12, 0.92)
+    readonly property color glassTile: Qt.rgba(0.05, 0.06, 0.10, 0.10)
     readonly property color glassTileHover: Qt.rgba(1.0, 1.0, 1.0, 0.13)
     readonly property color glassTilePressed: Qt.rgba(1.0, 1.0, 1.0, 0.19)
-    readonly property color glassBorder: Qt.rgba(1.0, 1.0, 1.0, 0.13)
-    readonly property color glassBorderStrong: Qt.rgba(1.0, 1.0, 1.0, 0.22)
-    readonly property color specularTop: Qt.rgba(1.0, 1.0, 1.0, 0.20)
-    readonly property color shadowColor: Qt.rgba(0.0, 0.0, 0.0, 0.45)
+    readonly property color glassBorder: Qt.rgba(1.0, 1.0, 1.0, 0.15)
+    readonly property color glassBorderStrong: Qt.rgba(1.0, 1.0, 1.0, 0.24)
+    readonly property color specularTop: Qt.rgba(1.0, 1.0, 1.0, 0.22)
+    readonly property color shadowColor: Qt.rgba(0.0, 0.0, 0.0, 0.50)
 
     // Text hierarchy
-    readonly property color textPrimary: "#f4f6fb"
-    readonly property color textSecondary: "#b8c0d4"
-    readonly property color textMuted: "#7f889e"
+    readonly property color textPrimary: "#f5f7fc"
+    readonly property color textSecondary: "#ccd4e6"
+    readonly property color textMuted: "#98a3bc"
 
     // Semantic GNOME / macOS accents
     readonly property color green: "#57e389"

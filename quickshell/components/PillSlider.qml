@@ -25,9 +25,9 @@ Item {
         id: track
         anchors.fill: parent
         radius: height / 2
-        color: Qt.rgba(1, 1, 1, 0.10)
+        color: Qt.rgba(0.03, 0.04, 0.07, 0.22)
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.12)
+        border.color: Qt.rgba(1, 1, 1, 0.14)
         clip: true
 
         // Active fill pill

@@ -23,6 +23,11 @@ if command -v qsb-qt6 >/dev/null 2>&1 || command -v qsb >/dev/null 2>&1; then
     "$REPO_DIR/scripts/build-shaders.sh"
 fi
 
+# 1b. Build & install custom Material Glass Wayfire decoration plugin
+if command -v g++ >/dev/null 2>&1; then
+    "$REPO_DIR/scripts/build-decor.sh"
+fi
+
 # 2. Symlink user configs
 link_item "$REPO_DIR/config/wayfire.ini" "$HOME/.config/wayfire.ini"
 link_item "$REPO_DIR/config/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf"

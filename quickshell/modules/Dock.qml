@@ -104,8 +104,8 @@ PanelWindow {
         id: dockBackdrop
         targetScreen: dockWin.targetScreen
         useScreencopy: true
-        blurStrength: 0.34
-        blurMax: 14
+        blurStrength: 0.82
+        blurMax: 24
         onCaptured: {
             if (dockWin.pointerInside && !dockWin.dockRevealed) {
                 revealDelayTimer.stop();
