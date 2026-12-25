@@ -13,7 +13,7 @@ Related docs:
 
 ## 1. `config/liquid-glass.json`
 
-Symlinked to `~/.config/material-glass/liquid-glass.json`. **Hot-reloads live on save** via `GlassConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce). Supports JS-style `//` and `/* */` comments (stripped by `GlassConfig._stripJsonComments`), grouped keys, flat JSON, or presets exported directly from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio) (`{ "controls": { ... } }`).
+Symlinked to `~/.config/material-glass/liquid-glass.json`. **Hot-reloads live on save** via `GlassConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce) and can also be edited live via the GUI in `SettingsPopover.qml` (debounced symlink-safe atomic writes via `GlassConfig.saveConfig()`). Supports JS-style `//` and `/* */` comments (stripped by `GlassConfig._stripJsonComments`), grouped keys, flat JSON, or presets exported directly from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio) (`{ "controls": { ... } }`).
 
 > **Note:** Several values in `config/liquid-glass.json` override the fallback defaults coded inside `GlassConfig.qml` (both are listed below).
 
@@ -76,7 +76,7 @@ Keys inside `surfaces` use **flat** parameter names (no group nesting). Resolved
 |---|---|---|
 | `bar` | `TopBar.qml` (`barMode: true`) | `refThickness: 12`, `refDistance: 0.022`, `refDispersion: 4`, `glareFactor: 18`, `refFresnelFactor: 14`, `darkEdgeFactor: 0`, `shadowFactor: 0`, `envRimStrength: 0.25`, `hemiSkyStrength: 0.12`, `hemiAccentRimStrength: 0.12`, `pointerStrength: 0.28`, `pointerSurfaceBloom: 0.06` |
 | `dock` | `Dock.qml` (`surface: "dock"`) | `refThickness: 22`, `refFactor: 1.48`, `glareFactor: 48`, `shadowFactor: 28`, `shadowExpand: 18`, `shadowPosition: {x: 0, y: -4}` |
-| `popover` | `SystemMenuPopover`, `ControlCenter`, `CalendarNotifPopover`, `SpotlightOverlay`, `DockContextMenu`, `NotificationToasts`, `OsdOverlay` (`elevated: true`) | `{}` (inherits all top-level defaults) |
+| `popover` | `SystemMenuPopover`, `WeatherPopover`, `ControlCenter`, `CalendarNotifPopover`, `NotificationsPopover`, `SpotlightOverlay`, `DockContextMenu`, `SettingsPopover`, `NotificationToasts`, `OsdOverlay` (`elevated: true`) | `{}` (inherits all top-level defaults) |
 | `widget` | `DesktopWidgets.qml` (`widgetSurface: true`) | `tint: {r: 24, g: 30, b: 44, a: 0.09}`, `shadowFactor: 0` |
 
 > **Studio Preset Import Fallback:** If a loaded JSON has a top-level `controls` key and no `surfaces` key, `GlassConfig` automatically sets `surfaces.bar` (`refThickness <= 12`, `refDistance <= 0.024`, `glareFactor <= 28`, `darkEdgeFactor: 0`, `shadowFactor: 0`) and `surfaces.widget` (`shadowFactor: 0`).
@@ -85,7 +85,7 @@ Keys inside `surfaces` use **flat** parameter names (no group nesting). Resolved
 
 ## 2. `config/shell.json`
 
-Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save** via `ShellConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce). Supports `//` and `/* */` comments.
+Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save** via `ShellConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce) and can also be edited live via `SettingsPopover.qml` (`ShellConfig.setSetting()` / `saveConfig()`). Supports `//` and `/* */` comments.
 
 | Path | Type | File Value | `ShellConfig.qml` Default | Constraints | Consumer(s) |
 |---|---|---|---|---|---|
@@ -94,10 +94,10 @@ Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save**
 | `topBar.clock.showSeconds` | bool | `true` | `true` | Ignored if `timeFormat` non-empty | `ShellConfig.effectiveTimeFormat` -> `TopBar.qml` |
 | `topBar.clock.use12Hour` | bool | `false` | `false` | Ignored if `timeFormat` non-empty | `ShellConfig.effectiveTimeFormat` -> `TopBar.qml` |
 | `topBar.clock.timeFormat` | string | `""` | `""` | Non-empty overrides `use12Hour` & `showSeconds` | `ShellConfig.effectiveTimeFormat` -> `TopBar.qml` |
-| `topBar.clock.letterSpacing` | number | `1.5` | `1.5` | px | `TopBar.qml` clock text |
-| `topBar.clock.fontSize` | int | `13` | `13` | clamped `>= 8` px | `TopBar.qml` clock text |
+| `topBar.clock.letterSpacing` | number | `0` | `0.0` | px | `TopBar.qml` clock text |
+| `topBar.clock.fontSize` | int | `14` | `14` | clamped `>= 8` px | `TopBar.qml` clock text |
 | `topBar.clock.fontFamily` | string | `""` | `""` | Empty falls back to `Theme.fontSans` | `TopBar.qml` clock text |
-| `topBar.media.animate` | bool | `true` | `true` | — | `TopBar.qml` 4-bar equalizer (`false` shows static `graphic_eq` icon) |
+| `topBar.media.animate` | bool | `true` | `true` | — | Retained in `ShellConfig` schema (top-bar media pill was replaced by weather pill) |
 | `workspaces.dynamic` | bool | `true` | `true` | — | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.minCount` | int | `2` | `2` | clamped `1..12` | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.maxCount` | int | `9` | `9` | clamped `minCount..12` | `WayfireService.reconcileDynamicWorkspaces()` |
@@ -109,7 +109,7 @@ Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save**
 
 ## 3. `config/wayfire.ini`
 
-Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto_reload_config = true`, `config_reload_delay = 40`).
+Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto_reload_config = true`, `config_reload_delay = 40`). Key visual, animation, blur, display, overview, idle, and input options can also be edited live via `SettingsPopover.qml` (Wayfire tab).
 
 ### `[core]`
 - **Active plugins (32):**
@@ -233,7 +233,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 
 ## 4. `config/hyprlock.conf`
 
-Symlinked to `~/.config/hypr/hyprlock.conf`. Launched by `Super+L`, `ControlCenter.qml`, or `SystemMenuPopover.qml`.
+Symlinked to `~/.config/hypr/hyprlock.conf`. Launched by `Super+L`, `ControlCenter.qml`, `SystemMenuPopover.qml`, or `SettingsPopover.qml` (Lock Screen tab, which also edits `general`, `background`, and `input-field` parameters).
 
 | Section | Key Settings |
 |---|---|
@@ -263,4 +263,4 @@ Not tracked in git. Created automatically on first write.
 - `~/.config/gtk-4.0/colors.css` & `~/.config/gtk-3.0/colors.css` (imported from each `gtk.css`) — Material 3 `@define-color` overrides written by `bin/wf-theme`.
 - GNOME `gsettings` `org.gnome.desktop.interface accent-color` & Wayfire live in-memory decoration/expo/scale colors updated by `bin/wf-theme`.
 
-> **Pitfall:** Both `ShellState.toggleWobbly()` and `wf-ipc vwidth` modify `~/.config/wayfire.ini` directly (the symlink target, which is the tracked repo file `config/wayfire.ini`!).
+> **Pitfall:** `ShellState.toggleWobbly()`, `wf-ipc vwidth`, and `SettingsPopover.qml` modify `~/.config/wayfire.ini`, `~/.config/hypr/hyprlock.conf`, `~/.config/material-glass/shell.json`, and `~/.config/material-glass/liquid-glass.json` through their symlinks (updating the tracked repo files in `config/` while keeping symlinks intact via `os.path.realpath`).

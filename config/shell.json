@@ -7,8 +7,8 @@
       "showSeconds": true,
       "use12Hour": false,
       "timeFormat": "",
-      "letterSpacing": 1.5,
-      "fontSize": 13,
+      "letterSpacing": 0,
+      "fontSize": 14,
       "fontFamily": ""
     },
     "media": {
@@ -17,7 +17,7 @@
   },
   "workspaces": {
     "dynamic": true,
-    "minCount": 2,
+    "minCount": 3,
     "maxCount": 9
   },
   "theme": {

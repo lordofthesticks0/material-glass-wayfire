@@ -1,0 +1,2215 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Widgets
+import "../services"
+import "../components"
+
+Item {
+    id: settingsWin
+
+    required property var backdrop
+    required property bool revealed
+
+    visible: ShellState.activePopover === "settings"
+
+    // Active category tab: "general", "glass", "wayfire", "lock"
+    property string activeTab: "general"
+    // Active Liquid Glass surface scope: "global", "bar", "dock", "popover", "widget"
+    property string glassSurface: "global"
+
+    // Loaded Wayfire INI & Hyprlock config values (live-synced on open & write)
+    property var wfConfig: ({
+        "decoration.title_height": 34,
+        "decoration.border_size": 2,
+        "decoration.font": "Adwaita Sans",
+        "decoration.button_order": "minimize maximize close",
+        "decoration.active_color": "#161923f2",
+        "decoration.inactive_color": "#10121ae6",
+        "decoration.font_color": "#f4f6fbff",
+        "blur.kawase_offset": 2.0,
+        "blur.kawase_degrade": 2,
+        "blur.kawase_iterations": 3,
+        "blur.saturation": 1.18,
+        "animate.open_animation": "zoom",
+        "animate.close_animation": "zoom",
+        "animate.minimize_animation": "squeezimize",
+        "animate.duration_ms": 260,
+        "animate.fade_duration_ms": 180,
+        "output.scale": 1.25,
+        "expo.offset": 16,
+        "expo.inactive_brightness": 0.72,
+        "scale.spacing": 44,
+        "scale.outer_margin": 48,
+        "scale.inactive_alpha": 0.85,
+        "scale.include_minimized": true,
+        "vswitch.gap": 24,
+        "vswitch.wraparound": false,
+        "idle.screensaver_timeout": 300,
+        "idle.dpms_timeout": 600,
+        "input.tap_to_click": true,
+        "input.tap_and_drag": true,
+        "input.natural_scroll": true,
+        "input.mouse_natural_scroll": false,
+        "input.disable_touchpad_while_typing": true,
+        "input.gesture_sensitivity": 1.15,
+        "input.touchpad_scroll_speed": 1.0,
+        "input.cursor_size": 24,
+        "input.kb_repeat_delay": 320,
+        "input.kb_repeat_rate": 38
+    })
+
+    property var hlConfig: ({
+        "general.grace": 2,
+        "general.hide_cursor": false,
+        "general.no_fade_in": false,
+        "background.blur_passes": 4,
+        "background.blur_size": 7,
+        "background.noise": 0.012,
+        "background.contrast": 0.92,
+        "background.brightness": 0.72,
+        "background.vibrancy": 0.22,
+        "input-field.rounding": 21,
+        "input-field.outline_thickness": 1,
+        "input-field.dots_size": 0.24,
+        "input-field.dots_spacing": 0.26,
+        "input-field.fade_on_empty": false
+    })
+
+    property int externalRev: 0
+    property var _pendingWfEdits: ({})
+    property var _pendingHlEdits: ({})
+
+    onVisibleChanged: {
+        if (visible) {
+            loadExternalConfigs();
+            card.forceActiveFocus();
+        }
+    }
+
+    function loadExternalConfigs() {
+        extLoader.running = true;
+    }
+
+    function setWf(section, key, rawValue, stateKey, stateVal) {
+        const next = Object.assign({}, wfConfig);
+        next[stateKey] = stateVal;
+        wfConfig = next;
+        externalRev += 1;
+
+        const edits = Object.assign({}, _pendingWfEdits);
+        edits[section + "::" + key] = String(rawValue);
+        _pendingWfEdits = edits;
+        wfSaveTimer.restart();
+    }
+
+    function setHl(block, key, rawValue, stateKey, stateVal) {
+        const next = Object.assign({}, hlConfig);
+        next[stateKey] = stateVal;
+        hlConfig = next;
+        externalRev += 1;
+
+        const edits = Object.assign({}, _pendingHlEdits);
+        edits[block + "::" + key] = String(rawValue);
+        _pendingHlEdits = edits;
+        hlSaveTimer.restart();
+    }
+
+    function _glassVal(key, fallback) {
+        const _r = GlassConfig.revision;
+        if (glassSurface === "global") return GlassConfig[key] !== undefined ? GlassConfig[key] : fallback;
+        return GlassConfig.val(glassSurface, key, fallback);
+    }
+
+    function _glassTint() {
+        const _r = GlassConfig.revision;
+        if (glassSurface !== "global" && GlassConfig.surfaces && GlassConfig.surfaces[glassSurface] && GlassConfig.surfaces[glassSurface].tint) {
+            return GlassConfig.surfaces[glassSurface].tint;
+        }
+        return GlassConfig.tint;
+    }
+
+    function _glassShadowPos() {
+        const _r = GlassConfig.revision;
+        if (glassSurface !== "global" && GlassConfig.surfaces && GlassConfig.surfaces[glassSurface] && GlassConfig.surfaces[glassSurface].shadowPosition) {
+            return GlassConfig.surfaces[glassSurface].shadowPosition;
+        }
+        return GlassConfig.shadowPosition;
+    }
+
+    function _glassHasOverride(key) {
+        const _r = GlassConfig.revision;
+        return GlassConfig.hasSurfaceOverride(glassSurface, key);
+    }
+
+    function _glassSurfaceOverrideCount() {
+        const _r = GlassConfig.revision;
+        if (glassSurface === "global" || !GlassConfig.surfaces || !GlassConfig.surfaces[glassSurface]) return 0;
+        return Object.keys(GlassConfig.surfaces[glassSurface]).length;
+    }
+
+    // Loader for ~/.config/wayfire.ini & ~/.config/hypr/hyprlock.conf
+    Process {
+        id: extLoader
+        command: ["python3", "-c",
+            "import os, re, json\n" +
+            "out = {'wf': {}, 'hl': {}}\n" +
+            "wf_p = os.path.expanduser('~/.config/wayfire.ini')\n" +
+            "if os.path.isfile(wf_p):\n" +
+            "  sec = ''\n" +
+            "  for line in open(wf_p, encoding='utf-8'):\n" +
+            "    s = line.strip()\n" +
+            "    if not s or s.startswith('#'): continue\n" +
+            "    m = re.match(r'^\\[(.+)\\]$', s)\n" +
+            "    if m: sec = m.group(1).strip(); continue\n" +
+            "    if '=' in s and sec:\n" +
+            "      k, v = s.split('=', 1)\n" +
+            "      k, v = k.strip(), v.strip()\n" +
+            "      if sec.startswith('output:'): out['wf']['output.' + k] = v\n" +
+            "      else: out['wf'][sec + '.' + k] = v\n" +
+            "hl_p = os.path.expanduser('~/.config/hypr/hyprlock.conf')\n" +
+            "if os.path.isfile(hl_p):\n" +
+            "  blk = ''\n" +
+            "  for line in open(hl_p, encoding='utf-8'):\n" +
+            "    s = line.strip()\n" +
+            "    if not s or s.startswith('#'): continue\n" +
+            "    if s.endswith('{'): blk = s[:-1].strip(); continue\n" +
+            "    if s == '}': blk = ''; continue\n" +
+            "    if '=' in s and blk in ('general', 'background', 'input-field'):\n" +
+            "      k, v = s.split('=', 1)\n" +
+            "      out['hl'][blk + '.' + k.strip()] = v.strip()\n" +
+            "print(json.dumps(out))"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const parsed = JSON.parse(text.trim());
+                    const wf = parsed.wf || {};
+                    const hl = parsed.hl || {};
+                    const num = (v, fb) => { const n = parseFloat(v); return isFinite(n) ? n : fb; };
+                    const intv = (v, fb) => { const n = parseInt(v); return isFinite(n) ? n : fb; };
+                    const boolv = (v, fb) => v === "true" ? true : (v === "false" ? false : fb);
+                    const colv = (v, fb) => v ? String(v).replace(/^\\#/, "#") : fb;
+                    const durv = (v, fb) => {
+                        if (!v) return fb;
+                        const m = String(v).match(/(\d+)/);
+                        return m ? parseInt(m[1]) : fb;
+                    };
+
+                    const nextWf = Object.assign({}, settingsWin.wfConfig);
+                    nextWf["decoration.title_height"] = intv(wf["decoration.title_height"], nextWf["decoration.title_height"]);
+                    nextWf["decoration.border_size"] = intv(wf["decoration.border_size"], nextWf["decoration.border_size"]);
+                    if (wf["decoration.font"]) nextWf["decoration.font"] = wf["decoration.font"];
+                    if (wf["decoration.button_order"]) nextWf["decoration.button_order"] = wf["decoration.button_order"];
+                    nextWf["decoration.active_color"] = colv(wf["decoration.active_color"], nextWf["decoration.active_color"]);
+                    nextWf["decoration.inactive_color"] = colv(wf["decoration.inactive_color"], nextWf["decoration.inactive_color"]);
+                    nextWf["decoration.font_color"] = colv(wf["decoration.font_color"], nextWf["decoration.font_color"]);
+
+                    nextWf["blur.kawase_offset"] = num(wf["blur.kawase_offset"], nextWf["blur.kawase_offset"]);
+                    nextWf["blur.kawase_degrade"] = intv(wf["blur.kawase_degrade"], nextWf["blur.kawase_degrade"]);
+                    nextWf["blur.kawase_iterations"] = intv(wf["blur.kawase_iterations"], nextWf["blur.kawase_iterations"]);
+                    nextWf["blur.saturation"] = num(wf["blur.saturation"], nextWf["blur.saturation"]);
+
+                    if (wf["animate.open_animation"]) nextWf["animate.open_animation"] = wf["animate.open_animation"];
+                    if (wf["animate.close_animation"]) nextWf["animate.close_animation"] = wf["animate.close_animation"];
+                    if (wf["animate.minimize_animation"]) nextWf["animate.minimize_animation"] = wf["animate.minimize_animation"];
+                    nextWf["animate.duration_ms"] = durv(wf["animate.duration"], nextWf["animate.duration_ms"]);
+                    nextWf["animate.fade_duration_ms"] = durv(wf["animate.fade_duration"], nextWf["animate.fade_duration_ms"]);
+
+                    nextWf["output.scale"] = num(wf["output.scale"], nextWf["output.scale"]);
+                    nextWf["expo.offset"] = intv(wf["expo.offset"], nextWf["expo.offset"]);
+                    nextWf["expo.inactive_brightness"] = num(wf["expo.inactive_brightness"], nextWf["expo.inactive_brightness"]);
+                    nextWf["scale.spacing"] = intv(wf["scale.spacing"], nextWf["scale.spacing"]);
+                    nextWf["scale.outer_margin"] = intv(wf["scale.outer_margin"], nextWf["scale.outer_margin"]);
+                    nextWf["scale.inactive_alpha"] = num(wf["scale.inactive_alpha"], nextWf["scale.inactive_alpha"]);
+                    nextWf["scale.include_minimized"] = boolv(wf["scale.include_minimized"], nextWf["scale.include_minimized"]);
+                    nextWf["vswitch.gap"] = intv(wf["vswitch.gap"], nextWf["vswitch.gap"]);
+                    nextWf["vswitch.wraparound"] = boolv(wf["vswitch.wraparound"], nextWf["vswitch.wraparound"]);
+                    nextWf["idle.screensaver_timeout"] = intv(wf["idle.screensaver_timeout"], nextWf["idle.screensaver_timeout"]);
+                    nextWf["idle.dpms_timeout"] = intv(wf["idle.dpms_timeout"], nextWf["idle.dpms_timeout"]);
+
+                    nextWf["input.tap_to_click"] = boolv(wf["input.tap_to_click"], nextWf["input.tap_to_click"]);
+                    nextWf["input.tap_and_drag"] = boolv(wf["input.tap_and_drag"], nextWf["input.tap_and_drag"]);
+                    nextWf["input.natural_scroll"] = boolv(wf["input.natural_scroll"], nextWf["input.natural_scroll"]);
+                    nextWf["input.mouse_natural_scroll"] = boolv(wf["input.mouse_natural_scroll"], nextWf["input.mouse_natural_scroll"]);
+                    nextWf["input.disable_touchpad_while_typing"] = boolv(wf["input.disable_touchpad_while_typing"], nextWf["input.disable_touchpad_while_typing"]);
+                    nextWf["input.gesture_sensitivity"] = num(wf["input.gesture_sensitivity"], nextWf["input.gesture_sensitivity"]);
+                    nextWf["input.touchpad_scroll_speed"] = num(wf["input.touchpad_scroll_speed"], nextWf["input.touchpad_scroll_speed"]);
+                    nextWf["input.cursor_size"] = intv(wf["input.cursor_size"], nextWf["input.cursor_size"]);
+                    nextWf["input.kb_repeat_delay"] = intv(wf["input.kb_repeat_delay"], nextWf["input.kb_repeat_delay"]);
+                    nextWf["input.kb_repeat_rate"] = intv(wf["input.kb_repeat_rate"], nextWf["input.kb_repeat_rate"]);
+                    settingsWin.wfConfig = nextWf;
+
+                    const nextHl = Object.assign({}, settingsWin.hlConfig);
+                    nextHl["general.grace"] = intv(hl["general.grace"], nextHl["general.grace"]);
+                    nextHl["general.hide_cursor"] = boolv(hl["general.hide_cursor"], nextHl["general.hide_cursor"]);
+                    nextHl["general.no_fade_in"] = boolv(hl["general.no_fade_in"], nextHl["general.no_fade_in"]);
+                    nextHl["background.blur_passes"] = intv(hl["background.blur_passes"], nextHl["background.blur_passes"]);
+                    nextHl["background.blur_size"] = intv(hl["background.blur_size"], nextHl["background.blur_size"]);
+                    nextHl["background.noise"] = num(hl["background.noise"], nextHl["background.noise"]);
+                    nextHl["background.contrast"] = num(hl["background.contrast"], nextHl["background.contrast"]);
+                    nextHl["background.brightness"] = num(hl["background.brightness"], nextHl["background.brightness"]);
+                    nextHl["background.vibrancy"] = num(hl["background.vibrancy"], nextHl["background.vibrancy"]);
+                    nextHl["input-field.rounding"] = intv(hl["input-field.rounding"], nextHl["input-field.rounding"]);
+                    nextHl["input-field.outline_thickness"] = intv(hl["input-field.outline_thickness"], nextHl["input-field.outline_thickness"]);
+                    nextHl["input-field.dots_size"] = num(hl["input-field.dots_size"], nextHl["input-field.dots_size"]);
+                    nextHl["input-field.dots_spacing"] = num(hl["input-field.dots_spacing"], nextHl["input-field.dots_spacing"]);
+                    nextHl["input-field.fade_on_empty"] = boolv(hl["input-field.fade_on_empty"], nextHl["input-field.fade_on_empty"]);
+                    settingsWin.hlConfig = nextHl;
+                    settingsWin.externalRev += 1;
+                } catch (e) {}
+            }
+        }
+    }
+
+    // Surgical symlink-safe writer for ~/.config/wayfire.ini
+    Timer {
+        id: wfSaveTimer
+        interval: 240
+        onTriggered: {
+            const edits = settingsWin._pendingWfEdits;
+            if (!edits || Object.keys(edits).length === 0) return;
+            settingsWin._pendingWfEdits = ({});
+            wfSaver.command = ["python3", "-c",
+                "import os, re, sys, json\n" +
+                "p = os.path.realpath(os.path.expanduser('~/.config/wayfire.ini'))\n" +
+                "edits = json.loads(sys.argv[1])\n" +
+                "lines = open(p, encoding='utf-8').readlines()\n" +
+                "for sk, val in edits.items():\n" +
+                "  sec, key = sk.split('::', 1)\n" +
+                "  in_sec = False; replaced = False; sec_end = -1\n" +
+                "  for i, line in enumerate(lines):\n" +
+                "    m = re.match(r'^\\s*\\[(.+)\\]\\s*$', line)\n" +
+                "    if m:\n" +
+                "      if in_sec and sec_end < 0: sec_end = i\n" +
+                "      sname = m.group(1).strip()\n" +
+                "      in_sec = (sname == sec) or (sec == 'output:*' and sname.startswith('output:'))\n" +
+                "      continue\n" +
+                "    if in_sec and re.match(r'^\\s*' + re.escape(key) + r'\\s*=', line):\n" +
+                "      lines[i] = f'{key} = {val}\\n'\n" +
+                "      replaced = True; break\n" +
+                "  if not replaced and sec_end >= 0:\n" +
+                "    lines.insert(sec_end, f'{key} = {val}\\n')\n" +
+                "tmp = p + '.tmp'\n" +
+                "with open(tmp, 'w', encoding='utf-8') as f: f.writelines(lines)\n" +
+                "os.replace(tmp, p)",
+                JSON.stringify(edits)
+            ];
+            wfSaver.running = true;
+        }
+    }
+
+    Process { id: wfSaver }
+
+    // Surgical symlink-safe writer for ~/.config/hypr/hyprlock.conf
+    Timer {
+        id: hlSaveTimer
+        interval: 240
+        onTriggered: {
+            const edits = settingsWin._pendingHlEdits;
+            if (!edits || Object.keys(edits).length === 0) return;
+            settingsWin._pendingHlEdits = ({});
+            hlSaver.command = ["python3", "-c",
+                "import os, re, sys, json\n" +
+                "p = os.path.realpath(os.path.expanduser('~/.config/hypr/hyprlock.conf'))\n" +
+                "edits = json.loads(sys.argv[1])\n" +
+                "lines = open(p, encoding='utf-8').readlines()\n" +
+                "for bk, val in edits.items():\n" +
+                "  blk, key = bk.split('::', 1)\n" +
+                "  in_blk = False; replaced = False; blk_end = -1\n" +
+                "  for i, line in enumerate(lines):\n" +
+                "    s = line.strip()\n" +
+                "    if s.endswith('{'):\n" +
+                "      in_blk = (s[:-1].strip() == blk)\n" +
+                "      continue\n" +
+                "    if s == '}':\n" +
+                "      if in_blk and blk_end < 0: blk_end = i\n" +
+                "      in_blk = False; continue\n" +
+                "    if in_blk and re.match(r'^\\s*' + re.escape(key) + r'\\s*=', line):\n" +
+                "      indent = line[:len(line) - len(line.lstrip())]\n" +
+                "      lines[i] = f'{indent}{key} = {val}\\n'\n" +
+                "      replaced = True; break\n" +
+                "  if not replaced and blk_end >= 0:\n" +
+                "    lines.insert(blk_end, f'    {key} = {val}\\n')\n" +
+                "tmp = p + '.tmp'\n" +
+                "with open(tmp, 'w', encoding='utf-8') as f: f.writelines(lines)\n" +
+                "os.replace(tmp, p)",
+                JSON.stringify(edits)
+            ];
+            hlSaver.running = true;
+        }
+    }
+
+    Process { id: hlSaver }
+
+    // =========================================================================
+    // REUSABLE SETTINGS UI PRIMITIVES
+    // =========================================================================
+
+    component SectionCard: Rectangle {
+        id: secCard
+        property string title: ""
+        property string icon: ""
+        default property alias body: secBody.data
+
+        Layout.fillWidth: true
+        implicitHeight: secOuter.implicitHeight + 24
+        radius: Theme.radiusMd
+        color: Theme.glassTile
+        border.width: 1
+        border.color: Theme.glassBorder
+
+        ColumnLayout {
+            id: secOuter
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            spacing: 10
+
+            RowLayout {
+                visible: secCard.title !== ""
+                Layout.fillWidth: true
+                spacing: 6
+
+                MaterialIcon {
+                    visible: secCard.icon !== ""
+                    icon: secCard.icon
+                    size: 15
+                    color: Theme.accent
+                }
+
+                Text {
+                    text: secCard.title
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                }
+            }
+
+            ColumnLayout {
+                id: secBody
+                Layout.fillWidth: true
+                spacing: 10
+            }
+        }
+    }
+
+    component ToggleRow: RowLayout {
+        id: togRow
+        property string label: ""
+        property string desc: ""
+        property bool checked: false
+        property bool overridden: false
+        signal toggled(bool nextValue)
+        signal resetOverride()
+
+        Layout.fillWidth: true
+        spacing: 10
+
+        Column {
+            Layout.fillWidth: true
+            spacing: 1
+
+            Row {
+                spacing: 6
+                Text {
+                    text: togRow.label
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: Theme.textPrimary
+                }
+                Rectangle {
+                    visible: togRow.overridden
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.accent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Text {
+                visible: togRow.desc !== ""
+                text: togRow.desc
+                font.family: Theme.fontSans
+                font.pixelSize: 10
+                color: Theme.textMuted
+                elide: Text.ElideRight
+                width: parent.width
+            }
+        }
+
+        Rectangle {
+            visible: togRow.overridden
+            implicitWidth: 20
+            implicitHeight: 20
+            radius: 10
+            color: togResetM.containsMouse ? Theme.glassTileHover : "transparent"
+            MaterialIcon {
+                anchors.centerIn: parent
+                icon: "undo"
+                size: 13
+                color: Theme.textSecondary
+            }
+            MouseArea {
+                id: togResetM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: togRow.resetOverride()
+            }
+        }
+
+        Rectangle {
+            implicitWidth: 38
+            implicitHeight: 22
+            radius: 11
+            color: togRow.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.14)
+            border.width: 1
+            border.color: togRow.checked ? Theme.accentBorder : Theme.glassBorder
+
+            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+            Rectangle {
+                width: 16
+                height: 16
+                radius: 8
+                y: 3
+                x: togRow.checked ? 19 : 3
+                color: togRow.checked ? Theme.accentFg : "#f0f4ff"
+                Behavior on x { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: togRow.toggled(!togRow.checked)
+            }
+        }
+    }
+
+    component SliderRow: ColumnLayout {
+        id: sldRow
+        property string label: ""
+        property real value: 0
+        property real minValue: 0
+        property real maxValue: 100
+        property real stepSize: 1
+        property int decimals: 0
+        property string suffix: ""
+        property bool overridden: false
+        signal valueEdited(real nextValue)
+        signal resetOverride()
+
+        readonly property real norm: Math.max(0, Math.min(1, (value - minValue) / Math.max(0.00001, maxValue - minValue)))
+
+        function _snap(raw) {
+            let v = Math.max(minValue, Math.min(maxValue, raw));
+            if (stepSize > 0) {
+                v = Math.round((v - minValue) / stepSize) * stepSize + minValue;
+                v = Math.max(minValue, Math.min(maxValue, v));
+            }
+            const f = Math.pow(10, Math.max(0, decimals));
+            return Math.round(v * f) / f;
+        }
+
+        Layout.fillWidth: true
+        spacing: 4
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Text {
+                text: sldRow.label
+                font.family: Theme.fontSans
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: Theme.textPrimary
+            }
+
+            Rectangle {
+                visible: sldRow.overridden
+                Layout.preferredWidth: 6
+                Layout.preferredHeight: 6
+                radius: 3
+                color: Theme.accent
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Rectangle {
+                visible: sldRow.overridden
+                implicitWidth: 18
+                implicitHeight: 18
+                radius: 9
+                color: sldResetM.containsMouse ? Theme.glassTileHover : "transparent"
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    icon: "undo"
+                    size: 12
+                    color: Theme.textSecondary
+                }
+                MouseArea {
+                    id: sldResetM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: sldRow.resetOverride()
+                }
+            }
+
+            Text {
+                text: sldRow.value.toFixed(sldRow.decimals) + sldRow.suffix
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                color: Theme.accent
+            }
+        }
+
+        Item {
+            id: trackHit
+            Layout.fillWidth: true
+            Layout.preferredHeight: 20
+
+            Rectangle {
+                id: trackBg
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 6
+                radius: 3
+                color: Qt.rgba(0.04, 0.05, 0.09, 0.42)
+                border.width: 1
+                border.color: Theme.glassBorder
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Math.max(6, parent.width * sldRow.norm)
+                    radius: 3
+                    color: Theme.accent
+                }
+            }
+
+            Rectangle {
+                width: 14
+                height: 14
+                radius: 7
+                anchors.verticalCenter: parent.verticalCenter
+                x: Math.max(0, Math.min(parent.width - width, sldRow.norm * (parent.width - width)))
+                color: "#ffffff"
+                border.width: 1.5
+                border.color: Theme.accent
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                preventStealing: true
+
+                function updateFromX(mx) {
+                    const ratio = Math.max(0, Math.min(1, mx / Math.max(1, width)));
+                    const v = sldRow._snap(sldRow.minValue + ratio * (sldRow.maxValue - sldRow.minValue));
+                    sldRow.valueEdited(v);
+                }
+
+                onPressed: mouse => updateFromX(mouse.x)
+                onPositionChanged: mouse => { if (pressed) updateFromX(mouse.x); }
+            }
+        }
+    }
+
+    component TextFieldRow: RowLayout {
+        id: tfRow
+        property string label: ""
+        property string value: ""
+        property string placeholder: ""
+        signal textCommitted(string nextText)
+
+        Layout.fillWidth: true
+        spacing: 10
+
+        Text {
+            text: tfRow.label
+            font.family: Theme.fontSans
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            color: Theme.textPrimary
+            Layout.preferredWidth: 165
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            radius: Theme.radiusXs
+            color: Qt.rgba(0.04, 0.05, 0.09, 0.42)
+            border.width: 1
+            border.color: tfInput.activeFocus ? Theme.accentBorder : Theme.glassBorder
+
+            TextInput {
+                id: tfInput
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                verticalAlignment: TextInput.AlignVCenter
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+                color: Theme.textPrimary
+                selectionColor: Theme.accentSoft
+                selectedTextColor: Theme.textPrimary
+                clip: true
+
+                onEditingFinished: tfRow.textCommitted(text)
+                Keys.onReturnPressed: {
+                    tfRow.textCommitted(text);
+                    focus = false;
+                }
+                Keys.onEscapePressed: focus = false
+            }
+
+            Binding {
+                target: tfInput
+                property: "text"
+                value: tfRow.value
+                when: !tfInput.activeFocus
+            }
+
+            Text {
+                visible: tfInput.text === "" && tfRow.placeholder !== ""
+                anchors.left: parent.left
+                anchors.leftMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                text: tfRow.placeholder
+                font.family: Theme.fontMono
+                font.pixelSize: 11
+                color: Theme.textMuted
+            }
+        }
+    }
+
+    component ChoiceRow: ColumnLayout {
+        id: chRow
+        property string label: ""
+        property string currentValue: ""
+        property var choices: [] // [{ label, value }]
+        signal selected(string val)
+
+        Layout.fillWidth: true
+        spacing: 6
+
+        Text {
+            visible: chRow.label !== ""
+            text: chRow.label
+            font.family: Theme.fontSans
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            color: Theme.textPrimary
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Repeater {
+                model: chRow.choices
+
+                Rectangle {
+                    required property var modelData
+                    readonly property bool isSelected: String(modelData.value) === String(chRow.currentValue)
+
+                    implicitWidth: chLbl.implicitWidth + 16
+                    implicitHeight: 26
+                    radius: Theme.radiusPill
+                    color: isSelected
+                        ? Theme.accentSoft
+                        : (chM.containsMouse ? Theme.glassTileHover : Qt.rgba(0.04, 0.05, 0.09, 0.28))
+                    border.width: 1
+                    border.color: isSelected ? Theme.accentBorder : Theme.glassBorder
+
+                    Text {
+                        id: chLbl
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        font.family: Theme.fontSans
+                        font.pixelSize: 11
+                        font.weight: isSelected ? Font.DemiBold : Font.Medium
+                        color: isSelected ? Theme.accent : Theme.textSecondary
+                    }
+
+                    MouseArea {
+                        id: chM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: chRow.selected(String(modelData.value))
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MAIN SETTINGS MODAL CARD
+    // =========================================================================
+
+    GlassCard {
+        id: card
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight + 14
+        width: Math.min(720, parent.width - 40)
+        height: Math.min(640, parent.height - Theme.barHeight - 54)
+        radius: Theme.radiusLg
+        elevated: true
+        borderAlpha: 0.24
+        backdrop: settingsWin.backdrop
+        opacity: settingsWin.revealed ? 1.0 : 0.0
+        scale: settingsWin.revealed ? 1.0 : 0.97
+        transformOrigin: Item.Top
+
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+
+        // Absorb clicks inside popover
+        MouseArea { anchors.fill: parent }
+        Keys.onEscapePressed: ShellState.closePopovers()
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 12
+
+            // TOP HEADER BAR
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Rectangle {
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+                    radius: 10
+                    color: Theme.accentSoft
+                    border.width: 1
+                    border.color: Theme.accentBorder
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        icon: "tune"
+                        size: 18
+                        color: Theme.accent
+                    }
+                }
+
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    Text {
+                        text: "Material Glass Settings"
+                        font.family: Theme.fontSans
+                        font.pixelSize: 15
+                        font.weight: Font.Bold
+                        color: Theme.textPrimary
+                    }
+
+                    Text {
+                        text: {
+                            if (settingsWin.activeTab === "general") return "~/.config/material-glass/shell.json · state";
+                            if (settingsWin.activeTab === "glass") return "~/.config/material-glass/liquid-glass.json · live shader";
+                            if (settingsWin.activeTab === "wayfire") return "~/.config/wayfire.ini · live reload";
+                            return "~/.config/hypr/hyprlock.conf";
+                        }
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        color: Theme.textMuted
+                    }
+                }
+
+                // Reload Shell quick button
+                Rectangle {
+                    implicitWidth: reloadRow.implicitWidth + 16
+                    implicitHeight: 28
+                    radius: Theme.radiusPill
+                    color: reloadBtnM.containsMouse ? Theme.glassTileHover : Theme.glassTile
+                    border.width: 1
+                    border.color: Theme.glassBorder
+
+                    Row {
+                        id: reloadRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        MaterialIcon {
+                            icon: "refresh"
+                            size: 14
+                            color: Theme.textSecondary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: "Reload"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            color: Theme.textSecondary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: reloadBtnM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Quickshell.reload(false)
+                    }
+                }
+
+                // Close button
+                Rectangle {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    radius: 14
+                    color: closeM.containsMouse ? Theme.glassTileHover : Theme.glassTile
+                    border.width: 1
+                    border.color: Theme.glassBorder
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        icon: "close"
+                        size: 16
+                        color: Theme.textPrimary
+                    }
+
+                    MouseArea {
+                        id: closeM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.closePopovers()
+                    }
+                }
+            }
+
+            // CATEGORY TAB BAR
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { id: "general", label: "Shell & Theme", ic: "palette" },
+                        { id: "glass", label: "Liquid Glass", ic: "lens_blur" },
+                        { id: "wayfire", label: "Wayfire", ic: "web_asset" },
+                        { id: "lock", label: "Lock Screen", ic: "lock" }
+                    ]
+
+                    Rectangle {
+                        required property var modelData
+                        readonly property bool active: settingsWin.activeTab === modelData.id
+
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        radius: Theme.radiusPill
+                        color: active
+                            ? Theme.accentSoft
+                            : (tabM.containsMouse ? Theme.glassTileHover : Theme.glassTile)
+                        border.width: 1
+                        border.color: active ? Theme.accentBorder : Theme.glassBorder
+
+                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            MaterialIcon {
+                                icon: modelData.ic
+                                size: 15
+                                color: active ? Theme.accent : Theme.textSecondary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: modelData.label
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                                font.weight: active ? Font.DemiBold : Font.Medium
+                                color: active ? Theme.accent : Theme.textPrimary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: tabM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                settingsWin.activeTab = modelData.id;
+                                scrollView.contentY = 0;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // SCROLLABLE SETTINGS BODY
+            Flickable {
+                id: scrollView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: width
+                contentHeight: bodyColumn.implicitHeight + 8
+                flickableDirection: Flickable.VerticalFlick
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                ColumnLayout {
+                    id: bodyColumn
+                    width: scrollView.width
+                    spacing: 12
+
+                    // =========================================================
+                    // TAB 1: SHELL, THEME, CLOCK, WORKSPACES & WALLPAPER
+                    // =========================================================
+                    ColumnLayout {
+                        visible: settingsWin.activeTab === "general"
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        SectionCard {
+                            title: "Shell & Desktop"
+                            icon: "desktop_windows"
+
+                            ToggleRow {
+                                label: "Liquid Glass Shader"
+                                desc: "Hardware-accelerated Snell refraction & specular bevel lighting"
+                                checked: ShellState.liquidGlassEnabled
+                                onToggled: ShellState.toggleLiquidGlass()
+                            }
+
+                            ToggleRow {
+                                label: "Auto-Hide Dock"
+                                desc: "Reveal floating dock when pointer touches the bottom edge"
+                                checked: ShellState.dockAutoHide
+                                onToggled: ShellState.toggleDockAutoHide()
+                            }
+
+                            ToggleRow {
+                                label: "Desktop Widgets"
+                                desc: "Show clock, telemetry rings, and media visualizer on desktop"
+                                checked: ShellState.widgetsVisible
+                                onToggled: v => ShellState.widgetsVisible = v
+                            }
+
+                            ToggleRow {
+                                label: "Wobbly Windows"
+                                desc: "Toggle Wayfire wobbly physics plugin in wayfire.ini"
+                                checked: ShellState.wobblyEnabled
+                                onToggled: ShellState.toggleWobbly()
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Wallpaper"
+                            icon: "wallpaper"
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Flickable {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 62
+                                    contentWidth: wpRow.implicitWidth
+                                    flickableDirection: Flickable.HorizontalFlick
+                                    clip: true
+
+                                    Row {
+                                        id: wpRow
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: ShellState.wallpapers
+
+                                            ClippingRectangle {
+                                                id: wpItem
+                                                required property string modelData
+                                                readonly property bool isCur: modelData === ShellState.currentWallpaper
+
+                                                width: 84
+                                                height: 56
+                                                radius: 10
+                                                color: Theme.glassTile
+                                                border.width: isCur ? 2 : 1
+                                                border.color: isCur ? Theme.accent : Theme.glassBorder
+
+                                                Image {
+                                                    anchors.fill: parent
+                                                    source: "file://" + wpItem.modelData
+                                                    fillMode: Image.PreserveAspectCrop
+                                                    sourceSize.width: 168
+                                                    sourceSize.height: 112
+                                                    asynchronous: true
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.setWallpaper(wpItem.modelData)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.preferredWidth: 32
+                                    Layout.preferredHeight: 32
+                                    radius: 16
+                                    color: wpRefM.containsMouse ? Theme.glassTileHover : Qt.rgba(0.04, 0.05, 0.09, 0.32)
+                                    border.width: 1
+                                    border.color: Theme.glassBorder
+
+                                    MaterialIcon {
+                                        anchors.centerIn: parent
+                                        icon: "refresh"
+                                        size: 16
+                                        color: Theme.textPrimary
+                                    }
+
+                                    MouseArea {
+                                        id: wpRefM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.refreshWallpapers()
+                                    }
+                                }
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Material 3 Dynamic Theme"
+                            icon: "palette"
+
+                            ToggleRow {
+                                label: "Dynamic Theme from Playing Audio"
+                                desc: "Adapt Material 3 palette from active track album art when playing"
+                                checked: ShellConfig.themeDynamicFromAudio
+                                onToggled: v => ShellConfig.setSetting("themeDynamicFromAudio", v)
+                            }
+
+                            ToggleRow {
+                                label: "Apply System-Wide"
+                                desc: "Sync palette to GTK 3/4, GNOME accent-color, and Wayfire colors"
+                                checked: ShellConfig.themeApplySystem
+                                onToggled: v => ShellConfig.setSetting("themeApplySystem", v)
+                            }
+
+                            ChoiceRow {
+                                label: "Scheme Variant"
+                                currentValue: ShellConfig.themeSchemeType
+                                choices: [
+                                    { label: "Tonal Spot", value: "scheme-tonal-spot" },
+                                    { label: "Vibrant", value: "scheme-vibrant" },
+                                    { label: "Expressive", value: "scheme-expressive" },
+                                    { label: "Fidelity", value: "scheme-fidelity" },
+                                    { label: "Content", value: "scheme-content" },
+                                    { label: "Fruit Salad", value: "scheme-fruit-salad" },
+                                    { label: "Monochrome", value: "scheme-monochrome" },
+                                    { label: "Neutral", value: "scheme-neutral" },
+                                    { label: "Rainbow", value: "scheme-rainbow" },
+                                    { label: "Smart", value: "scheme-smart" }
+                                ]
+                                onSelected: val => ShellConfig.setSetting("themeSchemeType", val)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Top Bar Clock"
+                            icon: "schedule"
+
+                            ToggleRow {
+                                label: "Show Date"
+                                checked: ShellConfig.clockShowDate
+                                onToggled: v => ShellConfig.setSetting("clockShowDate", v)
+                            }
+
+                            TextFieldRow {
+                                label: "Date Format (Qt)"
+                                value: ShellConfig.clockDateFormat
+                                placeholder: "ddd MMM d"
+                                onTextCommitted: t => ShellConfig.setSetting("clockDateFormat", t)
+                            }
+
+                            ToggleRow {
+                                label: "Show Seconds"
+                                checked: ShellConfig.clockShowSeconds
+                                onToggled: v => ShellConfig.setSetting("clockShowSeconds", v)
+                            }
+
+                            ToggleRow {
+                                label: "12-Hour Clock"
+                                checked: ShellConfig.clockUse12Hour
+                                onToggled: v => ShellConfig.setSetting("clockUse12Hour", v)
+                            }
+
+                            TextFieldRow {
+                                label: "Custom Time Format"
+                                value: ShellConfig.clockTimeFormat
+                                placeholder: "Leave empty for automatic"
+                                onTextCommitted: t => ShellConfig.setSetting("clockTimeFormat", t)
+                            }
+
+                            SliderRow {
+                                label: "Font Size"
+                                value: ShellConfig.clockFontSize
+                                minValue: 8
+                                maxValue: 22
+                                stepSize: 1
+                                decimals: 0
+                                suffix: " px"
+                                onValueEdited: v => ShellConfig.setSetting("clockFontSize", v)
+                            }
+
+                            SliderRow {
+                                label: "Letter Spacing"
+                                value: ShellConfig.clockLetterSpacing
+                                minValue: -1.0
+                                maxValue: 6.0
+                                stepSize: 0.1
+                                decimals: 1
+                                suffix: " px"
+                                onValueEdited: v => ShellConfig.setSetting("clockLetterSpacing", v)
+                            }
+
+                            TextFieldRow {
+                                label: "Font Family"
+                                value: ShellConfig.clockFontFamily
+                                placeholder: "Adwaita Sans (default)"
+                                onTextCommitted: t => ShellConfig.setSetting("clockFontFamily", t)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Dynamic Workspaces"
+                            icon: "view_carousel"
+
+                            ToggleRow {
+                                label: "GNOME-Style Dynamic Spaces"
+                                desc: "Automatically grow/shrink horizontal spaces based on open windows"
+                                checked: ShellConfig.workspacesDynamic
+                                onToggled: v => ShellConfig.setSetting("workspacesDynamic", v)
+                            }
+
+                            SliderRow {
+                                label: "Minimum Spaces"
+                                value: ShellConfig.workspacesMinCount
+                                minValue: 1
+                                maxValue: 12
+                                stepSize: 1
+                                decimals: 0
+                                onValueEdited: v => ShellConfig.setSetting("workspacesMinCount", v)
+                            }
+
+                            SliderRow {
+                                label: "Maximum Spaces"
+                                value: ShellConfig.workspacesMaxCount
+                                minValue: ShellConfig.workspacesMinCount
+                                maxValue: 12
+                                stepSize: 1
+                                decimals: 0
+                                onValueEdited: v => ShellConfig.setSetting("workspacesMaxCount", v)
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 2: LIQUID GLASS SHADER (ALL 47 PARAMS + PER-SURFACE)
+                    // =========================================================
+                    ColumnLayout {
+                        visible: settingsWin.activeTab === "glass"
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        // Surface override scope bar
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { id: "global", label: "Global" },
+                                    { id: "bar", label: "Bar" },
+                                    { id: "dock", label: "Dock" },
+                                    { id: "popover", label: "Popover" },
+                                    { id: "widget", label: "Widget" }
+                                ]
+
+                                Rectangle {
+                                    required property var modelData
+                                    readonly property bool isCur: settingsWin.glassSurface === modelData.id
+
+                                    implicitWidth: surfLbl.implicitWidth + 18
+                                    Layout.preferredHeight: 26
+                                    radius: Theme.radiusPill
+                                    color: isCur ? Theme.accentSoft : (surfM.containsMouse ? Theme.glassTileHover : Theme.glassTile)
+                                    border.width: 1
+                                    border.color: isCur ? Theme.accentBorder : Theme.glassBorder
+
+                                    Text {
+                                        id: surfLbl
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: isCur ? Font.DemiBold : Font.Medium
+                                        color: isCur ? Theme.accent : Theme.textSecondary
+                                    }
+
+                                    MouseArea {
+                                        id: surfM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: settingsWin.glassSurface = modelData.id
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Rectangle {
+                                visible: settingsWin.glassSurface !== "global" && settingsWin._glassSurfaceOverrideCount() > 0
+                                implicitWidth: clrLbl.implicitWidth + 16
+                                Layout.preferredHeight: 26
+                                radius: Theme.radiusPill
+                                color: clrM.containsMouse ? Qt.rgba(1, 0.39, 0.44, 0.24) : Theme.glassTile
+                                border.width: 1
+                                border.color: clrM.containsMouse ? Theme.red : Theme.glassBorder
+
+                                Text {
+                                    id: clrLbl
+                                    anchors.centerIn: parent
+                                    text: "Clear " + settingsWin.glassSurface + " (" + settingsWin._glassSurfaceOverrideCount() + ")"
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
+                                    color: Theme.textSecondary
+                                }
+
+                                MouseArea {
+                                    id: clrM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: GlassConfig.clearAllSurfaceOverrides(settingsWin.glassSurface)
+                                }
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Shape & Optical Material"
+                            icon: "blur_on"
+
+                            SliderRow {
+                                label: "Corner Smoothing (G2)"
+                                value: settingsWin._glassVal("shapeSmoothing", 100)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("shapeSmoothing")
+                                onValueEdited: v => GlassConfig.setParam("shapeSmoothing", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "shapeSmoothing")
+                            }
+                            SliderRow {
+                                label: "Bezel Thickness"
+                                value: settingsWin._glassVal("refThickness", 24)
+                                minValue: 1; maxValue: 80; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("refThickness")
+                                onValueEdited: v => GlassConfig.setParam("refThickness", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refThickness")
+                            }
+                            SliderRow {
+                                label: "Refraction Distance"
+                                value: settingsWin._glassVal("refDistance", 0.05)
+                                minValue: 0; maxValue: 0.2; stepSize: 0.002; decimals: 3
+                                overridden: settingsWin._glassHasOverride("refDistance")
+                                onValueEdited: v => GlassConfig.setParam("refDistance", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refDistance")
+                            }
+                            SliderRow {
+                                label: "Index of Refraction (IOR)"
+                                value: settingsWin._glassVal("refFactor", 1.45)
+                                minValue: 1.0; maxValue: 4.0; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("refFactor")
+                                onValueEdited: v => GlassConfig.setParam("refFactor", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refFactor")
+                            }
+                            SliderRow {
+                                label: "Chromatic Dispersion"
+                                value: settingsWin._glassVal("refDispersion", 10)
+                                minValue: 0; maxValue: 50; stepSize: 0.5; decimals: 1
+                                overridden: settingsWin._glassHasOverride("refDispersion")
+                                onValueEdited: v => GlassConfig.setParam("refDispersion", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refDispersion")
+                            }
+                            SliderRow {
+                                label: "Adaptive Scrim"
+                                value: settingsWin._glassVal("adaptiveScrim", 0.12)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("adaptiveScrim")
+                                onValueEdited: v => GlassConfig.setParam("adaptiveScrim", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "adaptiveScrim")
+                            }
+                            SliderRow {
+                                label: "Blur Radius"
+                                value: settingsWin._glassVal("blurRadius", 5)
+                                minValue: 0; maxValue: 200; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("blurRadius")
+                                onValueEdited: v => GlassConfig.setParam("blurRadius", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "blurRadius")
+                            }
+                            ToggleRow {
+                                label: "Full-Surface Blur (Blur Edge)"
+                                checked: !!settingsWin._glassVal("blurEdge", true)
+                                overridden: settingsWin._glassHasOverride("blurEdge")
+                                onToggled: v => GlassConfig.setParam("blurEdge", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "blurEdge")
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Glass Tint (RGBA)"
+                            icon: "colorize"
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Rectangle {
+                                    readonly property var t: settingsWin._glassTint()
+                                    Layout.preferredWidth: 34; Layout.preferredHeight: 22; radius: 6
+                                    color: Qt.rgba((t.r || 0) / 255, (t.g || 0) / 255, (t.b || 0) / 255, Math.max(0.25, t.a || 0))
+                                    border.width: 1; border.color: Theme.glassBorderStrong
+                                }
+                                Text {
+                                    readonly property var t: settingsWin._glassTint()
+                                    text: "rgba(" + Math.round(t.r || 0) + ", " + Math.round(t.g || 0) + ", " + Math.round(t.b || 0) + ", " + Number(t.a || 0).toFixed(2) + ")"
+                                    font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.textSecondary
+                                    Layout.fillWidth: true
+                                }
+                                Rectangle {
+                                    visible: settingsWin._glassHasOverride("tint")
+                                    Layout.preferredWidth: 52; Layout.preferredHeight: 20; radius: 10
+                                    color: tintResM.containsMouse ? Theme.glassTileHover : "transparent"
+                                    border.width: 1; border.color: Theme.glassBorder
+                                    Text { anchors.centerIn: parent; text: "Reset"; font.family: Theme.fontSans; font.pixelSize: 10; color: Theme.textSecondary }
+                                    MouseArea {
+                                        id: tintResM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "tint")
+                                    }
+                                }
+                            }
+
+                            SliderRow {
+                                label: "Red"
+                                value: settingsWin._glassTint().r
+                                minValue: 0; maxValue: 255; stepSize: 1; decimals: 0
+                                onValueEdited: v => GlassConfig.setTintParam("r", v, settingsWin.glassSurface)
+                            }
+                            SliderRow {
+                                label: "Green"
+                                value: settingsWin._glassTint().g
+                                minValue: 0; maxValue: 255; stepSize: 1; decimals: 0
+                                onValueEdited: v => GlassConfig.setTintParam("g", v, settingsWin.glassSurface)
+                            }
+                            SliderRow {
+                                label: "Blue"
+                                value: settingsWin._glassTint().b
+                                minValue: 0; maxValue: 255; stepSize: 1; decimals: 0
+                                onValueEdited: v => GlassConfig.setTintParam("b", v, settingsWin.glassSurface)
+                            }
+                            SliderRow {
+                                label: "Alpha"
+                                value: settingsWin._glassTint().a
+                                minValue: 0; maxValue: 1; stepSize: 0.01; decimals: 2
+                                onValueEdited: v => GlassConfig.setTintParam("a", v, settingsWin.glassSurface)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Specular Glare"
+                            icon: "flare"
+
+                            SliderRow {
+                                label: "Static Glare Angle"
+                                value: settingsWin._glassVal("glareAngle", -45)
+                                minValue: -180; maxValue: 180; stepSize: 1; decimals: 0; suffix: "°"
+                                overridden: settingsWin._glassHasOverride("glareAngle")
+                                onValueEdited: v => GlassConfig.setParam("glareAngle", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "glareAngle")
+                            }
+                            SliderRow {
+                                label: "Glare Factor"
+                                value: settingsWin._glassVal("glareFactor", 42)
+                                minValue: 0; maxValue: 120; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("glareFactor")
+                                onValueEdited: v => GlassConfig.setParam("glareFactor", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "glareFactor")
+                            }
+                            SliderRow {
+                                label: "Glare Range"
+                                value: settingsWin._glassVal("glareRange", 32)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0
+                                overridden: settingsWin._glassHasOverride("glareRange")
+                                onValueEdited: v => GlassConfig.setParam("glareRange", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "glareRange")
+                            }
+                            SliderRow {
+                                label: "Glare Hardness"
+                                value: settingsWin._glassVal("glareHardness", 20)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("glareHardness")
+                                onValueEdited: v => GlassConfig.setParam("glareHardness", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "glareHardness")
+                            }
+                            SliderRow {
+                                label: "Glare Convergence"
+                                value: settingsWin._glassVal("glareConvergence", 50)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("glareConvergence")
+                                onValueEdited: v => GlassConfig.setParam("glareConvergence", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "glareConvergence")
+                            }
+                            SliderRow {
+                                label: "Opposite Glare Factor"
+                                value: settingsWin._glassVal("glareOppositeFactor", 65)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("glareOppositeFactor")
+                                onValueEdited: v => GlassConfig.setParam("glareOppositeFactor", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "glareOppositeFactor")
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Time-of-Day Celestial Lighting (" + GlassConfig.celestialPhase + ")"
+                            icon: "wb_sunny"
+
+                            ToggleRow {
+                                label: "Positional Sun & Moon Lighting"
+                                checked: !!settingsWin._glassVal("timeOfDayEnabled", true)
+                                overridden: settingsWin._glassHasOverride("timeOfDayEnabled")
+                                onToggled: v => GlassConfig.setParam("timeOfDayEnabled", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "timeOfDayEnabled")
+                            }
+                            ToggleRow {
+                                visible: settingsWin.glassSurface === "global"
+                                label: "Lock Manual Hour (Preview)"
+                                desc: GlassConfig.timeOfDayOverrideHour >= 0 ? ("Locked at " + GlassConfig.timeOfDayOverrideHour.toFixed(1) + "h") : "Following live system clock"
+                                checked: GlassConfig.timeOfDayOverrideHour >= 0
+                                onToggled: v => GlassConfig.setParam("timeOfDayOverrideHour", v ? 12.0 : -1, "global")
+                            }
+                            SliderRow {
+                                visible: settingsWin.glassSurface === "global" && GlassConfig.timeOfDayOverrideHour >= 0
+                                label: "Preview Hour"
+                                value: Math.max(0, GlassConfig.timeOfDayOverrideHour)
+                                minValue: 0; maxValue: 24; stepSize: 0.2; decimals: 1; suffix: " h"
+                                onValueEdited: v => GlassConfig.setParam("timeOfDayOverrideHour", v, "global")
+                            }
+                            SliderRow {
+                                visible: settingsWin.glassSurface === "global"
+                                label: "Light Elevation (Z)"
+                                value: GlassConfig.timeOfDayLightElevation
+                                minValue: 0.15; maxValue: 2.0; stepSize: 0.05; decimals: 2
+                                onValueEdited: v => GlassConfig.setParam("timeOfDayLightElevation", v, "global")
+                            }
+                            SliderRow {
+                                label: "Color Temperature Strength"
+                                value: settingsWin._glassVal("timeOfDayColorStrength", 0.55)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("timeOfDayColorStrength")
+                                onValueEdited: v => GlassConfig.setParam("timeOfDayColorStrength", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "timeOfDayColorStrength")
+                            }
+                            SliderRow {
+                                visible: settingsWin.glassSurface === "global"
+                                label: "Night Moonlight Intensity"
+                                value: GlassConfig.timeOfDayNightIntensity
+                                minValue: 0.2; maxValue: 1.2; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => GlassConfig.setParam("timeOfDayNightIntensity", v, "global")
+                            }
+                            SliderRow {
+                                visible: settingsWin.glassSurface === "global"
+                                label: "Ambient Opposing Fill"
+                                value: GlassConfig.timeOfDayAmbientFill
+                                minValue: 0; maxValue: 0.8; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => GlassConfig.setParam("timeOfDayAmbientFill", v, "global")
+                            }
+                            ToggleRow {
+                                label: "Dynamic Shadow Shift"
+                                checked: !!settingsWin._glassVal("timeOfDayDynamicShadow", true)
+                                overridden: settingsWin._glassHasOverride("timeOfDayDynamicShadow")
+                                onToggled: v => GlassConfig.setParam("timeOfDayDynamicShadow", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "timeOfDayDynamicShadow")
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Environment IBL, Hemisphere & Pointer"
+                            icon: "auto_awesome"
+
+                            ToggleRow {
+                                label: "Environment IBL Rim Bounce"
+                                checked: !!settingsWin._glassVal("envRimEnabled", true)
+                                overridden: settingsWin._glassHasOverride("envRimEnabled")
+                                onToggled: v => GlassConfig.setParam("envRimEnabled", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "envRimEnabled")
+                            }
+                            SliderRow {
+                                label: "Env Rim Strength"
+                                value: settingsWin._glassVal("envRimStrength", 0.45)
+                                minValue: 0; maxValue: 1.5; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("envRimStrength")
+                                onValueEdited: v => GlassConfig.setParam("envRimStrength", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "envRimStrength")
+                            }
+                            SliderRow {
+                                label: "Env Sample Radius"
+                                value: settingsWin._glassVal("envRimSampleRadius", 28)
+                                minValue: 4; maxValue: 80; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("envRimSampleRadius")
+                                onValueEdited: v => GlassConfig.setParam("envRimSampleRadius", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "envRimSampleRadius")
+                            }
+                            SliderRow {
+                                label: "Env Rim Saturation"
+                                value: settingsWin._glassVal("envRimSaturation", 1.35)
+                                minValue: 0; maxValue: 2.5; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("envRimSaturation")
+                                onValueEdited: v => GlassConfig.setParam("envRimSaturation", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "envRimSaturation")
+                            }
+
+                            ToggleRow {
+                                label: "Hemisphere & M3 Accent Rim"
+                                checked: !!settingsWin._glassVal("hemiEnabled", true)
+                                overridden: settingsWin._glassHasOverride("hemiEnabled")
+                                onToggled: v => GlassConfig.setParam("hemiEnabled", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "hemiEnabled")
+                            }
+                            SliderRow {
+                                label: "Sky Sheen Strength"
+                                value: settingsWin._glassVal("hemiSkyStrength", 0.34)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("hemiSkyStrength")
+                                onValueEdited: v => GlassConfig.setParam("hemiSkyStrength", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "hemiSkyStrength")
+                            }
+                            SliderRow {
+                                label: "Ground Darken"
+                                value: settingsWin._glassVal("hemiGroundDarken", 0.18)
+                                minValue: 0; maxValue: 0.6; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("hemiGroundDarken")
+                                onValueEdited: v => GlassConfig.setParam("hemiGroundDarken", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "hemiGroundDarken")
+                            }
+                            SliderRow {
+                                label: "Accent Rim Strength"
+                                value: settingsWin._glassVal("hemiAccentRimStrength", 0.34)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("hemiAccentRimStrength")
+                                onValueEdited: v => GlassConfig.setParam("hemiAccentRimStrength", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "hemiAccentRimStrength")
+                            }
+
+                            ToggleRow {
+                                label: "Pointer Catchlight Sheen"
+                                checked: !!settingsWin._glassVal("pointerEnabled", true)
+                                overridden: settingsWin._glassHasOverride("pointerEnabled")
+                                onToggled: v => GlassConfig.setParam("pointerEnabled", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "pointerEnabled")
+                            }
+                            SliderRow {
+                                label: "Pointer Strength"
+                                value: settingsWin._glassVal("pointerStrength", 0.65)
+                                minValue: 0; maxValue: 1.5; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("pointerStrength")
+                                onValueEdited: v => GlassConfig.setParam("pointerStrength", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "pointerStrength")
+                            }
+                            SliderRow {
+                                label: "Pointer Radius"
+                                value: settingsWin._glassVal("pointerRadius", 200)
+                                minValue: 40; maxValue: 500; stepSize: 5; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("pointerRadius")
+                                onValueEdited: v => GlassConfig.setParam("pointerRadius", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "pointerRadius")
+                            }
+                            SliderRow {
+                                label: "Pointer Surface Bloom"
+                                value: settingsWin._glassVal("pointerSurfaceBloom", 0.14)
+                                minValue: 0; maxValue: 0.5; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("pointerSurfaceBloom")
+                                onValueEdited: v => GlassConfig.setParam("pointerSurfaceBloom", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "pointerSurfaceBloom")
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Fresnel, Dark Edge, Shadow & Debug"
+                            icon: "contrast"
+
+                            SliderRow {
+                                label: "Fresnel Factor"
+                                value: settingsWin._glassVal("refFresnelFactor", 18)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("refFresnelFactor")
+                                onValueEdited: v => GlassConfig.setParam("refFresnelFactor", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refFresnelFactor")
+                            }
+                            SliderRow {
+                                label: "Fresnel Range"
+                                value: settingsWin._glassVal("refFresnelRange", 32)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0
+                                overridden: settingsWin._glassHasOverride("refFresnelRange")
+                                onValueEdited: v => GlassConfig.setParam("refFresnelRange", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refFresnelRange")
+                            }
+                            SliderRow {
+                                label: "Fresnel Hardness"
+                                value: settingsWin._glassVal("refFresnelHardness", 20)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("refFresnelHardness")
+                                onValueEdited: v => GlassConfig.setParam("refFresnelHardness", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "refFresnelHardness")
+                            }
+
+                            SliderRow {
+                                label: "Dark Edge Factor"
+                                value: settingsWin._glassVal("darkEdgeFactor", 18)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("darkEdgeFactor")
+                                onValueEdited: v => GlassConfig.setParam("darkEdgeFactor", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "darkEdgeFactor")
+                            }
+                            SliderRow {
+                                label: "Dark Edge Width"
+                                value: settingsWin._glassVal("darkEdgeWidth", 1.5)
+                                minValue: 0; maxValue: 10; stepSize: 0.1; decimals: 1; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("darkEdgeWidth")
+                                onValueEdited: v => GlassConfig.setParam("darkEdgeWidth", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "darkEdgeWidth")
+                            }
+                            SliderRow {
+                                label: "Dark Edge Range"
+                                value: settingsWin._glassVal("darkEdgeRange", 75)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("darkEdgeRange")
+                                onValueEdited: v => GlassConfig.setParam("darkEdgeRange", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "darkEdgeRange")
+                            }
+                            SliderRow {
+                                label: "Dark Edge Fade"
+                                value: settingsWin._glassVal("darkEdgeFade", 67)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("darkEdgeFade")
+                                onValueEdited: v => GlassConfig.setParam("darkEdgeFade", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "darkEdgeFade")
+                            }
+                            SliderRow {
+                                label: "Dark Edge Softness"
+                                value: settingsWin._glassVal("darkEdgeSoftness", 0.3)
+                                minValue: 0; maxValue: 5; stepSize: 0.1; decimals: 1; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("darkEdgeSoftness")
+                                onValueEdited: v => GlassConfig.setParam("darkEdgeSoftness", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "darkEdgeSoftness")
+                            }
+                            SliderRow {
+                                label: "Dark Edge Lighting Blend"
+                                value: settingsWin._glassVal("darkEdgeLighting", 25)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("darkEdgeLighting")
+                                onValueEdited: v => GlassConfig.setParam("darkEdgeLighting", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "darkEdgeLighting")
+                            }
+
+                            SliderRow {
+                                label: "Shadow Factor"
+                                value: settingsWin._glassVal("shadowFactor", 35)
+                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
+                                overridden: settingsWin._glassHasOverride("shadowFactor")
+                                onValueEdited: v => GlassConfig.setParam("shadowFactor", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "shadowFactor")
+                            }
+                            SliderRow {
+                                label: "Shadow Expand"
+                                value: settingsWin._glassVal("shadowExpand", 26)
+                                minValue: 2; maxValue: 100; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("shadowExpand")
+                                onValueEdited: v => GlassConfig.setParam("shadowExpand", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "shadowExpand")
+                            }
+                            SliderRow {
+                                label: "Shadow Offset X"
+                                value: settingsWin._glassShadowPos().x
+                                minValue: -60; maxValue: 60; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("shadowPosition")
+                                onValueEdited: v => GlassConfig.setShadowPosParam("x", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "shadowPosition")
+                            }
+                            SliderRow {
+                                label: "Shadow Offset Y (WebGL Y-up)"
+                                value: settingsWin._glassShadowPos().y
+                                minValue: -60; maxValue: 60; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("shadowPosition")
+                                onValueEdited: v => GlassConfig.setShadowPosParam("y", v, settingsWin.glassSurface)
+                                onResetOverride: GlassConfig.clearSurfaceOverride(settingsWin.glassSurface, "shadowPosition")
+                            }
+                            SliderRow {
+                                visible: settingsWin.glassSurface === "global"
+                                label: "Shader Debug Step (9 = Final)"
+                                value: GlassConfig.step
+                                minValue: 0; maxValue: 9; stepSize: 1; decimals: 0
+                                onValueEdited: v => GlassConfig.setParam("step", v, "global")
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 3: WAYFIRE COMPOSITOR (wayfire.ini LIVE RELOAD)
+                    // =========================================================
+                    ColumnLayout {
+                        visible: settingsWin.activeTab === "wayfire"
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        SectionCard {
+                            title: "Window Decoration ([decoration])"
+                            icon: "title"
+
+                            SliderRow {
+                                label: "Titlebar Height"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.title_height"] : 34
+                                minValue: 22; maxValue: 52; stepSize: 1; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("decoration", "title_height", Math.round(v), "decoration.title_height", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Border Size"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.border_size"] : 2
+                                minValue: 0; maxValue: 8; stepSize: 1; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("decoration", "border_size", Math.round(v), "decoration.border_size", Math.round(v))
+                            }
+                            TextFieldRow {
+                                label: "Title Font"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.font"] : "Adwaita Sans"
+                                onTextCommitted: t => settingsWin.setWf("decoration", "font", t, "decoration.font", t)
+                            }
+                            ChoiceRow {
+                                label: "Button Order"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.button_order"] : "minimize maximize close"
+                                choices: [
+                                    { label: "Min · Max · Close", value: "minimize maximize close" },
+                                    { label: "Close · Min · Max", value: "close minimize maximize" },
+                                    { label: "Close Only", value: "close" }
+                                ]
+                                onSelected: v => settingsWin.setWf("decoration", "button_order", v, "decoration.button_order", v)
+                            }
+                            TextFieldRow {
+                                label: "Active Color (#rrggbbaa)"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.active_color"] : "#161923f2"
+                                onTextCommitted: t => settingsWin.setWf("decoration", "active_color", t.replace(/^#/, "\\#"), "decoration.active_color", t)
+                            }
+                            TextFieldRow {
+                                label: "Inactive Color (#rrggbbaa)"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.inactive_color"] : "#10121ae6"
+                                onTextCommitted: t => settingsWin.setWf("decoration", "inactive_color", t.replace(/^#/, "\\#"), "decoration.inactive_color", t)
+                            }
+                            TextFieldRow {
+                                label: "Font Color (#rrggbbaa)"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["decoration.font_color"] : "#f4f6fbff"
+                                onTextCommitted: t => settingsWin.setWf("decoration", "font_color", t.replace(/^#/, "\\#"), "decoration.font_color", t)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Compositor Kawase Blur ([blur])"
+                            icon: "lens_blur"
+
+                            SliderRow {
+                                label: "Kawase Offset"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["blur.kawase_offset"] : 2.0
+                                minValue: 0.5; maxValue: 8.0; stepSize: 0.1; decimals: 1
+                                onValueEdited: v => settingsWin.setWf("blur", "kawase_offset", v.toFixed(1), "blur.kawase_offset", v)
+                            }
+                            SliderRow {
+                                label: "Kawase Degrade"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["blur.kawase_degrade"] : 2
+                                minValue: 1; maxValue: 6; stepSize: 1; decimals: 0
+                                onValueEdited: v => settingsWin.setWf("blur", "kawase_degrade", Math.round(v), "blur.kawase_degrade", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Kawase Iterations"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["blur.kawase_iterations"] : 3
+                                minValue: 1; maxValue: 6; stepSize: 1; decimals: 0
+                                onValueEdited: v => settingsWin.setWf("blur", "kawase_iterations", Math.round(v), "blur.kawase_iterations", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Blur Saturation"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["blur.saturation"] : 1.18
+                                minValue: 0.5; maxValue: 2.0; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => settingsWin.setWf("blur", "saturation", v.toFixed(2), "blur.saturation", v)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Animations ([animate])"
+                            icon: "animation"
+
+                            ChoiceRow {
+                                label: "Open Animation"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.open_animation"] : "zoom"
+                                choices: [
+                                    { label: "Zoom", value: "zoom" },
+                                    { label: "Fade", value: "fade" },
+                                    { label: "Fire", value: "fire" },
+                                    { label: "None", value: "none" }
+                                ]
+                                onSelected: v => settingsWin.setWf("animate", "open_animation", v, "animate.open_animation", v)
+                            }
+                            ChoiceRow {
+                                label: "Close Animation"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.close_animation"] : "zoom"
+                                choices: [
+                                    { label: "Zoom", value: "zoom" },
+                                    { label: "Fade", value: "fade" },
+                                    { label: "Fire", value: "fire" },
+                                    { label: "None", value: "none" }
+                                ]
+                                onSelected: v => settingsWin.setWf("animate", "close_animation", v, "animate.close_animation", v)
+                            }
+                            ChoiceRow {
+                                label: "Minimize Animation"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.minimize_animation"] : "squeezimize"
+                                choices: [
+                                    { label: "Squeezimize", value: "squeezimize" },
+                                    { label: "Magic Lamp", value: "magic_lamp" },
+                                    { label: "Zoom", value: "zoom" },
+                                    { label: "None", value: "none" }
+                                ]
+                                onSelected: v => settingsWin.setWf("animate", "minimize_animation", v, "animate.minimize_animation", v)
+                            }
+                            SliderRow {
+                                label: "Animation Duration"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.duration_ms"] : 260
+                                minValue: 80; maxValue: 600; stepSize: 10; decimals: 0; suffix: " ms"
+                                onValueEdited: v => settingsWin.setWf("animate", "duration", Math.round(v) + "ms sigmoid", "animate.duration_ms", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Overlay Fade Duration"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.fade_duration_ms"] : 180
+                                minValue: 60; maxValue: 400; stepSize: 10; decimals: 0; suffix: " ms"
+                                onValueEdited: v => settingsWin.setWf("animate", "fade_duration", Math.round(v) + "ms sigmoid", "animate.fade_duration_ms", Math.round(v))
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Display, Overview & Idle"
+                            icon: "monitor"
+
+                            ChoiceRow {
+                                label: "Display Scale"
+                                currentValue: settingsWin.externalRev >= 0 ? String(settingsWin.wfConfig["output.scale"]) : "1.25"
+                                choices: [
+                                    { label: "1.0x", value: "1" },
+                                    { label: "1.25x", value: "1.25" },
+                                    { label: "1.5x", value: "1.5" },
+                                    { label: "1.75x", value: "1.75" },
+                                    { label: "2.0x", value: "2" }
+                                ]
+                                onSelected: v => settingsWin.setWf("output:*", "scale", v, "output.scale", parseFloat(v))
+                            }
+                            SliderRow {
+                                label: "Expo Workspace Gap"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["expo.offset"] : 16
+                                minValue: 0; maxValue: 48; stepSize: 2; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("expo", "offset", Math.round(v), "expo.offset", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Expo Inactive Brightness"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["expo.inactive_brightness"] : 0.72
+                                minValue: 0.3; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => settingsWin.setWf("expo", "inactive_brightness", v.toFixed(2), "expo.inactive_brightness", v)
+                            }
+                            SliderRow {
+                                label: "Scale Window Spacing"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["scale.spacing"] : 44
+                                minValue: 12; maxValue: 80; stepSize: 2; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("scale", "spacing", Math.round(v), "scale.spacing", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Scale Outer Margin"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["scale.outer_margin"] : 48
+                                minValue: 12; maxValue: 96; stepSize: 2; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("scale", "outer_margin", Math.round(v), "scale.outer_margin", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Scale Inactive Alpha"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["scale.inactive_alpha"] : 0.85
+                                minValue: 0.4; maxValue: 1.0; stepSize: 0.05; decimals: 2
+                                onValueEdited: v => settingsWin.setWf("scale", "inactive_alpha", v.toFixed(2), "scale.inactive_alpha", v)
+                            }
+                            ToggleRow {
+                                label: "Scale Include Minimized"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["scale.include_minimized"] : true
+                                onToggled: v => settingsWin.setWf("scale", "include_minimized", v ? "true" : "false", "scale.include_minimized", v)
+                            }
+                            SliderRow {
+                                label: "Workspace Switch Gap"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["vswitch.gap"] : 24
+                                minValue: 0; maxValue: 64; stepSize: 2; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("vswitch", "gap", Math.round(v), "vswitch.gap", Math.round(v))
+                            }
+                            ToggleRow {
+                                label: "Workspace Switch Wraparound"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["vswitch.wraparound"] : false
+                                onToggled: v => settingsWin.setWf("vswitch", "wraparound", v ? "true" : "false", "vswitch.wraparound", v)
+                            }
+                            SliderRow {
+                                label: "Screensaver Timeout"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["idle.screensaver_timeout"] : 300
+                                minValue: 0; maxValue: 1800; stepSize: 30; decimals: 0; suffix: " s"
+                                onValueEdited: v => settingsWin.setWf("idle", "screensaver_timeout", Math.round(v), "idle.screensaver_timeout", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "DPMS Screen Off Timeout"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["idle.dpms_timeout"] : 600
+                                minValue: 0; maxValue: 3600; stepSize: 60; decimals: 0; suffix: " s"
+                                onValueEdited: v => settingsWin.setWf("idle", "dpms_timeout", Math.round(v), "idle.dpms_timeout", Math.round(v))
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Input & Touchpad ([input])"
+                            icon: "touch_app"
+
+                            ToggleRow {
+                                label: "Tap to Click"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["input.tap_to_click"] : true
+                                onToggled: v => settingsWin.setWf("input", "tap_to_click", v ? "true" : "false", "input.tap_to_click", v)
+                            }
+                            ToggleRow {
+                                label: "Tap and Drag"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["input.tap_and_drag"] : true
+                                onToggled: v => settingsWin.setWf("input", "tap_and_drag", v ? "true" : "false", "input.tap_and_drag", v)
+                            }
+                            ToggleRow {
+                                label: "Touchpad Natural Scroll"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["input.natural_scroll"] : true
+                                onToggled: v => settingsWin.setWf("input", "natural_scroll", v ? "true" : "false", "input.natural_scroll", v)
+                            }
+                            ToggleRow {
+                                label: "Mouse Natural Scroll"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["input.mouse_natural_scroll"] : false
+                                onToggled: v => settingsWin.setWf("input", "mouse_natural_scroll", v ? "true" : "false", "input.mouse_natural_scroll", v)
+                            }
+                            ToggleRow {
+                                label: "Disable Touchpad While Typing"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["input.disable_touchpad_while_typing"] : true
+                                onToggled: v => settingsWin.setWf("input", "disable_touchpad_while_typing", v ? "true" : "false", "input.disable_touchpad_while_typing", v)
+                            }
+                            SliderRow {
+                                label: "Gesture Sensitivity"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["input.gesture_sensitivity"] : 1.15
+                                minValue: 0.5; maxValue: 2.5; stepSize: 0.05; decimals: 2
+                                onValueEdited: v => settingsWin.setWf("input", "gesture_sensitivity", v.toFixed(2), "input.gesture_sensitivity", v)
+                            }
+                            SliderRow {
+                                label: "Touchpad Scroll Speed"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["input.touchpad_scroll_speed"] : 1.0
+                                minValue: 0.3; maxValue: 3.0; stepSize: 0.1; decimals: 1
+                                onValueEdited: v => settingsWin.setWf("input", "touchpad_scroll_speed", v.toFixed(1), "input.touchpad_scroll_speed", v)
+                            }
+                            SliderRow {
+                                label: "Cursor Size"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["input.cursor_size"] : 24
+                                minValue: 16; maxValue: 48; stepSize: 2; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setWf("input", "cursor_size", Math.round(v), "input.cursor_size", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Keyboard Repeat Delay"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["input.kb_repeat_delay"] : 320
+                                minValue: 150; maxValue: 600; stepSize: 10; decimals: 0; suffix: " ms"
+                                onValueEdited: v => settingsWin.setWf("input", "kb_repeat_delay", Math.round(v), "input.kb_repeat_delay", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Keyboard Repeat Rate"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["input.kb_repeat_rate"] : 38
+                                minValue: 15; maxValue: 80; stepSize: 1; decimals: 0; suffix: " /s"
+                                onValueEdited: v => settingsWin.setWf("input", "kb_repeat_rate", Math.round(v), "input.kb_repeat_rate", Math.round(v))
+                            }
+                        }
+
+                        // Quick launchers for full WCM / System Settings
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 34
+                                radius: Theme.radiusPill
+                                color: wcmM.containsMouse ? Theme.accentSoft : Theme.glassTile
+                                border.width: 1
+                                border.color: wcmM.containsMouse ? Theme.accentBorder : Theme.glassBorder
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    MaterialIcon { icon: "tune"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                                    Text { text: "Open Wayfire Config Manager (WCM)"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                MouseArea {
+                                    id: wcmM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { ShellState.closePopovers(); Quickshell.execDetached(["wcm"]); }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 4: LOCK SCREEN (hyprlock.conf)
+                    // =========================================================
+                    ColumnLayout {
+                        visible: settingsWin.activeTab === "lock"
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        SectionCard {
+                            title: "General"
+                            icon: "lock"
+
+                            SliderRow {
+                                label: "Unlock Grace Period"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["general.grace"] : 2
+                                minValue: 0; maxValue: 15; stepSize: 1; decimals: 0; suffix: " s"
+                                onValueEdited: v => settingsWin.setHl("general", "grace", Math.round(v), "general.grace", Math.round(v))
+                            }
+                            ToggleRow {
+                                label: "Hide Cursor"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.hlConfig["general.hide_cursor"] : false
+                                onToggled: v => settingsWin.setHl("general", "hide_cursor", v ? "true" : "false", "general.hide_cursor", v)
+                            }
+                            ToggleRow {
+                                label: "Disable Fade-In"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.hlConfig["general.no_fade_in"] : false
+                                onToggled: v => settingsWin.setHl("general", "no_fade_in", v ? "true" : "false", "general.no_fade_in", v)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Blurred Screenshot Background"
+                            icon: "blur_on"
+
+                            SliderRow {
+                                label: "Blur Passes"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["background.blur_passes"] : 4
+                                minValue: 0; maxValue: 8; stepSize: 1; decimals: 0
+                                onValueEdited: v => settingsWin.setHl("background", "blur_passes", Math.round(v), "background.blur_passes", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Blur Size"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["background.blur_size"] : 7
+                                minValue: 1; maxValue: 16; stepSize: 1; decimals: 0
+                                onValueEdited: v => settingsWin.setHl("background", "blur_size", Math.round(v), "background.blur_size", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Film Grain Noise"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["background.noise"] : 0.012
+                                minValue: 0; maxValue: 0.08; stepSize: 0.002; decimals: 3
+                                onValueEdited: v => settingsWin.setHl("background", "noise", v.toFixed(3), "background.noise", v)
+                            }
+                            SliderRow {
+                                label: "Contrast"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["background.contrast"] : 0.92
+                                minValue: 0.5; maxValue: 1.5; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => settingsWin.setHl("background", "contrast", v.toFixed(2), "background.contrast", v)
+                            }
+                            SliderRow {
+                                label: "Brightness"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["background.brightness"] : 0.72
+                                minValue: 0.3; maxValue: 1.2; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => settingsWin.setHl("background", "brightness", v.toFixed(2), "background.brightness", v)
+                            }
+                            SliderRow {
+                                label: "Vibrancy"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["background.vibrancy"] : 0.22
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => settingsWin.setHl("background", "vibrancy", v.toFixed(2), "background.vibrancy", v)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Password Input Field"
+                            icon: "password"
+
+                            SliderRow {
+                                label: "Corner Rounding"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["input-field.rounding"] : 21
+                                minValue: 0; maxValue: 30; stepSize: 1; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setHl("input-field", "rounding", Math.round(v), "input-field.rounding", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Outline Thickness"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["input-field.outline_thickness"] : 1
+                                minValue: 0; maxValue: 4; stepSize: 1; decimals: 0; suffix: " px"
+                                onValueEdited: v => settingsWin.setHl("input-field", "outline_thickness", Math.round(v), "input-field.outline_thickness", Math.round(v))
+                            }
+                            SliderRow {
+                                label: "Dots Size"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["input-field.dots_size"] : 0.24
+                                minValue: 0.15; maxValue: 0.45; stepSize: 0.01; decimals: 2
+                                onValueEdited: v => settingsWin.setHl("input-field", "dots_size", v.toFixed(2), "input-field.dots_size", v)
+                            }
+                            SliderRow {
+                                label: "Dots Spacing"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.hlConfig["input-field.dots_spacing"] : 0.26
+                                minValue: 0.10; maxValue: 0.60; stepSize: 0.02; decimals: 2
+                                onValueEdited: v => settingsWin.setHl("input-field", "dots_spacing", v.toFixed(2), "input-field.dots_spacing", v)
+                            }
+                            ToggleRow {
+                                label: "Fade When Empty"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.hlConfig["input-field.fade_on_empty"] : false
+                                onToggled: v => settingsWin.setHl("input-field", "fade_on_empty", v ? "true" : "false", "input-field.fade_on_empty", v)
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: Theme.radiusPill
+                            color: lockTestM.containsMouse ? Theme.accentSoft : Theme.glassTile
+                            border.width: 1
+                            border.color: lockTestM.containsMouse ? Theme.accentBorder : Theme.glassBorder
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                MaterialIcon { icon: "lock"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "Test Lock Screen (Hyprlock)"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            MouseArea {
+                                id: lockTestM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: { ShellState.closePopovers(); Quickshell.execDetached(["hyprlock"]); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

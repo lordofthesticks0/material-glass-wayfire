@@ -49,8 +49,20 @@ ShellRoot {
             ShellState.togglePopover("calendar");
         }
 
+        function toggleNotifications(): void {
+            ShellState.togglePopover("notifications");
+        }
+
         function toggleSystemMenu(): void {
             ShellState.togglePopover("system");
+        }
+
+        function toggleWeather(): void {
+            ShellState.togglePopover("weather");
+        }
+
+        function toggleSettings(): void {
+            ShellState.togglePopover("settings");
         }
 
         function toggleWidgets(): void {

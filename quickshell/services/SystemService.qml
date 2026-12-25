@@ -389,14 +389,27 @@ Singleton {
 
     // Weather Widget Data (wttr.in JSON, graceful offline fallback)
     property bool weatherLoaded: false
+    readonly property bool weatherLoading: weatherProc.running
     property string weatherTemp: "--"
     property string weatherFeels: "--"
     property string weatherDesc: "Loading sky..."
     property string weatherCity: "Local"
+    property string weatherRegion: ""
     property string weatherHumidity: "--"
+    property string weatherWind: "--"
+    property string weatherUv: "--"
+    property string weatherVisibility: "--"
+    property string weatherPressure: "--"
+    property string weatherHigh: "--"
+    property string weatherLow: "--"
+    property string weatherSunrise: "--"
+    property string weatherSunset: "--"
+    property string weatherUpdated: ""
+    property var weatherForecast: []
     property string weatherIcon: "partly_cloudy_day"
 
     function refreshWeather() {
+        if (weatherProc.running) return;
         weatherProc.running = true;
     }
 
@@ -415,14 +428,29 @@ Singleton {
     Process {
         id: weatherProc
         command: ["python3", "-c",
-            "import urllib.request, json\n" +
+            "import urllib.request, json, datetime\n" +
             "try:\n" +
             "  req = urllib.request.Request('https://wttr.in/?format=j1', headers={'User-Agent': 'curl/8.0'})\n" +
             "  data = json.loads(urllib.request.urlopen(req, timeout=6).read().decode())\n" +
             "  cur = data['current_condition'][0]\n" +
             "  area = data.get('nearest_area', [{}])[0]\n" +
             "  city = (area.get('areaName', [{}])[0].get('value') or 'Local')\n" +
-            "  print(json.dumps({'ok':True,'temp':cur.get('temp_C','--'),'feels':cur.get('FeelsLikeC','--'),'desc':cur.get('weatherDesc',[{}])[0].get('value','Clear'),'hum':cur.get('humidity','--'),'code':cur.get('weatherCode','116'),'city':city}))\n" +
+            "  region = (area.get('region', [{}])[0].get('value') or area.get('country', [{}])[0].get('value') or '')\n" +
+            "  days = data.get('weather', [])\n" +
+            "  d0 = days[0] if days else {}\n" +
+            "  astro = (d0.get('astronomy') or [{}])[0]\n" +
+            "  fc = []\n" +
+            "  for i, d in enumerate(days[:3]):\n" +
+            "    hrs = d.get('hourly') or []\n" +
+            "    mid = hrs[min(4, len(hrs)-1)] if hrs else {}\n" +
+            "    lbl = 'Today' if i == 0 else ('Tomorrow' if i == 1 else d.get('date', ''))\n" +
+            "    if i >= 2 and d.get('date'):\n" +
+            "      try: lbl = datetime.date.fromisoformat(d['date']).strftime('%a')\n" +
+            "      except Exception: pass\n" +
+            "    fc.append({'label': lbl, 'high': d.get('maxtempC', '--'), 'low': d.get('mintempC', '--'), 'code': mid.get('weatherCode', cur.get('weatherCode', '116')), 'desc': (mid.get('weatherDesc') or [{}])[0].get('value', '')})\n" +
+            "  wind_spd = cur.get('windspeedKmph', '--')\n" +
+            "  wind_dir = cur.get('winddir16Point', '')\n" +
+            "  print(json.dumps({'ok':True,'temp':cur.get('temp_C','--'),'feels':cur.get('FeelsLikeC','--'),'desc':cur.get('weatherDesc',[{}])[0].get('value','Clear'),'hum':cur.get('humidity','--'),'code':cur.get('weatherCode','116'),'city':city,'region':region,'wind':(wind_spd + ' km/h' + (' ' + wind_dir if wind_dir else '')),'uv':cur.get('uvIndex','--'),'vis':cur.get('visibility','--') + ' km','press':cur.get('pressure','--') + ' hPa','high':d0.get('maxtempC','--'),'low':d0.get('mintempC','--'),'sunrise':astro.get('sunrise','--'),'sunset':astro.get('sunset','--'),'forecast':fc}))\n" +
             "except Exception:\n" +
             "  print(json.dumps({'ok':False}))"
         ]
@@ -438,7 +466,25 @@ Singleton {
                         root.weatherDesc = d.desc;
                         root.weatherHumidity = d.hum + "%";
                         root.weatherCity = d.city;
+                        root.weatherRegion = d.region || "";
+                        root.weatherWind = d.wind || "--";
+                        root.weatherUv = d.uv !== undefined ? String(d.uv) : "--";
+                        root.weatherVisibility = d.vis || "--";
+                        root.weatherPressure = d.press || "--";
+                        root.weatherHigh = (d.high !== undefined && d.high !== "--") ? (d.high + "°") : "--";
+                        root.weatherLow = (d.low !== undefined && d.low !== "--") ? (d.low + "°") : "--";
+                        root.weatherSunrise = d.sunrise || "--";
+                        root.weatherSunset = d.sunset || "--";
                         root.weatherIcon = root.mapWeatherCode(d.code);
+                        root.weatherUpdated = Qt.formatTime(root.now, "HH:mm");
+                        const fc = Array.isArray(d.forecast) ? d.forecast.map(item => ({
+                            label: item.label || "",
+                            high: (item.high !== undefined && item.high !== "--") ? (item.high + "°") : "--",
+                            low: (item.low !== undefined && item.low !== "--") ? (item.low + "°") : "--",
+                            icon: root.mapWeatherCode(item.code),
+                            desc: item.desc || ""
+                        })) : [];
+                        root.weatherForecast = fc;
                     } else if (!root.weatherLoaded) {
                         root.weatherDesc = "Offline";
                     }

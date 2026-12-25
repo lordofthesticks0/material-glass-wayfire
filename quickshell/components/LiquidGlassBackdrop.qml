@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
@@ -16,6 +17,9 @@ Item {
     readonly property var effectiveScreen: targetScreen || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     readonly property real screenW: effectiveScreen ? effectiveScreen.width : 1536
     readonly property real screenH: effectiveScreen ? effectiveScreen.height : 864
+    readonly property real screenDpr: Math.max(1.0, Screen.devicePixelRatio || 1.0)
+    readonly property int textureW: Math.max(64, Math.round(screenW * screenDpr))
+    readonly property int textureH: Math.max(64, Math.round(screenH * screenDpr))
 
     readonly property alias sharpSource: sharpSrc
     readonly property alias blurredSource: blurSrc
@@ -26,6 +30,9 @@ Item {
     width: 0
     height: 0
     visible: true
+
+    onTextureWChanged: textureResizeRefresh.restart()
+    onTextureHChanged: textureResizeRefresh.restart()
 
     function refreshWallpaperTextures() {
         if (wpImg.status !== Image.Ready) return;
@@ -77,6 +84,18 @@ Item {
     }
 
     Timer {
+        id: textureResizeRefresh
+        interval: 60
+        onTriggered: {
+            if (root.useScreencopy && scView.hasContent) {
+                root.capture();
+            } else {
+                root.refreshWallpaperTextures();
+            }
+        }
+    }
+
+    Timer {
         id: blurRefreshTimer
         interval: 24
         onTriggered: blurSrc.scheduleUpdate()
@@ -108,6 +127,7 @@ Item {
             asynchronous: true
             cache: true
             smooth: true
+            mipmap: true
             onStatusChanged: {
                 if (status === Image.Ready) {
                     root.refreshWallpaperTextures();
@@ -137,7 +157,7 @@ Item {
         hideSource: true
         live: false
         smooth: true
-        textureSize: Qt.size(Math.max(64, Math.round(root.screenW)), Math.max(64, Math.round(root.screenH)))
+        textureSize: Qt.size(root.textureW, root.textureH)
     }
 
     MultiEffect {
@@ -160,6 +180,6 @@ Item {
         hideSource: true
         live: false
         smooth: true
-        textureSize: Qt.size(Math.max(64, Math.round(root.screenW)), Math.max(64, Math.round(root.screenH)))
+        textureSize: Qt.size(root.textureW, root.textureH)
     }
 }

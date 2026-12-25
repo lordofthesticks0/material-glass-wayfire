@@ -4,18 +4,18 @@
     "shapeSmoothing": 100
   },
   "material": {
-    "refThickness": 24,
-    "refDistance": 0.05,
-    "refFactor": 1.45,
-    "refDispersion": 10,
+    "refThickness": 36,
+    "refDistance": 0.064,
+    "refFactor": 1.96,
+    "refDispersion": 14,
     "tint": {
       "r": 28,
       "g": 34,
       "b": 48,
       "a": 0.1
     },
-    "adaptiveScrim": 0.12,
-    "blurRadius": 5,
+    "adaptiveScrim": 0.08,
+    "blurRadius": 10,
     "blurEdge": true
   },
   "lighting": {

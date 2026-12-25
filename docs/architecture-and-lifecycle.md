@@ -97,7 +97,7 @@ Uses `Variants { model: Quickshell.screens }` with a `Scope { required property 
 1. `TopBar { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `34px`)
 2. `Dock { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `0` when auto-hide or `64px` when pinned open)
 3. `DesktopWidgets { targetScreen: modelData }` (`WlrLayer.Bottom`, always mapped)
-4. `OverlayHost { targetScreen: modelData }` (`WlrLayer.Overlay`, always mapped; hosts all 5 modal popovers + `NotificationToasts` + `OsdOverlay`)
+4. `OverlayHost { targetScreen: modelData }` (`WlrLayer.Overlay`, always mapped; hosts all 8 modal popovers + `NotificationToasts` + `OsdOverlay`)
 
 ### Quickshell `IpcHandler` (`target: "shell"`)
 Invoked externally via:
@@ -109,8 +109,11 @@ qs -c material-glass ipc call shell <method> [args...]
 |---|---|---|---|
 | `toggleSpotlight` | `toggleSpotlight(): void` | `ShellState.togglePopover("spotlight")` | `Super+Space`, `Alt+Space`, tap `Super` alone |
 | `toggleControlCenter` | `toggleControlCenter(): void` | `ShellState.togglePopover("control")` | `Super+C` |
-| `toggleCalendar` | `toggleCalendar(): void` | `ShellState.togglePopover("calendar")` | `Super+N` |
+| `toggleCalendar` | `toggleCalendar(): void` | `ShellState.togglePopover("calendar")` | `Super+N`, bar clock |
+| `toggleNotifications` | `toggleNotifications(): void` | `ShellState.togglePopover("notifications")` | Manual IPC / desktop bell button |
 | `toggleSystemMenu` | `toggleSystemMenu(): void` | `ShellState.togglePopover("system")` | Manual IPC only (GUI trigger is top-bar logo) |
+| `toggleWeather` | `toggleWeather(): void` | `ShellState.togglePopover("weather")` | Manual IPC only (GUI trigger is top-bar weather pill) |
+| `toggleSettings` | `toggleSettings(): void` | `ShellState.togglePopover("settings")` | Manual IPC only (GUI trigger is desktop gear button) |
 | `toggleWidgets` | `toggleWidgets(): void` | `ShellState.widgetsVisible = !ShellState.widgetsVisible` | `Super+W` |
 | `showVolumeOsd` | `showVolumeOsd(): void` | `ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted)` | `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`, `KEY_MUTE` |
 | `showBrightnessOsd` | `showBrightnessOsd(): void` | Calls `SystemService.refreshBrightness()` and restarts `brightOsdDelay` | `KEY_BRIGHTNESSUP`, `KEY_BRIGHTNESSDOWN` |

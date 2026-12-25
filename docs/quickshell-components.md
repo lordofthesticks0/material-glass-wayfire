@@ -89,25 +89,27 @@ Offscreen full-screen texture producer feeding both sharp and pre-blurred `Shade
 | `saturationBoost` | property | `real` | `0.16` | `MultiEffect.saturation` |
 | `effectiveScreen` | readonly | `var` | `targetScreen \|\| screens[0]` | Active screen |
 | `screenW` / `screenH` | readonly | `real` | `1536` / `864` fallback | Logical screen size |
-| `sharpSource` | readonly alias | `ShaderEffectSource` | `sharpSrc` | Unblurred backdrop texture (`binding = 1` / `bgTex`) |
-| `blurredSource` | readonly alias | `ShaderEffectSource` | `blurSrc` | `MultiEffect`-blurred backdrop texture (`binding = 2` / `blurredBgTex`) |
+| `screenDpr` | readonly | `real` | `max(1.0, Screen.devicePixelRatio \|\| 1.0)` | Output device pixel ratio (`QtQuick.Window` `Screen`) |
+| `textureW` / `textureH` | readonly | `int` | `max(64, round(screenW/H * screenDpr))` | Native physical pixel FBO dimensions for `sharpSrc` and `blurSrc` |
+| `sharpSource` | readonly alias | `ShaderEffectSource` | `sharpSrc` | Unblurred native-resolution backdrop texture (`binding = 1` / `bgTex`) |
+| `blurredSource` | readonly alias | `ShaderEffectSource` | `blurSrc` | `MultiEffect`-blurred native-resolution backdrop texture (`binding = 2` / `blurredBgTex`) |
 | `ready` | readonly | `bool` | `(useScreencopy && scView.hasContent) \|\| (wpImg.status === Image.Ready)` | Enables `GlassCard` shader |
 | `captured()` | signal | — | — | Emitted after capture completes (or immediately for static mode) |
 
 ### Offscreen Pipeline
 ```text
-rawBackdrop (screenW x screenH)
-  ├─ wpImg (Image: file://ShellState.currentWallpaper, PreserveAspectCrop, async, cached)
+rawBackdrop (screenW x screenH logical)
+  ├─ wpImg (Image: file://ShellState.currentWallpaper, PreserveAspectCrop, async, cached, smooth, mipmap)
   └─ scView (ScreencopyView: visible when useScreencopy && hasContent, live: false, paintCursor: false)
         │
         ▼
-   sharpSrc (ShaderEffectSource, hideSource: true, live: false)
+   sharpSrc (ShaderEffectSource, hideSource: true, live: false, textureSize: textureW x textureH)
         │
         ├─► bgTex (binding 1)
-        └─► blurFx (MultiEffect: blur, blurMax, saturationBoost, autoPaddingEnabled: false)
+        └─► blurFx (MultiEffect: screenW x screenH, blur, blurMax, saturationBoost, autoPaddingEnabled: false)
               │
               ▼
-         blurSrc (ShaderEffectSource, hideSource: true, live: false)
+         blurSrc (ShaderEffectSource, hideSource: true, live: false, textureSize: textureW x textureH)
               │
               └─► blurredBgTex (binding 2)
 ```
@@ -120,6 +122,7 @@ rawBackdrop (screenW x screenH)
   3. Restarts `captureFreezeTimer` (`95ms`) -> calls `sharpSrc.scheduleUpdate(); blurSrc.scheduleUpdate(); sharpSrc.live = false; blurSrc.live = false; root.captured();`.
 - **Other timers:**
   - `wpRefreshDelay` (`80ms`): triggered by `ShellState.onCurrentWallpaperChanged`.
+  - `textureResizeRefresh` (`60ms`): triggered by `onTextureWChanged` / `onTextureHChanged` (e.g., startup DPR negotiation or display scale/mode change); re-runs `capture()` when `useScreencopy && scView.hasContent`, otherwise calls `refreshWallpaperTextures()`.
   - `blurRefreshTimer` (`24ms`): triggered by `GlassConfig.onBlurRadiusChanged`, wallpaper load, or `scView.onHasContentChanged`.
 
 > **Design Note:** `ScreencopyView` stays frozen (`live: false`) except during the ~95ms latch window inside `capture()`, preventing GPU churn and eliminating feedback loops where a popover/dock would refract itself.
@@ -170,7 +173,7 @@ Interactive capsule slider (used in `ControlCenter.qml` for Sound and Display).
 
 ## 5. `CircularGauge` (`quickshell/components/CircularGauge.qml`)
 
-2D `Canvas` ring gauge (used in `DesktopWidgets.qml` for CPU, RAM, DISK, BAT/CHG).
+2D `Canvas` ring gauge (used in `DesktopWidgets.qml` for CPU, RAM, Weekly Antigravity Quota, and BAT/CHG).
 
 ### Properties
 
@@ -178,15 +181,17 @@ Interactive capsule slider (used in `ControlCenter.qml` for Sound and Display).
 |---|---|---|
 | `value` | `real` | `0.0` (`0.0..1.0`) |
 | `label` | `string` | `"CPU"` |
+| `showLabel` | `bool` | `true` (hides bottom label and collapses height when `false`) |
 | `valueText` | `string` | `Math.round(value * 100) + "%"` |
 | `icon` | `string` | `"memory"` |
 | `ringColor` | `color` | `Theme.accent` |
 | `ringSize` | `int` | `58` |
+| `markerValue` | `real` | `-1.0` (optional `0..1` radial pace/target tick mark; `< 0` disables) |
 
-- `implicitWidth: ringSize + 8`, `implicitHeight: ringSize + 24`.
-- Smoothly animates `animatedValue` (`480ms OutCubic`), repainting `ringCanvas` on `animatedValue` or `ringColor` changes.
+- `implicitWidth: ringSize + 8`, `implicitHeight: (showLabel && label !== "") ? (ringSize + 24) : ringSize`.
+- Smoothly animates `animatedValue` (`480ms OutCubic`), repainting `ringCanvas` on `animatedValue`, `ringColor`, or `markerValue` changes.
 - Starts arc at `-PI/2` (12 o'clock), clamps visual sweep to `[0.02, 1.0]`, `lineWidth: 5`, `lineCap: "round"`.
-- Track color: `rgba(255, 255, 255, 0.10)`.
+- Track color: `rgba(255, 255, 255, 0.10)`. When `markerValue >= 0`, draws a radial white tick (`1.6px`) over a dark backing (`3.2px`) spanning `r ± 3.2px`.
 
 ---
 

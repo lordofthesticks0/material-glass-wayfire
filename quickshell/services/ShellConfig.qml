@@ -19,8 +19,8 @@ Singleton {
     property bool clockShowSeconds: true
     property bool clockUse12Hour: false
     property string clockTimeFormat: ""
-    property real clockLetterSpacing: 1.5
-    property int clockFontSize: 13
+    property real clockLetterSpacing: 0.0
+    property int clockFontSize: 14
     property string clockFontFamily: ""
 
     // Top bar media pill settings
@@ -107,13 +107,90 @@ Singleton {
         }
     }
 
+    property bool _suppressReload: false
+
+    function setSetting(key, value) {
+        if (root[key] === undefined) return;
+        if (key === "clockFontSize") value = Math.max(8, Math.round(value));
+        else if (key === "workspacesMinCount") {
+            value = Math.max(1, Math.min(12, Math.round(value)));
+            if (workspacesMaxCount < value) workspacesMaxCount = value;
+        } else if (key === "workspacesMaxCount") {
+            value = Math.max(workspacesMinCount, Math.min(12, Math.round(value)));
+        }
+        root[key] = value;
+        revision += 1;
+        saveTimer.restart();
+    }
+
+    function saveConfig() {
+        saveTimer.stop();
+        const payload = JSON.stringify({
+            _info: "Material Glass shell configuration (hot-reloads live on save).",
+            topBar: {
+                clock: {
+                    showDate: clockShowDate,
+                    dateFormat: clockDateFormat,
+                    showSeconds: clockShowSeconds,
+                    use12Hour: clockUse12Hour,
+                    timeFormat: clockTimeFormat,
+                    letterSpacing: Math.round(clockLetterSpacing * 100) / 100,
+                    fontSize: clockFontSize,
+                    fontFamily: clockFontFamily
+                },
+                media: {
+                    animate: mediaAnimate
+                }
+            },
+            workspaces: {
+                dynamic: workspacesDynamic,
+                minCount: workspacesMinCount,
+                maxCount: workspacesMaxCount
+            },
+            theme: {
+                dynamicFromAudio: themeDynamicFromAudio,
+                schemeType: themeSchemeType,
+                applySystem: themeApplySystem
+            }
+        }, null, 2) + "\n";
+        _suppressReload = true;
+        suppressResetTimer.restart();
+        configSaver.command = ["python3", "-c",
+            "import os, sys\n" +
+            "p = os.path.realpath(sys.argv[1])\n" +
+            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
+            "tmp = p + '.tmp'\n" +
+            "with open(tmp, 'w', encoding='utf-8') as f: f.write(sys.argv[2])\n" +
+            "os.replace(tmp, p)",
+            configPath, payload];
+        configSaver.running = true;
+    }
+
+    Timer {
+        id: saveTimer
+        interval: 220
+        onTriggered: root.saveConfig()
+    }
+
+    Timer {
+        id: suppressResetTimer
+        interval: 400
+        onTriggered: root._suppressReload = false
+    }
+
+    Process {
+        id: configSaver
+    }
+
     FileView {
         id: configFile
         path: root.configPath
         watchChanges: true
         preload: true
         onLoaded: root.applyConfigText(text())
-        onFileChanged: reloadTimer.restart()
+        onFileChanged: {
+            if (!root._suppressReload) reloadTimer.restart();
+        }
     }
 
     Timer {

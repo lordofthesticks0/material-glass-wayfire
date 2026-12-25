@@ -474,7 +474,219 @@ Singleton {
         }
     }
 
+    property bool _suppressReload: false
+
+    function _roundVal(v, digits) {
+        const f = Math.pow(10, digits);
+        return Math.round(v * f) / f;
+    }
+
+    function _cloneSurfaces() {
+        const out = {};
+        if (surfaces && typeof surfaces === "object") {
+            const keys = Object.keys(surfaces);
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i];
+                const s = surfaces[k];
+                if (s && typeof s === "object") {
+                    const copy = Object.assign({}, s);
+                    if (s.tint) copy.tint = Object.assign({}, s.tint);
+                    if (s.shadowPosition) copy.shadowPosition = Object.assign({}, s.shadowPosition);
+                    out[k] = copy;
+                }
+            }
+        }
+        return out;
+    }
+
+    function hasSurfaceOverride(surfaceName, key) {
+        if (!surfaceName || surfaceName === "global") return false;
+        return !!(surfaces && surfaces[surfaceName] && surfaces[surfaceName][key] !== undefined);
+    }
+
+    function setParam(key, value, surfaceName) {
+        if (typeof value === "number") {
+            if (key === "step") value = Math.max(0, Math.min(9, Math.round(value)));
+            else value = _roundVal(value, 4);
+        }
+        if (surfaceName && surfaceName !== "global") {
+            const next = _cloneSurfaces();
+            if (!next[surfaceName]) next[surfaceName] = {};
+            next[surfaceName][key] = value;
+            surfaces = next;
+        } else {
+            if (root[key] === undefined) return;
+            root[key] = value;
+        }
+        updateCelestialLight();
+        revision += 1;
+        saveTimer.restart();
+    }
+
+    function setTintParam(channel, value, surfaceName) {
+        const clamped = channel === "a"
+            ? _roundVal(Math.max(0, Math.min(1, value)), 3)
+            : Math.round(Math.max(0, Math.min(255, value)));
+        if (surfaceName && surfaceName !== "global") {
+            const next = _cloneSurfaces();
+            if (!next[surfaceName]) next[surfaceName] = {};
+            const base = next[surfaceName].tint ? Object.assign({}, next[surfaceName].tint) : Object.assign({}, root.tint);
+            base[channel] = clamped;
+            next[surfaceName].tint = base;
+            surfaces = next;
+        } else {
+            const base = Object.assign({}, root.tint);
+            base[channel] = clamped;
+            root.tint = base;
+        }
+        revision += 1;
+        saveTimer.restart();
+    }
+
+    function setShadowPosParam(axis, value, surfaceName) {
+        const rounded = _roundVal(value, 1);
+        if (surfaceName && surfaceName !== "global") {
+            const next = _cloneSurfaces();
+            if (!next[surfaceName]) next[surfaceName] = {};
+            const base = next[surfaceName].shadowPosition ? Object.assign({}, next[surfaceName].shadowPosition) : Object.assign({}, root.shadowPosition);
+            base[axis] = rounded;
+            next[surfaceName].shadowPosition = base;
+            surfaces = next;
+        } else {
+            const base = Object.assign({}, root.shadowPosition);
+            base[axis] = rounded;
+            root.shadowPosition = base;
+        }
+        revision += 1;
+        saveTimer.restart();
+    }
+
+    function clearSurfaceOverride(surfaceName, key) {
+        if (!surfaceName || surfaceName === "global") return;
+        const next = _cloneSurfaces();
+        if (next[surfaceName] && next[surfaceName][key] !== undefined) {
+            delete next[surfaceName][key];
+            surfaces = next;
+            revision += 1;
+            saveTimer.restart();
+        }
+    }
+
+    function clearAllSurfaceOverrides(surfaceName) {
+        if (!surfaceName || surfaceName === "global") return;
+        const next = _cloneSurfaces();
+        next[surfaceName] = {};
+        surfaces = next;
+        revision += 1;
+        saveTimer.restart();
+    }
+
+    function saveConfig() {
+        saveTimer.stop();
+        const payload = JSON.stringify({
+            _info: "Liquid Glass Studio parameters (hot-reloads live on save). Matches https://github.com/iyinchao/liquid-glass-studio — you can also paste a 'controls' object exported directly from the site.",
+            shape: {
+                shapeSmoothing: shapeSmoothing
+            },
+            material: {
+                refThickness: refThickness,
+                refDistance: refDistance,
+                refFactor: refFactor,
+                refDispersion: refDispersion,
+                tint: tint,
+                adaptiveScrim: adaptiveScrim,
+                blurRadius: blurRadius,
+                blurEdge: blurEdge
+            },
+            lighting: {
+                glareAngle: glareAngle,
+                glareFactor: glareFactor,
+                glareRange: glareRange,
+                glareHardness: glareHardness,
+                glareConvergence: glareConvergence,
+                glareOppositeFactor: glareOppositeFactor,
+                timeOfDay: {
+                    enabled: timeOfDayEnabled,
+                    overrideHour: timeOfDayOverrideHour,
+                    lightElevation: timeOfDayLightElevation,
+                    colorStrength: timeOfDayColorStrength,
+                    nightIntensity: timeOfDayNightIntensity,
+                    ambientFill: timeOfDayAmbientFill,
+                    dynamicShadow: timeOfDayDynamicShadow
+                },
+                environment: {
+                    enabled: envRimEnabled,
+                    strength: envRimStrength,
+                    sampleRadius: envRimSampleRadius,
+                    saturation: envRimSaturation
+                },
+                hemisphere: {
+                    enabled: hemiEnabled,
+                    skyStrength: hemiSkyStrength,
+                    groundDarken: hemiGroundDarken,
+                    accentRimStrength: hemiAccentRimStrength
+                },
+                pointer: {
+                    enabled: pointerEnabled,
+                    strength: pointerStrength,
+                    radius: pointerRadius,
+                    surfaceBloom: pointerSurfaceBloom
+                }
+            },
+            reflection: {
+                refFresnelFactor: refFresnelFactor,
+                refFresnelRange: refFresnelRange,
+                refFresnelHardness: refFresnelHardness
+            },
+            darkEdge: {
+                darkEdgeFactor: darkEdgeFactor,
+                darkEdgeWidth: darkEdgeWidth,
+                darkEdgeRange: darkEdgeRange,
+                darkEdgeFade: darkEdgeFade,
+                darkEdgeSoftness: darkEdgeSoftness,
+                darkEdgeLighting: darkEdgeLighting
+            },
+            shadow: {
+                shadowFactor: shadowFactor,
+                shadowExpand: shadowExpand,
+                shadowPosition: shadowPosition
+            },
+            debug: {
+                step: step
+            },
+            surfaces: surfaces
+        }, null, 2) + "\n";
+
+        _suppressReload = true;
+        suppressResetTimer.restart();
+        configSaver.command = ["python3", "-c",
+            "import os, sys\n" +
+            "p = os.path.realpath(sys.argv[1])\n" +
+            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
+            "tmp = p + '.tmp'\n" +
+            "with open(tmp, 'w', encoding='utf-8') as f: f.write(sys.argv[2])\n" +
+            "os.replace(tmp, p)",
+            configPath, payload];
+        configSaver.running = true;
+    }
+
     Component.onCompleted: updateCelestialLight()
+
+    Timer {
+        id: saveTimer
+        interval: 220
+        onTriggered: root.saveConfig()
+    }
+
+    Timer {
+        id: suppressResetTimer
+        interval: 400
+        onTriggered: root._suppressReload = false
+    }
+
+    Process {
+        id: configSaver
+    }
 
     // Smoothly advance sun/moon position every 30s (~0.125 deg/step, negligible overhead)
     Timer {
@@ -491,7 +703,9 @@ Singleton {
         watchChanges: true
         preload: true
         onLoaded: root.applyConfigText(text())
-        onFileChanged: reloadTimer.restart()
+        onFileChanged: {
+            if (!root._suppressReload) reloadTimer.restart();
+        }
     }
 
     // Small debounce so atomic editor saves (vim/vscode/zed rename-replace) settle before reloading

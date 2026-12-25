@@ -6,10 +6,11 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Mutually exclusive popover state: "", "system", "calendar", "control", "spotlight", "dockmenu"
+    // Mutually exclusive popover state: "", "system", "weather", "calendar", "notifications", "control", "spotlight", "dockmenu", "settings"
     property string activePopover: ""
     property var dockMenuData: null
     property real dockMenuAnchorX: 0
+    property real weatherAnchorX: 112
     property bool widgetsVisible: true
     property bool dnd: false
     property bool caffeine: false
@@ -138,6 +139,13 @@ Singleton {
 
     function togglePopover(name) {
         activePopover = (activePopover === name) ? "" : name;
+    }
+
+    function openWeatherPopover(anchorX) {
+        if (typeof anchorX === "number" && isFinite(anchorX) && anchorX > 0) {
+            weatherAnchorX = anchorX;
+        }
+        togglePopover("weather");
     }
 
     function openDockMenu(data, anchorX) {

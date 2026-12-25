@@ -1,6 +1,6 @@
 # Quickshell Modules (`quickshell/modules/`)
 
-Complete specification of all 11 UI modules: 4 per-monitor `PanelWindow` roots mounted by `shell.qml`, plus 7 overlay views hosted inside `OverlayHost`.
+Complete specification of all 14 UI modules: 4 per-monitor `PanelWindow` roots mounted by `shell.qml`, plus 10 overlay views hosted inside `OverlayHost`.
 
 Related docs:
 - [INDEX.md](INDEX.md) — Master file map
@@ -16,15 +16,18 @@ Related docs:
 |---|---|---|---|---|---|---|---|---|---|
 | `TopBar.qml` | `PanelWindow` | `Top` | `material-glass-bar` | `top,left,right`; `h=34` | `exclusiveZone: 34` | `None` | Full bar | `bar` (`barMode: true`), static wallpaper | Always visible |
 | `Dock.qml` | `PanelWindow` | `Top` | `material-glass-dock` | `bottom`; `w=max(760, pill+160)`, `h=112` | `exclusiveZone: autoHide ? 0 : 64` | `None` | Hidden: bottom `14px`; Shown: full window | `dock`, live `ScreencopyView` | Always visible / hover bottom `14px` |
-| `DesktopWidgets.qml` | `PanelWindow` | `Bottom` | `material-glass-widget` | Full screen (margins: `t=50, b=24, l=20, r=20`) | `Ignore` | `None` | `leftCol` + `rightCol` only (0x0 when hidden) | `widget` (`widgetSurface: true`), static wallpaper | `Super+W`, bar icon, Control Center, System Menu |
+| `DesktopWidgets.qml` | `PanelWindow` | `Bottom` | `material-glass-widget` | Full screen (margins: `t=50, b=24, l=20, r=20`) | `Ignore` | `None` | `leftCol` + `rightCol` only (0x0 when hidden) | `widget` (`widgetSurface: true`), static wallpaper | `Super+W`, Control Center, System Menu, Settings |
 | `OverlayHost.qml` | `PanelWindow` | `Overlay` | `material-glass-popover` | Full screen | `Ignore` | `Exclusive` (`spotlight`), `OnDemand` (other modal), `None` | Full (modal), `358px` right strip (toasts only), else `0x0` | Shared live `ScreencopyView` | Always mapped (`visible: true`) |
 | `SystemMenuPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-left (`t=44, l=12`), `w=274` | — | (via host) | (via host) | `popover` (`elevated: true`) | Bar logo / `toggleSystemMenu` |
 | `ControlCenter.qml` | Inside `OverlayHost` | (Overlay) | — | Top-right (`t=44, r=12`), `w=348` | — | (via host) | (via host) | `popover` (`elevated: true`) | Bar status pill / `Super+C` |
-| `CalendarNotifPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=44`), `632x396` | — | (via host) | (via host) | `popover` (`elevated: true`) | Bar clock / `Super+N` |
-| `SpotlightOverlay.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=14% height`), `w=580` | — | `Exclusive` (via host) | (via host) | `popover` (`elevated: true`) + `0.30` dim scrim | `Super+Space`, `Alt+Space`, tap `Super`, bar icon, dock icon |
+| `CalendarNotifPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=44`), `w=306` | — | (via host) | (via host) | `popover` (`elevated: true`) | Bar clock / `Super+N` |
+| `NotificationsPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Left below desktop bell (`t=274, l=20`), `w=340, h<=410` | — | `OnDemand` (via host) | (via host) | `popover` (`elevated: true`) | Desktop bell button / `toggleNotifications` |
+| `SpotlightOverlay.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=14% height`), `w=580` | — | `Exclusive` (via host) | (via host) | `popover` (`elevated: true`) + `0.30` dim scrim | `Super+Space`, `Alt+Space`, tap `Super`, dock icon |
 | `DockContextMenu.qml` | Inside `OverlayHost` | (Overlay) | — | Bottom clamped above dock (`y=h-height-76`), `w=242` | — | (via host) | (via host) | `popover` (`elevated: true`) | Right-click dock item/bg |
 | `NotificationToasts.qml` | Inside `OverlayHost` | (Overlay) | — | Top-right (`t=46, r=14`), `w=344` | — | (via host) | `hitRegionItem` (`358px` strip) | `popover` (`elevated: true`) | `NotifService.toasts` |
 | `OsdOverlay.qml` | Inside `OverlayHost` | (Overlay) | — | Bottom-center (`b=92`), `256x54` | — | (via host) | (pass-through) | `popover` (`elevated: true`) | Volume/brightness keys & wheel |
+| `WeatherPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-left below weather pill (`y=44, x=clamped weatherAnchorX`), `w=318` | — | (via host) | (via host) | `popover` (`elevated: true`) | Bar weather pill / `toggleWeather` |
+| `SettingsPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=48`), `max 720x640` | — | `OnDemand` (via host) | (via host) | `popover` (`elevated: true`) | Desktop gear button / `toggleSettings` |
 
 ---
 
@@ -35,17 +38,12 @@ Full-width `34px` top bar (`Theme.barHeight`). Uses static wallpaper backdrop (`
 - **Left Cluster (`spacing: 8`, `leftMargin: 10`):**
   1. **System Menu button (`32x24` pill):** Adaptive vector `FedoraLogo` (`size: 17`, badge tracks `Theme.accent`, inner `"f"` stays white). Click toggles `"system"` popover.
   2. **Workspaces pill (`24px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click pill calls `WayfireService.toggleExpo()`; wheel steps workspace `±1`.
-  3. **Live Media pill (`visible: SystemService.hasActiveMedia`, max text budget `340px`):**
-     - Smart single-side elision (`minTitle: 110`, `minArtist: 90`): keeps the shorter of title/artist intact and only elides the longer one; falls back to `56%/44%` split if both exceed budget.
-     - `playBlend` (`650ms InOutCubic`) crossfades between `music_note` icon (or static `graphic_eq` when `!ShellConfig.mediaAnimate`) and a 4-bar `FrameAnimation` dual-sine equalizer (`eqState.phase`).
-     - Left-click toggles play/pause; right-click skips to next track.
+  3. **Weather pill (`24px` tall, styled identically to `wsPill` and `statusPill`):** Displays `SystemService.weatherIcon` (`15px`) and `SystemService.weatherTemp` (`12px` DemiBold). Left-click stores pill screen X and calls `ShellState.openWeatherPopover(pos.x)` to expand `WeatherPopover`; right-click calls `SystemService.refreshWeather()`.
 - **Center Cluster:**
-  - **Clock pill (`24px` tall):** Optional date (`ShellConfig.clockShowDate` + `clockDateFormat`), tabular-num time (`"tnum": 1`) styled by `ShellConfig.effectiveTimeFormat`, `clockFontFamily`, `clockFontSize`, `clockLetterSpacing`. Shows purple `do_not_disturb_on` icon when `ShellState.dnd`, else `6px` accent dot when `NotifService.unreadCount > 0`. Click toggles `"calendar"`.
+  - **Clock pill (`24px` tall):** Optional date (`ShellConfig.clockShowDate` + `clockDateFormat`), bold display-optical-size time (`font.variableAxes: ({ "opsz": 32 })`, matching the desktop Hero Clock's big numerals) styled by `ShellConfig.effectiveTimeFormat`, `clockFontFamily`, `clockFontSize`, `clockLetterSpacing`. Click toggles `"calendar"` (`CalendarNotifPopover`).
 - **Right Cluster (`spacing: 6`, `rightMargin: 10`):**
   1. **System Tray (`SystemTray.items`):** `24x24` buttons (`15x15` `IconImage`). Left-click activates (or opens menu if `onlyMenu`); right-click displays menu at `(trayBtn.x, bar.height)`; middle-click calls `secondaryActivate()`.
-  2. **Widgets Toggle (`26x24`):** `widgets` icon, toggles `ShellState.widgetsVisible`.
-  3. **Spotlight Trigger (`26x24`):** `search` icon, toggles `"spotlight"`.
-  4. **Control Center Status Pill (`24px` tall):** Shows Wi-Fi/Ethernet icon, Bluetooth icon (accent when connected), Volume icon, and Battery icon + percent (if `hasBattery`; green charging, red `<= 18%`). Click toggles `"control"`; wheel adjusts volume `±5%` and shows OSD.
+  2. **Control Center Status Pill (`24px` tall):** Shows Wi-Fi/Ethernet icon, Bluetooth icon (accent when connected), Volume icon, and Battery icon + percent (if `hasBattery`; green charging, red `<= 18%`). Click toggles `"control"`; wheel adjusts volume `±5%` and shows OSD.
 
 ---
 
@@ -94,7 +92,7 @@ Bottom-edge floating Liquid Glass dock (`implicitHeight: 112`, `implicitWidth: m
   2. When `overlayBackdrop.onCaptured` fires (or `revealFallback` expires) -> sets `revealedPopover = ShellState.activePopover` so the popover fades/scales in over the freshly captured frame.
 - Also captures backdrop on `onOsdVisibleChanged` (when `true` & no modal) and `NotifService.onToastsChanged` (when `toasts.length > 0` & no modal).
 - **Click-outside catcher:** Full-screen `MouseArea` (`Left | Right`) visible only when `hasModalPopover`, calls `ShellState.closePopovers()`.
-- **Hosts:** `SystemMenuPopover`, `ControlCenter`, `CalendarNotifPopover`, `SpotlightOverlay`, `DockContextMenu`, `NotificationToasts`, `OsdOverlay`.
+- **Hosts:** `SystemMenuPopover`, `WeatherPopover`, `ControlCenter`, `CalendarNotifPopover`, `NotificationsPopover`, `SpotlightOverlay`, `DockContextMenu`, `SettingsPopover`, `NotificationToasts`, `OsdOverlay`.
 
 ---
 
@@ -126,15 +124,10 @@ Top-right popover (`w: 348`, `t: Theme.barHeight + 10`, `r: 12`, `transformOrigi
 
 ## 6. `CalendarNotifPopover.qml`
 
-Top-center popover (`632x396`, `t: Theme.barHeight + 10`, `transformOrigin: Top`).
-- **Left Pane — Notification Center:**
-  - Header with DND toggle pill and Clear button (`NotifService.clearAll()`).
-  - Empty state icon (`notifications_off` / `notifications_none`).
-  - Scrollable `ListView` over `NotifService.history`: app name, timestamp, per-item close (`NotifService.dismiss(id)`), summary (max 2 lines), body (max 3 lines).
-- **Right Pane (`274px`) — Interactive Calendar:**
-  - Today header (`dddd`, `MMMM d, yyyy`).
-  - Month navigation (`chevron_left` / `chevron_right` adjust `monthOffset`; clicking month title resets `monthOffset = 0`).
-  - Monday-start 42-cell grid (`6x7`), highlights today with `Theme.accent` circle and dims out-of-month days (`opacity: 0.45`).
+Top-center interactive calendar popover (`w: 306`, `t: Theme.barHeight + 10`, `transformOrigin: Top`). Notifications were moved out to `NotificationsPopover.qml`.
+- **Today header:** `dddd`, `MMMM d, yyyy`.
+- **Month navigation:** `chevron_left` / `chevron_right` adjust `monthOffset`; clicking month title resets `monthOffset = 0`.
+- **Monday-start 42-cell grid (`6x7`):** Highlights today with `Theme.accent` circle and dims out-of-month days (`opacity: 0.45`).
 
 ---
 
@@ -169,13 +162,13 @@ Adapts to `ShellState.dockMenuData.mode`:
 Full-screen `WlrLayer.Bottom` layer (`always mapped` `visible: true` — same Qt 6.11.3 crash workaround as `OverlayHost`). Uses static wallpaper backdrop (`useScreencopy: false`) and passes `windowOffsetX: margins.left` (`20`), `windowOffsetY: margins.top` (`50`). Input mask covers **only** `leftCol` and `rightCol` (or `0x0` when hidden).
 
 - **Left Column (`w: 296`, `spacing: 14`):**
-  1. **Hero Clock (`h: 142`):** Greeting + `userName`, uptime pill, `48px` bold `HH:mm` + `16px` mono `ss`, full date.
-  2. **Weather (`h: 112`):** `SystemService.weatherIcon`, temp, city, desc, feels/humidity. Click calls `SystemService.refreshWeather()`.
-  3. **Antigravity Quota (`h: 184`):** Gemini-only quota indicator powered by `SystemService` (`agy usage --json`). Header has `auto_awesome` icon, `"Antigravity Quota"` title, and a clickable status/refresh pill (spinning `refresh` icon + `"Sync"` / `"Retry"` / `agyQuotaUpdated` timestamp); clicking anywhere on the card also calls `SystemService.refreshAgyQuota()`. Left side renders a single `124x124` 2D `Canvas` with **concentric rings** (`520ms OutCubic` sweep, `<= 20%` `Theme.red`, `<= 50%` `Theme.amber`): outer **Weekly** ring (`9.5px` stroke, `Theme.accent` healthy) with a radial white pace strip (`2px` white over `3.6px` dark backing, spanning `outerR ± (outerStroke/2 + 1)`) positioned at `SystemService.geminiWeeklyPace` (remaining time / 7 days), enclosing an inner **5-Hour** ring (`7.5px` stroke, `5px` radial gap, `Theme.cyan` healthy), with the Weekly percent + `"GEMINI"` centered inside. Right side shows a stacked color-coded legend for **Weekly** and **5 Hour** with exact percentages and live `schedule` + `SystemService.formatQuotaReset(...)` countdowns. Shows a recessed loading/offline fallback card while `!SystemService.agyQuotaLoaded`.
+  1. **Hero Clock (`h: 124`):** Centered layout without greeting; large `54px` bold `HH:mm` (`font.variableAxes: ({ "opsz": 32 })`) + baseline-aligned `17px` mono `ss`, above centered `dddd, MMMM d` date.
+  2. **Icon Action Row (`h: 74`, `spacing: 14`):** Two equal-width (`141x74`) icon-only `GlassCard` buttons with no text:
+     - **Notifications Center button (left):** Large `30px` bell icon (`notifications` / `notifications_active` / `notifications_off`) + subtle `8px` accent/purple dot badge when unread or DND. Click toggles `"notifications"` (`NotificationsPopover.qml`).
+     - **Settings button (right):** Large `30px` `settings` gear icon. Click toggles `"settings"` (`SettingsPopover.qml`).
 - **Right Column (`w: 306`, `spacing: 14`):**
-  4. **System Telemetry (`h: 148`):** CPU temp badge (turns red `>= 80°C`) + 4 `CircularGauge` rings (`CPU`, `RAM`, `DISK`, `BAT`/`CHG`).
-  5. **Now Playing (`h: 132`):** `84x84` `ClippingRectangle` album art (or `album` icon) on the left; right column (`spacing: 10`) has a top `RowLayout` pairing single-line `MarqueeText` track title (`14px` bold, `maxChars: 12`) + artist (`12px`, `maxChars: 15`, both gated by `active: ShellState.widgetsVisible` and scrolling smoothly with soft edge fades when exceeding their character limit or width) on the left with a fixed-width right-aligned `67x58` real-time 10-bar `cava` spectrum visualizer (`SystemService.audioSpectrum`, `4px` bars, `3px` gap, `4..58px` height with `55ms OutQuad` smoothing, `Theme.accent` when active/playing else `Theme.glassBorderStrong`), above a full-width `30px` tall `RowLayout` of capsule prev / play-pause (`74px` preferred vs `46px` prev/next) / next buttons spanning the entire remaining widget width beside the album art.
-  6. **Wallpapers & Spaces (`h: 158`):** Shows `"Space X/W"`, horizontal scrollable thumbnail strip (`82x56`) over `ShellState.wallpapers` (click calls `ShellState.setWallpaper`), and 3 action chips: Overview (`expo`), Spread (`scale`), Shot (`wf-screenshot area`).
+  2. **Compact Telemetry & Quota Rings (`h: 86`):** Single vertically centered row of 4 label-free `CircularGauge` rings (`showLabel: false`, no header text or CPU temp badge): `CPU` (`memory`, `Theme.accent`), `RAM` (`developer_board`, `Theme.purple`), **Weekly Antigravity Quota** (`auto_awesome`, `SystemService.geminiWeeklyFraction`, radial `markerValue: geminiWeeklyPace`, color-coded `<= 20%` `Theme.red`, `<= 50%` `Theme.amber`, else `Theme.cyan`, click refreshes via `SystemService.refreshAgyQuota()`), and `BAT`/`CHG` (`battery_std`/`bolt`, `Theme.green` or `Theme.red <= 20%`).
+  3. **Now Playing (`h: 132`):** `84x84` `ClippingRectangle` album art (or `album` icon) on the left; right column (`spacing: 10`) has a top `RowLayout` pairing single-line `MarqueeText` track title (`14px` bold, `maxChars: 12`) + artist (`12px`, `maxChars: 15`, both gated by `active: ShellState.widgetsVisible` and scrolling smoothly with soft edge fades when exceeding their character limit or width) on the left with a fixed-width right-aligned `67x58` real-time 10-bar `cava` spectrum visualizer (`SystemService.audioSpectrum`, `4px` bars, `3px` gap, `4..58px` height with `55ms OutQuad` smoothing, `Theme.accent` when active/playing else `Theme.glassBorderStrong`), above a full-width `30px` tall `RowLayout` of capsule prev / play-pause (`74px` preferred vs `46px` prev/next) / next buttons spanning the entire remaining widget width beside the album art.
 
 ---
 
@@ -190,3 +183,36 @@ Stacked toast cards (`w: 344`, `t: Theme.barHeight + 12`, `r: 14`, `spacing: 10`
 ## 11. `OsdOverlay.qml`
 
 Centered bottom pill (`256x54`, `bottomMargin: 92`, `radius: Theme.radiusPill`), visible when `ShellState.osdVisible`. Displays `ShellState.osdIcon`, animated `8px` progress bar (`100ms OutCubic`), and `"Mute"` or `Math.round(osdValue * 100) + "%"`.
+
+---
+
+## 12. `WeatherPopover.qml`
+
+Detailed weather dropdown (`w: 318`, `y: Theme.barHeight + 10`, `x` clamped to `ShellState.weatherAnchorX`, `transformOrigin: TopLeft`), opened by clicking the TopBar weather pill (`ShellState.activePopover === "weather"`).
+- **Hero Header:** `56x56` `Theme.accentSoft` weather icon tile, `28px` bold temperature, High/Low pill (`H xx° · L yy°`), city + region, condition description, and clickable refresh pill (spinning `refresh` icon while `SystemService.weatherLoading` + `weatherUpdated` timestamp).
+- **2x2 Metrics Grid:** Feels Like (`thermostat`), Humidity (`water_drop`), Wind (`air`), UV & Visibility (`wb_sunny`).
+- **Sun & Pressure Strip:** Sunrise (`wb_twilight`), Sunset (`nights_stay`), and Pressure (`weatherPressure`).
+- **3-Day Forecast:** Compact glass card listing `SystemService.weatherForecast` (`Today`, `Tomorrow`, day-of-week) with icon, condition, low and high temps.
+- **Fallback:** Recessed loading/offline card when `!SystemService.weatherLoaded`.
+
+---
+
+## 13. `SettingsPopover.qml`
+
+Full-featured live GUI configuration editor (`w: min(720, screenW - 40)`, `h: min(640, screenH - barHeight - 54)`, top-center `t: Theme.barHeight + 14`, `transformOrigin: Top`, `Escape` closes), opened via the desktop gear button (`ShellState.activePopover === "settings"`) or `qs -c material-glass ipc call shell toggleSettings`.
+- **Inline Controls:** Reusable QML `component` primitives `SectionCard`, `ToggleRow`, `SliderRow` (click/drag only — wheel scrolling intentionally disabled so `Flickable` scrolling never mutates values — with override indicator & reset button), `TextFieldRow` (unfocused `Binding` sync), and `ChoiceRow`.
+- **Header:** Active config file subtitle, `"Reload"` (`Quickshell.reload(false)`), and Close button.
+- **4 Category Tabs:**
+  1. **Shell & Theme (`general`):** Shell toggles (`Liquid Glass`, `Auto-Hide Dock`, `Desktop Widgets`, `Wobbly Windows`), scrollable Wallpaper picker (`ShellState.wallpapers` + refresh), Material 3 Dynamic Theme (`themeDynamicFromAudio`, `themeApplySystem`, all 10 `themeSchemeType` variants), all 8 Top Bar Clock settings, and Dynamic Workspaces (`dynamic`, `minCount`, `maxCount`). Writes live via `ShellConfig.setSetting(...)` & `ShellState`.
+  2. **Liquid Glass (`glass`):** Surface scope selector (`Global`, `Bar`, `Dock`, `Popover`, `Widget`) with per-key and bulk `"Clear <surface>"` override resets. Exposes all 47 `liquid-glass.json` parameters across Shape & Optical Material, Glass Tint (RGBA + live swatch), Specular Glare, Time-of-Day Celestial Lighting (including manual preview hour lock & live `celestialPhase`), Environment IBL, Hemisphere & M3 Accent Rim, Pointer Catchlight, Fresnel Reflection, Directional Dark Edge, Shadow & Debug `step`. Updates live shader via `GlassConfig.setParam(...)`/`setTintParam(...)`/`setShadowPosParam(...)`.
+  3. **Wayfire (`wayfire`):** Loads `~/.config/wayfire.ini` on open (`extLoader`) and writes surgically via symlink-safe `wfSaver` (`240ms` debounce, preserving comments/untouched keys; Wayfire hot-reloads in `40ms`): `[decoration]`, `[blur]`, `[animate]`, `[output:*] scale`, `[expo]`, `[scale]`, `[vswitch]`, `[idle]`, `[input]`, plus quick `"Open Wayfire Config Manager (WCM)"` launcher.
+  4. **Lock Screen (`lock`):** Loads and surgically edits `~/.config/hypr/hyprlock.conf` (`hlSaver`, symlink-safe, `240ms` debounce): `general`, `background`, and `input-field` blocks, plus `"Test Lock Screen (Hyprlock)"` button.
+
+---
+
+## 14. `NotificationsPopover.qml`
+
+Standalone Notification Center popover (`w: 340`, `h: min(410, max(240, screenH - barHeight - 260))`, anchored below the desktop bell/gear buttons at `l: 20, t: Theme.barHeight + 240`, `transformOrigin: TopLeft`, `Escape` closes), opened via the desktop bell button (`ShellState.activePopover === "notifications"`) or `qs -c material-glass ipc call shell toggleNotifications`.
+- **Header:** `"Notifications"` title, DND toggle pill (`ShellState.dnd`), and `"Clear"` button (`NotifService.clearAll()`).
+- **Empty State:** `notifications_off` / `notifications_none` icon and status label.
+- **History List:** Scrollable `ListView` over `NotifService.history` showing app name, timestamp, per-item dismiss button (`NotifService.dismiss(id)`), summary (max 2 lines), and body (max 3 lines).

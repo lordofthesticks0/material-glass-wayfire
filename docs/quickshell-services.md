@@ -82,9 +82,10 @@ Central mutable UI state, popover exclusivity, OSD HUD, pinned Dock apps, prefer
 
 | Property | Type | Default | Persistence |
 |---|---|---|---|
-| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"system"`, `"calendar"`, `"control"`, `"spotlight"`, `"dockmenu"` |
+| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"system"`, `"weather"`, `"calendar"`, `"notifications"`, `"control"`, `"spotlight"`, `"dockmenu"`, `"settings"` |
 | `dockMenuData` | `var` | `null` | Ephemeral; `{ mode: "dock"|"pinned"|"unpinned", appId?, label?, icon?, fallbackCmd?, pinnedIndex?, toplevels?, toplevel? }` |
 | `dockMenuAnchorX` | `real` | `0` | Ephemeral; logical screen X center of right-clicked dock item |
+| `weatherAnchorX` | `real` | `112` | Ephemeral; logical screen left X of the TopBar weather pill (used by `WeatherPopover`) |
 | `widgetsVisible` | `bool` | `true` | Ephemeral |
 | `dnd` | `bool` | `false` | Ephemeral (not persisted to `settings.json`) |
 | `caffeine` | `bool` | `false` | Declared, currently unused by UI |
@@ -123,6 +124,7 @@ Default 8 apps: `org.gnome.Nautilus`, `helium`, `kitty`, `dev.zed.Zed`, `antigra
 | `saveSettings()` | Runs `python3 -c` (`settingsSaver`) to write `{ liquidGlassEnabled, dockAutoHide }` |
 | `toggleDockAutoHide()` / `toggleLiquidGlass()` | Toggles boolean and calls `saveSettings()` |
 | `togglePopover(name)` | Sets `activePopover = (activePopover === name) ? "" : name` |
+| `openWeatherPopover(anchorX)` | Updates `weatherAnchorX` (if finite `> 0`) and calls `togglePopover("weather")` |
 | `openDockMenu(data, anchorX)` | Sets `dockMenuData`, `dockMenuAnchorX`, `activePopover = "dockmenu"` |
 | `closePopovers()` | Sets `activePopover = ""` |
 | `showOsd(icon, label, value, muted)` | Sets OSD props (clamps `value` to `0..1`), sets `osdVisible = true`, restarts `osdHideTimer` (`1700ms`) |
@@ -148,7 +150,8 @@ Live-reloading Liquid Glass Studio parameter store watching `~/.config/material-
 ### FileView, Timers & Debounce
 - `configFile`: `FileView { path: root.configPath; watchChanges: true; preload: true }`.
 - `onLoaded`: calls `applyConfigText(text())`.
-- `onFileChanged`: restarts `reloadTimer` (`60ms` debounce so atomic editor rename-replace saves settle before `configFile.reload()`).
+- `onFileChanged`: restarts `reloadTimer` (`60ms` debounce so atomic editor rename-replace saves settle before `configFile.reload()`), skipped while `_suppressReload` is active during GUI saves.
+- `saveTimer` (`220ms`) + `suppressResetTimer` (`400ms`) + `configSaver` (`Process`): debounces live GUI edits from `SettingsPopover.qml` and atomically writes the grouped JSON to `os.path.realpath(configPath)` (preserving the `~/.config/material-glass/liquid-glass.json` symlink).
 - `celestialTimer`: `Timer { interval: 30000; running: true; repeat: true }` calling `updateCelestialLight()` every 30 seconds (plus once on `Component.onCompleted` and inside `applyConfigText()`).
 
 ### Properties
@@ -186,6 +189,12 @@ Additionally:
 | `buildSmoothCorners(width, height, radius, smoothingPct)` | Returns `{ horizontal: vector4d, vertical: vector4d }` (`(0,0,0,0)` if `radius <= 0.001` or `smoothing <= 0.0001`) |
 | `_stripJsonComments(raw)` | Strips `/* ... */` and `// ...` comments (preserving `://` URLs) |
 | `applyConfigText(raw)` | Parses JSON (accepts grouped config including `lighting.{timeOfDay,environment,hemisphere,pointer}`, flat JSON, or studio `{ controls: {...} }` export), clamps ranges, updates all props, auto-populates `surfaces.bar` & `surfaces.widget` on studio `controls` import when `parsed.surfaces` is absent, calls `updateCelestialLight()`, increments `revision` |
+| `hasSurfaceOverride(surfaceName, key)` | Returns `true` if `surfaces[surfaceName][key]` is explicitly set |
+| `setParam(key, value, surfaceName)` | Mutates global (`!surfaceName \|\| "global"`) or `surfaces[surfaceName][key]` live, calls `updateCelestialLight()`, increments `revision`, restarts `saveTimer` |
+| `setTintParam(channel, value, surfaceName)` | Mutates `r`/`g`/`b` (`0..255`) or `a` (`0..1`) of global or per-surface `tint`, increments `revision`, restarts `saveTimer` |
+| `setShadowPosParam(axis, value, surfaceName)` | Mutates `x`/`y` of global or per-surface `shadowPosition`, increments `revision`, restarts `saveTimer` |
+| `clearSurfaceOverride(surfaceName, key)` / `clearAllSurfaceOverrides(surfaceName)` | Removes one or all per-surface overrides, increments `revision`, restarts `saveTimer` |
+| `saveConfig()` | Serializes full grouped `liquid-glass.json` schema and writes atomically to `os.path.realpath(configPath)` via `configSaver` |
 
 ---
 
@@ -193,13 +202,14 @@ Additionally:
 
 Live-reloading shell UI configuration watching `~/.config/material-glass/shell.json`.
 
-### FileView & Debounce
-- Identical pattern to `GlassConfig`: `watchChanges: true`, `preload: true`, `60ms` `reloadTimer`.
+### FileView, Timers & Persistence
+- Identical reload pattern to `GlassConfig`: `watchChanges: true`, `preload: true`, `60ms` `reloadTimer`, `_suppressReload` guard during GUI saves.
+- `saveTimer` (`220ms`) + `suppressResetTimer` (`400ms`) + `configSaver` (`Process`): debounces live GUI edits from `SettingsPopover.qml` and atomically writes `shell.json` to `os.path.realpath(configPath)` (preserving the symlink).
 
 ### Properties
 See [config-and-state.md §2](config-and-state.md#2-configshelljson) for full JSON key mapping.
 - `homeDir`, `configPath`, `revision` (`int`, default `0`).
-- `clockShowDate` (`false`), `clockDateFormat` (`"ddd MMM d"`), `clockShowSeconds` (`true`), `clockUse12Hour` (`false`), `clockTimeFormat` (`""`), `clockLetterSpacing` (`1.5`), `clockFontSize` (`13`), `clockFontFamily` (`""`).
+- `clockShowDate` (`false`), `clockDateFormat` (`"ddd MMM d"`), `clockShowSeconds` (`true`), `clockUse12Hour` (`false`), `clockTimeFormat` (`""`), `clockLetterSpacing` (`0.0`), `clockFontSize` (`14`), `clockFontFamily` (`""`).
 - `mediaAnimate` (`true`).
 - `workspacesDynamic` (`true`), `workspacesMinCount` (`2`), `workspacesMaxCount` (`9`).
 - `themeDynamicFromAudio` (`true`), `themeSchemeType` (`"scheme-tonal-spot"`, validated against `matugen`'s 10 scheme types), `themeApplySystem` (`true`).
@@ -207,6 +217,8 @@ See [config-and-state.md §2](config-and-state.md#2-configshelljson) for full JS
 
 ### Functions
 - `_num`, `_bool`, `_str`, `_stripJsonComments`, `applyConfigText(raw)` (clamps `clockFontSize >= 8`, `workspacesMinCount` `1..12`, `workspacesMaxCount` `minCount..12`, increments `revision`).
+- `setSetting(key, value)`: updates property live (with range clamping and keeping `workspacesMaxCount >= workspacesMinCount`), increments `revision`, restarts `saveTimer`.
+- `saveConfig()`: writes pretty-printed `shell.json` atomically to `os.path.realpath(configPath)` via `configSaver`.
 
 ---
 
@@ -267,7 +279,7 @@ Hardware, networking, audio, power, MPRIS media, telemetry, clock, weather, and 
 | MPRIS Media | `Quickshell.Services.Mpris` | `activePlayer` (prefers first playing, else `list[0]`), `hasActiveMedia`, `mediaPlaying`, `mediaTitle` (default `"Nothing Playing"`), `mediaArtist` (falls back to `identity`), `mediaArtUrl` | — (callers invoke `.previous()`, `.next()`, `.togglePlaying()` directly on `activePlayer`) |
 | Audio Visualizer | `cava` (`cavaProc`, `exec cava -p /dev/fd/3` inline config: `pulse`/`auto`, `45fps`, `10` bars, `autosens=1`, `sensitivity=70`, `50–12000Hz`, `sleep_timer=3`, `noise_reduction=75`, `raw` ASCII `0..100` `;`-delimited via `SplitParser`); runs only while `ShellState.widgetsVisible && cavaAvailable`; auto-restarts after `3000ms` (`cavaRestartTimer`) on unexpected exit (disables `cavaAvailable` on exit code `127`); skips updates while already silent | `audioSpectrumBars` (`readonly int`, `10`), `audioSpectrum` (`var`, 10 normalized `0..1` floats), `audioSpectrumActive` (`bool`, `true` when any bar `> 0.01`), `cavaAvailable` (`bool`, default `true`) | `_resetAudioSpectrum()` (zeros `audioSpectrum` and clears `audioSpectrumActive`) |
 | Telemetry | `python3` reading `/proc/stat`, `/proc/meminfo`, `shutil.disk_usage('/')`, `/sys/class/thermal/thermal_zone*/temp`, `/proc/uptime`, `socket.gethostname()`, `platform.release()` every `3000ms` | `cpuUsage` (`0..1`, delta from `_prevCpuTotal`/`_prevCpuIdle`), `ramUsage` (`0..1`), `ramDetail`, `diskUsage` (`0..1`), `diskDetail`, `cpuTemp` (`int` °C, `20..110`), `uptimeText`, `userName`, `hostName` (default `"fedora"`), `kernelVersion` | — |
-| Weather | `python3` `urllib.request` fetching `https://wttr.in/?format=j1` (timeout `6s`) every `1200000ms` (20 min) | `weatherLoaded`, `weatherTemp` (e.g. `"24°"`), `weatherFeels`, `weatherDesc` (default `"Loading sky..."`, fallback `"Offline"`), `weatherCity` (default `"Local"`), `weatherHumidity`, `weatherIcon` | `refreshWeather()`, `mapWeatherCode(code)` (maps wttr WWO codes to Material icons) |
+| Weather | `python3` `urllib.request` fetching `https://wttr.in/?format=j1` (timeout `6s`) every `1200000ms` (20 min) | `weatherLoaded`, `weatherLoading` (`readonly bool`), `weatherTemp` (e.g. `"24°"`), `weatherFeels`, `weatherDesc` (default `"Loading sky..."`, fallback `"Offline"`), `weatherCity` (default `"Local"`), `weatherRegion`, `weatherHumidity`, `weatherWind` (e.g. `"12 km/h NW"`), `weatherUv`, `weatherVisibility`, `weatherPressure`, `weatherHigh`, `weatherLow`, `weatherSunrise`, `weatherSunset`, `weatherUpdated` (`HH:mm`), `weatherForecast` (up to 3 days `[{ label, high, low, icon, desc }]`), `weatherIcon` | `refreshWeather()` (no-op while running), `mapWeatherCode(code)` (maps wttr WWO codes to Material icons) |
 | Antigravity Quota | `sh -c` running `agy usage --json` (resolved from `PATH` or `~/.local/bin/agy`) on startup and every `300000ms` (5 min, `agyQuotaTimer`); extracts the Gemini group's `weekly` (`gemini-weekly`) and `5h` (`gemini-5h`) buckets | `agyQuotaLoaded` (`bool`), `agyQuotaLoading` (`readonly bool`, `agyQuotaProc.running`), `agyQuotaError` (`string`), `agyQuotaUpdated` (`string`, `HH:mm`), `geminiWeeklyFraction` (`real`, `0..1`), `geminiWeeklyPercent` (`int`), `geminiWeeklyResetMs` (`real`, epoch ms or `0`), `geminiWeeklyPace` (`readonly real`, `0..1` remaining time / 7 days quantized per minute, or `-1` if no reset time), `gemini5hFraction` (`real`, `0..1`), `gemini5hPercent` (`int`), `gemini5hResetMs` (`real`, epoch ms or `0`) | `refreshAgyQuota()` (no-op while already running; restarts `agyQuotaTimer`), `formatQuotaReset(resetMs, fraction)` (reactive against `now`; returns `"Full"`/`"—"`, `"Now"`, `"Xd Yh"`, `"Xh Ym"`, `"Xm"`, or `"<1m"`) |
 
 > **Note:** `cpuUsage` reports `0.0` on the very first poll (needs two samples to compute delta).

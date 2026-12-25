@@ -335,6 +335,12 @@ vec3 lchToSRGB(vec3 lch) {
 // -----------------------------------------------------------------------------
 // Variable-Radius Frosted Blur + Chromatic RGB Dispersion
 // -----------------------------------------------------------------------------
+vec3 sampleBackdropTex(vec2 uv, float blurTexMix) {
+    if (blurTexMix <= 0.001) return texture(bgTex, uv).rgb;
+    if (blurTexMix >= 0.999) return texture(blurredBgTex, uv).rgb;
+    return mix(texture(bgTex, uv).rgb, texture(blurredBgTex, uv).rgb, blurTexMix);
+}
+
 vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
     vec2 cUV = clamp(baseUV, vec2(0.001), vec2(0.999));
     if (radiusPx <= 0.05) {
@@ -343,23 +349,20 @@ vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
 
     vec4 centerBlur = texture(blurredBgTex, cUV);
     bool useBlurTex = (centerBlur.a > 0.05);
-    float diskRadius = clamp(radiusPx * 0.85, 0.0, 44.0);
-
-    if (diskRadius < 1.0) {
-        vec3 sharpCol = texture(bgTex, cUV).rgb;
-        return useBlurTex ? mix(sharpCol, centerBlur.rgb, diskRadius) : sharpCol;
-    }
+    // Keep small blur radii sampling the full-res bgTex directly, smoothly crossfading into
+    // the pre-blurred MultiEffect pyramid only once wider frost radii need mip pre-filtering.
+    float blurTexMix = useBlurTex ? smoothstep(3.0, 12.0, radiusPx) : 0.0;
+    float diskRadius = mix(clamp(radiusPx * 0.55, 0.0, 6.0), clamp(radiusPx * 0.65, 0.0, 40.0), blurTexMix);
 
     vec2 px = vec2(1.0) / max(screenSize, vec2(1.0));
-    vec3 acc = (useBlurTex ? centerBlur.rgb : texture(bgTex, cUV).rgb) * 0.16;
+    vec3 acc = sampleBackdropTex(cUV, blurTexMix) * 0.16;
     float wSum = 0.16;
 
     float r1 = diskRadius * 0.48;
     for (int i = 0; i < 8; i++) {
         float ang = float(i) * (PI * 0.25);
         vec2 uv = clamp(baseUV + vec2(cos(ang), sin(ang)) * r1 * px, vec2(0.001), vec2(0.999));
-        vec3 s = useBlurTex ? texture(blurredBgTex, uv).rgb : texture(bgTex, uv).rgb;
-        acc += s * 0.065;
+        acc += sampleBackdropTex(uv, blurTexMix) * 0.065;
         wSum += 0.065;
     }
 
@@ -367,8 +370,7 @@ vec3 sampleFrosted(vec2 baseUV, float radiusPx) {
     for (int i = 0; i < 8; i++) {
         float ang = float(i) * (PI * 0.25) + (PI * 0.125);
         vec2 uv = clamp(baseUV + vec2(cos(ang), sin(ang)) * r2 * px, vec2(0.001), vec2(0.999));
-        vec3 s = useBlurTex ? texture(blurredBgTex, uv).rgb : texture(bgTex, uv).rgb;
-        acc += s * 0.04;
+        acc += sampleBackdropTex(uv, blurTexMix) * 0.04;
         wSum += 0.04;
     }
 
@@ -390,13 +392,14 @@ vec3 sampleDispersion(vec2 baseUV, float blurMixRate, vec2 offset, float dispFac
         return sharpCol;
     }
 
-    // Center G frosted sample + fast RGB dispersion deltas from blurredBgTex
+    // Center G frosted sample + RGB dispersion deltas blending crisp bgTex into blurredBgTex
     vec3 frostG = sampleFrosted(uvG, radiusPx);
     vec4 bR = texture(blurredBgTex, uvR);
     vec4 bG = texture(blurredBgTex, uvG);
     vec4 bB = texture(blurredBgTex, uvB);
-    float rShift = (bR.a > 0.05 && bG.a > 0.05) ? (bR.r - bG.r) : (sharpCol.r - sharpCol.g);
-    float bShift = (bB.a > 0.05 && bG.a > 0.05) ? (bB.b - bG.b) : (sharpCol.b - sharpCol.g);
+    float blurTexMix = (bR.a > 0.05 && bG.a > 0.05 && bB.a > 0.05) ? smoothstep(3.0, 12.0, radiusPx) : 0.0;
+    float rShift = mix(sharpCol.r - sharpCol.g, bR.r - bG.r, blurTexMix);
+    float bShift = mix(sharpCol.b - sharpCol.g, bB.b - bG.b, blurTexMix);
     vec3 blurCol = clamp(vec3(frostG.r + rShift, frostG.g, frostG.b + bShift), 0.0, 1.0);
 
     return mix(sharpCol, blurCol, clamp(blurMixRate, 0.0, 1.0));

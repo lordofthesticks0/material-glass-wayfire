@@ -79,17 +79,20 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/CircularGauge.qml` | [quickshell-components.md](quickshell-components.md#5-circulargauge-quickshellcomponentscirculargaugeqml) | Animated 2D Canvas ring gauge |
 | `quickshell/components/FedoraLogo.qml` | [quickshell-components.md](quickshell-components.md#6-fedoralogo-quickshellcomponentsfedoralogoqml) | Adaptive Material 3 vector Fedora logomark (`QtQuick.Shapes`) |
 | `quickshell/components/MarqueeText.qml` | [quickshell-components.md](quickshell-components.md#7-marqueetext-quickshellcomponentsmarqueetextqml) | Single-line marquee text with `maxChars` threshold & `MultiEffect` edge fades |
-| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, media, clock, tray, status) |
+| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, clock, tray, status) |
 | `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |
 | `quickshell/modules/OverlayHost.qml` | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml) | Always-mapped overlay host + shared `ScreencopyView` |
 | `quickshell/modules/SystemMenuPopover.qml` | [quickshell-modules.md](quickshell-modules.md#4-systemmenupopoverqml) | About card, shell actions, power row |
 | `quickshell/modules/ControlCenter.qml` | [quickshell-modules.md](quickshell-modules.md#5-controlcenterqml) | Quick toggles, sliders, mini media player |
-| `quickshell/modules/CalendarNotifPopover.qml` | [quickshell-modules.md](quickshell-modules.md#6-calendarnotifpopoverqml) | Notification center + interactive calendar |
+| `quickshell/modules/CalendarNotifPopover.qml` | [quickshell-modules.md](quickshell-modules.md#6-calendarnotifpopoverqml) | Interactive monthly calendar popover |
+| `quickshell/modules/NotificationsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#14-notificationspopoverqml) | Standalone Notification Center & DND popover (below desktop bell button) |
 | `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |
 | `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
-| `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer clock, weather, Antigravity quota, telemetry, media, wallpapers |
+| `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero clock, bell & gear icon buttons, compact telemetry/quota rings, media |
 | `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |
 | `quickshell/modules/OsdOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#11-osdoverlayqml) | Volume/brightness HUD pill |
+| `quickshell/modules/WeatherPopover.qml` | [quickshell-modules.md](quickshell-modules.md#12-weatherpopoverqml) | Detailed weather, sun times & 3-day forecast popover |
+| `quickshell/modules/SettingsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#13-settingspopoverqml) | Live GUI editor for `shell.json`, `liquid-glass.json`, `wayfire.ini`, `hyprlock.conf` & wallpapers |
 
 **Generated / Ignored Artifacts (not in git):**
 - `decor/.deps/` — auto-fetched Fedora dev RPM headers (`wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel`)

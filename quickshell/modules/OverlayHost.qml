@@ -111,6 +111,12 @@ PanelWindow {
         revealed: host.revealedPopover === "system"
     }
 
+    WeatherPopover {
+        anchors.fill: parent
+        backdrop: overlayBackdrop
+        revealed: host.revealedPopover === "weather"
+    }
+
     ControlCenter {
         anchors.fill: parent
         backdrop: overlayBackdrop
@@ -123,6 +129,12 @@ PanelWindow {
         revealed: host.revealedPopover === "calendar"
     }
 
+    NotificationsPopover {
+        anchors.fill: parent
+        backdrop: overlayBackdrop
+        revealed: host.revealedPopover === "notifications"
+    }
+
     SpotlightOverlay {
         anchors.fill: parent
         backdrop: overlayBackdrop
@@ -133,6 +145,12 @@ PanelWindow {
         anchors.fill: parent
         backdrop: overlayBackdrop
         revealed: host.revealedPopover === "dockmenu"
+    }
+
+    SettingsPopover {
+        anchors.fill: parent
+        backdrop: overlayBackdrop
+        revealed: host.revealedPopover === "settings"
     }
 
     // Non-modal overlays (toasts + OSD)

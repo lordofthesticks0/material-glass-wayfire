@@ -53,7 +53,7 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
 | 11 | `cornerVertical` | `vec4` | `_smoothCorners.vertical` | `(b, c, d, extent)` | Apple G2 side-edge cubic transition parameters |
 | 12 | `refFactor` | `float` | `root._refFactor` | IOR (`1..4`) | Index of refraction (floored at `1.001`) |
 | 13 | `refDispersion` | `float` | `root._refDispersion` | `0..50` | Chromatic RGB dispersion factor |
-| 14 | `blurRadius` | `float` | `root._blurRadius` | px (`0..200`) | Variable-radius disk blur (`diskRadius = clamp(r*0.85, 0, 44)`) |
+| 14 | `blurRadius` | `float` | `root._blurRadius` | px (`0..200`) | Variable-radius disk blur (`diskRadius = mix(clamp(r*0.55, 0, 6), clamp(r*0.65, 0, 40), blurTexMix)`) |
 | 15 | `blurEdge` | `float` | `_blurEdge ? 1.0 : 0.0` | `0` or `1` | `1`: blur entire glass; `0`: ramp blur from edge via `nmerged/effThickness` |
 | 16 | `fresnelRange` | `float` | `root._refFresnelRange` | `0..100` | Fresnel rim width |
 | 17 | `fresnelHardness` | `float` | `_refFresnelHardness / 100.0` | `0..1` | Fresnel offset term |
@@ -122,9 +122,10 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
    - `edgeFactor = (nmerged >= effThickness) ? 0.0 : -tan(thetaT - thetaI)`.
    - `uvOffset = -vec2(normal.x, -normal.y) * NORM_SCALE * edgeFactor * refDistance * vec2(H/W, 1.0)`.
 
-4. **Variable-Radius Frosted Blur (`sampleFrosted`) & Chromatic Dispersion (`sampleDispersion`):**
-   - `sampleFrosted`: 17-tap two-ring disk blur (`center` weight `0.16`, 8-tap inner ring at `0.48 * diskRadius` weight `0.065`, 8-tap outer ring at `diskRadius` offset `PI/8` weight `0.04`). Uses `blurredBgTex` when `.a > 0.05`.
-   - `sampleDispersion`: offsets R/G/B UVs by `1.0 - (N_{R,G,B} - 1.0) * dispFactor`. Computes frosted center green sample plus R/B channel shifts from `blurredBgTex`, blending sharp vs blurred by `mixRate` (`1.0` if `blurEdge`, else `clamp(nmerged / effThickness, 0, 1)`).
+4. **Variable-Radius Frosted Blur (`sampleBackdropTex` / `sampleFrosted`) & Chromatic Dispersion (`sampleDispersion`):**
+   - `sampleBackdropTex`: selects pure `bgTex` when `blurTexMix <= 0.001`, pure `blurredBgTex` when `blurTexMix >= 0.999`, or `mix(bgTex, blurredBgTex, blurTexMix)` in between.
+   - `sampleFrosted`: returns `bgTex` directly when `radiusPx <= 0.05`. Otherwise computes `blurTexMix = useBlurTex ? smoothstep(3.0, 12.0, radiusPx) : 0.0` so small radii sample native-resolution `bgTex` directly without `MultiEffect` mip softening and smoothly crossfade into `blurredBgTex` for wider frost. Runs a 17-tap two-ring disk blur (`diskRadius = mix(clamp(r*0.55, 0, 6), clamp(r*0.65, 0, 40), blurTexMix)`, `center` weight `0.16`, 8-tap inner ring at `0.48 * diskRadius` weight `0.065`, 8-tap outer ring at `diskRadius` offset `PI/8` weight `0.04`).
+   - `sampleDispersion`: offsets R/G/B UVs by `1.0 - (N_{R,G,B} - 1.0) * dispFactor`. Computes frosted center green sample plus R/B channel shifts that smoothly blend from `sharpCol` (`bgTex`) into `blurredBgTex` via `smoothstep(3.0, 12.0, radiusPx)`, blending sharp vs blurred by `mixRate` (`1.0` if `blurEdge`, else `clamp(nmerged / effThickness, 0, 1)`).
 
 5. **Self-Refracted Inner Drop Shadow (`step >= 6`, `!barMode`):**
    Shifts `p` by `uvOffset * screenSize`, evaluates SDF against `shadowPosition`, attenuates `baseSample` by `exp(-abs(sdfShifted) / max(shadowExpand, 2.0)) * 0.6 * shadowFactor * 0.45`.

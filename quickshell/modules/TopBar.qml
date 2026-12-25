@@ -53,7 +53,7 @@ PanelWindow {
             color: Theme.glassBorder
         }
 
-        // LEFT CLUSTER: System Menu + GNOME Workspace Pill + Live Music Pill
+        // LEFT CLUSTER: System Menu + GNOME Workspace Pill + Weather Pill
         RowLayout {
             id: leftCluster
             anchors.left: parent.left
@@ -150,195 +150,57 @@ PanelWindow {
                 }
             }
 
-            // Live Now-Playing Pill (smooth crossfade, fluid equalizer, smart title + artist elision)
+            // Weather Pill (logo + temperature; expands to WeatherPopover on click)
             Rectangle {
-                id: mediaPill
-                visible: SystemService.hasActiveMedia
-                readonly property bool isAnimated: SystemService.mediaPlaying && ShellConfig.mediaAnimate
-                readonly property bool hasArtist: SystemService.mediaArtist !== ""
-                readonly property real maxTextBudget: 340
-                readonly property real sepTotalWidth: hasArtist ? (Math.ceil(mediaSep.implicitWidth) + 12) : 0
-
-                readonly property var textWidths: {
-                    const tW = Math.ceil(mediaTitleMeasure.implicitWidth);
-                    const aW = hasArtist ? Math.ceil(mediaArtistMeasure.implicitWidth) : 0;
-                    if (!hasArtist) {
-                        return { title: Math.min(tW, maxTextBudget), artist: 0 };
-                    }
-                    const budget = Math.max(80, maxTextBudget - sepTotalWidth);
-                    if (tW + aW <= budget) {
-                        return { title: tW, artist: aW };
-                    }
-                    // If either title or artist is too long, keep the shorter one intact and elide only the longer one
-                    const minTitle = 110;
-                    const minArtist = 90;
-                    if (tW >= aW) {
-                        if (aW <= budget - minTitle) {
-                            return { title: budget - aW, artist: aW };
-                        }
-                    } else {
-                        if (tW <= budget - minArtist) {
-                            return { title: tW, artist: budget - tW };
-                        }
-                    }
-                    // Fallback if both individually exceed budget
-                    const tw = Math.round(budget * 0.56);
-                    return { title: tw, artist: budget - tw };
-                }
-
-                property real playBlend: isAnimated ? 1.0 : 0.0
-                Behavior on playBlend { NumberAnimation { duration: 650; easing.type: Easing.InOutCubic } }
-
-                implicitWidth: mediaRow.implicitWidth + 20
+                id: weatherPill
+                implicitWidth: weatherRow.implicitWidth + 16
                 implicitHeight: 24
                 radius: Theme.radiusPill
-                color: mediaMouse.containsMouse
-                    ? Theme.glassTileHover
-                    : Qt.rgba(
-                        Theme.glassTile.r + (Theme.accent.r - Theme.glassTile.r) * (0.45 * playBlend),
-                        Theme.glassTile.g + (Theme.accent.g - Theme.glassTile.g) * (0.45 * playBlend),
-                        Theme.glassTile.b + (Theme.accent.b - Theme.glassTile.b) * (0.45 * playBlend),
-                        Theme.glassTile.a + 0.06 * playBlend
-                    )
+                color: ShellState.activePopover === "weather"
+                    ? Theme.accentSoft
+                    : (weatherMouse.containsMouse ? Theme.glassTileHover : Theme.glassTile)
                 border.width: 1
-                border.color: Qt.rgba(
-                    Theme.glassBorder.r + (Theme.accent.r - Theme.glassBorder.r) * playBlend,
-                    Theme.glassBorder.g + (Theme.accent.g - Theme.glassBorder.g) * playBlend,
-                    Theme.glassBorder.b + (Theme.accent.b - Theme.glassBorder.b) * playBlend,
-                    Theme.glassBorder.a + playBlend * (0.28 + 0.22 * eqState.glow)
-                )
+                border.color: ShellState.activePopover === "weather" ? Theme.accentBorder : Theme.glassBorder
                 clip: true
 
-                Behavior on color { ColorAnimation { duration: 240 } }
-                Behavior on implicitWidth { NumberAnimation { duration: Theme.animSlow; easing.type: Easing.InOutCubic } }
-
-                QtObject {
-                    id: eqState
-                    property real phase: 0.0
-                    readonly property real glow: 0.5 + 0.5 * Math.sin(phase * 0.65)
-                }
-
-                FrameAnimation {
-                    running: mediaPill.visible && mediaPill.playBlend > 0.005
-                    onTriggered: {
-                        const dt = Math.min(frameTime, 0.05);
-                        eqState.phase = (eqState.phase + dt * 3.0) % (Math.PI * 2000);
-                    }
-                }
-
-                // Hidden width measurers for smart single-side elision
-                Text {
-                    id: mediaTitleMeasure
-                    visible: false
-                    text: SystemService.mediaTitle
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    id: mediaArtistMeasure
-                    visible: false
-                    text: SystemService.mediaArtist
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
-                    font.weight: Font.Normal
-                }
+                Behavior on implicitWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                 Row {
-                    id: mediaRow
+                    id: weatherRow
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: 5
 
-                    // Smooth crossfade between calm music note (paused) and fluid 4-bar equalizer (playing)
-                    Item {
-                        width: 14
-                        height: 14
+                    MaterialIcon {
+                        icon: SystemService.weatherIcon
+                        size: 15
+                        color: ShellState.activePopover === "weather" ? Theme.accent : Theme.textPrimary
                         anchors.verticalCenter: parent.verticalCenter
-
-                        MaterialIcon {
-                            anchors.centerIn: parent
-                            opacity: 1.0 - mediaPill.playBlend
-                            visible: opacity > 0.01
-                            icon: (!ShellConfig.mediaAnimate && SystemService.mediaPlaying) ? "graphic_eq" : "music_note"
-                            size: 14
-                            color: SystemService.mediaPlaying ? Theme.accent : Theme.textSecondary
-                        }
-
-                        Item {
-                            id: barEqContainer
-                            anchors.centerIn: parent
-                            width: 14
-                            height: 12
-                            opacity: mediaPill.playBlend
-                            visible: opacity > 0.01
-
-                            Repeater {
-                                model: 4
-
-                                Rectangle {
-                                    required property int index
-                                    readonly property real w1: 0.5 + 0.5 * Math.sin(eqState.phase * (0.85 + index * 0.16) + index * 1.55)
-                                    readonly property real w2: 0.5 + 0.5 * Math.sin(eqState.phase * (1.32 - index * 0.11) + index * 2.35 + 0.7)
-                                    readonly property real wave: 0.62 * w1 + 0.38 * w2
-                                    readonly property real activeH: 3.0 + 9.0 * (0.20 + 0.80 * wave)
-
-                                    x: index * 4
-                                    width: 2
-                                    height: 3.0 + (activeH - 3.0) * mediaPill.playBlend
-                                    y: barEqContainer.height - height
-                                    radius: 1
-                                    color: Theme.accent
-                                }
-                            }
-                        }
                     }
 
                     Text {
-                        text: SystemService.mediaTitle
+                        text: SystemService.weatherTemp
                         font.family: Theme.fontSans
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
                         color: Theme.textPrimary
-                        width: mediaPill.textWidths.title
-                        elide: Text.ElideRight
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        id: mediaSep
-                        visible: mediaPill.hasArtist
-                        text: "·"
-                        font.family: Theme.fontSans
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        color: Theme.textMuted
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        visible: mediaPill.hasArtist
-                        text: SystemService.mediaArtist
-                        font.family: Theme.fontSans
-                        font.pixelSize: 12
-                        font.weight: Font.Normal
-                        color: Theme.textSecondary
-                        width: mediaPill.textWidths.artist
-                        elide: Text.ElideRight
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
 
                 MouseArea {
-                    id: mediaMouse
+                    id: weatherMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: mouse => {
-                        if (!SystemService.activePlayer) return;
-                        if (mouse.button === Qt.RightButton) SystemService.activePlayer.next();
-                        else SystemService.activePlayer.togglePlaying();
+                        if (mouse.button === Qt.RightButton) {
+                            SystemService.refreshWeather();
+                        } else {
+                            const pos = weatherPill.mapToItem(null, 0, 0);
+                            ShellState.openWeatherPopover(pos.x);
+                        }
                     }
                 }
             }
@@ -380,26 +242,8 @@ PanelWindow {
                     font.pixelSize: ShellConfig.clockFontSize
                     font.weight: Font.Bold
                     font.letterSpacing: ShellConfig.clockLetterSpacing
-                    font.features: ({ "tnum": 1 })
+                    font.variableAxes: ({ "opsz": 32 })
                     color: Theme.textPrimary
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                // DND Moon or Unread Badge
-                MaterialIcon {
-                    visible: ShellState.dnd
-                    icon: "do_not_disturb_on"
-                    size: 13
-                    color: Theme.purple
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                Rectangle {
-                    visible: !ShellState.dnd && NotifService.unreadCount > 0
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: Theme.accent
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -413,7 +257,7 @@ PanelWindow {
             }
         }
 
-        // RIGHT CLUSTER: Tray + Widgets Toggle + Spotlight + Control Center Pill
+        // RIGHT CLUSTER: Tray + Control Center Pill
         RowLayout {
             id: rightCluster
             anchors.right: parent.right
@@ -463,62 +307,6 @@ PanelWindow {
                             }
                         }
                     }
-                }
-            }
-
-            // Widgets Layer Toggle
-            Rectangle {
-                implicitWidth: 26
-                implicitHeight: 24
-                radius: Theme.radiusPill
-                color: ShellState.widgetsVisible
-                    ? Theme.accentSoft
-                    : (widMouse.containsMouse ? Theme.glassTileHover : "transparent")
-                border.width: ShellState.widgetsVisible ? 1 : 0
-                border.color: Theme.accentBorder
-
-                Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                MaterialIcon {
-                    anchors.centerIn: parent
-                    icon: "widgets"
-                    size: 15
-                    color: ShellState.widgetsVisible ? Theme.accent : Theme.textSecondary
-                }
-
-                MouseArea {
-                    id: widMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.widgetsVisible = !ShellState.widgetsVisible
-                }
-            }
-
-            // Spotlight Trigger
-            Rectangle {
-                implicitWidth: 26
-                implicitHeight: 24
-                radius: Theme.radiusPill
-                color: ShellState.activePopover === "spotlight"
-                    ? Theme.accentSoft
-                    : (spotMouse.containsMouse ? Theme.glassTileHover : "transparent")
-
-                Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                MaterialIcon {
-                    anchors.centerIn: parent
-                    icon: "search"
-                    size: 16
-                    color: ShellState.activePopover === "spotlight" ? Theme.accent : Theme.textPrimary
-                }
-
-                MouseArea {
-                    id: spotMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.togglePopover("spotlight")
                 }
             }
 
