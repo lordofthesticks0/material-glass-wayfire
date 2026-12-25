@@ -5,6 +5,7 @@ Requires read access to /dev/input/event* (user in the `input` group):
     sudo usermod -aG input "$USER"   # then log out & back in
 """
 import os
+import pty
 import re
 import shutil
 import subprocess
@@ -12,12 +13,13 @@ import sys
 import time
 
 WF_IPC = os.path.expanduser("~/.local/bin/wf-ipc")
-SWIPE_DY_THRESHOLD = 28.0
-VERTICAL_RATIO = 1.4
+SWIPE_DY_THRESHOLD = 18.0
+VERTICAL_RATIO = 1.35
 COOLDOWN_SEC = 0.45
 
-BEGIN_RE = re.compile(r"GESTURE_SWIPE_BEGIN\s+\S+\s+(\d+)")
-UPDATE_RE = re.compile(r"GESTURE_SWIPE_UPDATE\s+\S+\s+(\d+)\s+(-?[\d.]+)\s*/\s*(-?[\d.]+)")
+# Matches `libinput debug-events` GESTURE_SWIPE_UPDATE regardless of timestamp columns:
+#   event4  GESTURE_SWIPE_UPDATE  +12.345s  3  0.00/-2.10 ( 0.00/-3.00 unaccelerated)
+UPDATE_RE = re.compile(r"\b(\d+)\s+(-?[\d.]+)\s*/\s*(-?[\d.]+)\s*\(")
 
 
 def trigger_scale_all():
@@ -35,38 +37,41 @@ def main():
         sys.stderr.write("wf-touchpad-gestures: libinput not found\n")
         return 1
 
-    stdbuf = shutil.which("stdbuf")
-    cmd = [stdbuf, "-oL", libinput, "debug-events"] if stdbuf else [libinput, "debug-events"]
-
+    # Use a PTY so libinput-debug-events is guaranteed line-buffered (never 4KB block-buffered)
+    master_fd, slave_fd = pty.openpty()
     proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
+        [libinput, "debug-events"],
+        stdin=subprocess.DEVNULL,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        close_fds=True,
     )
+    os.close(slave_fd)
 
-    active_fingers = 0
     acc_x = 0.0
     acc_y = 0.0
+    last_fingers = 0
     fired = False
     last_fire = 0.0
 
     try:
-        for line in proc.stdout:
-            if "GESTURE_SWIPE_BEGIN" in line:
-                m = BEGIN_RE.search(line)
-                active_fingers = int(m.group(1)) if m else 0
-                acc_x = 0.0
-                acc_y = 0.0
-                fired = False
-            elif "GESTURE_SWIPE_UPDATE" in line and active_fingers == 3 and not fired:
-                m = UPDATE_RE.search(line)
-                if m:
-                    dx = float(m.group(2))
-                    dy = float(m.group(3))
-                    acc_x += dx
-                    acc_y += dy
+        with os.fdopen(master_fd, "r", encoding="utf-8", errors="replace", buffering=1) as stream:
+            for line in stream:
+                if "GESTURE_SWIPE_BEGIN" in line:
+                    acc_x = 0.0
+                    acc_y = 0.0
+                    last_fingers = 0
+                    fired = False
+                elif "GESTURE_SWIPE_UPDATE" in line:
+                    m = UPDATE_RE.search(line)
+                    if not m:
+                        continue
+                    fingers = int(m.group(1))
+                    last_fingers = fingers
+                    if fingers != 3 or fired:
+                        continue
+                    acc_x += float(m.group(2))
+                    acc_y += float(m.group(3))
                     now = time.monotonic()
                     # Negative dy = 3-finger swipe UP (macOS / GNOME / Windows style)
                     if (
@@ -77,12 +82,21 @@ def main():
                         fired = True
                         last_fire = now
                         trigger_scale_all()
-            elif "GESTURE_SWIPE_END" in line:
-                active_fingers = 0
-                acc_x = 0.0
-                acc_y = 0.0
-                fired = False
-    except KeyboardInterrupt:
+                        sys.stdout.write(
+                            f"[wf-touchpad-gestures] triggered scale-all (dx={acc_x:.1f}, dy={acc_y:.1f})\n"
+                        )
+                        sys.stdout.flush()
+                elif "GESTURE_SWIPE_END" in line:
+                    if last_fingers == 3 and not fired:
+                        sys.stdout.write(
+                            f"[wf-touchpad-gestures] 3-finger swipe ended without trigger (dx={acc_x:.1f}, dy={acc_y:.1f})\n"
+                        )
+                        sys.stdout.flush()
+                    acc_x = 0.0
+                    acc_y = 0.0
+                    last_fingers = 0
+                    fired = False
+    except (KeyboardInterrupt, OSError):
         pass
     finally:
         proc.terminate()
