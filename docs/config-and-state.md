@@ -116,8 +116,8 @@ Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save**
 Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto_reload_config = true`, `config_reload_delay = 40`). Key visual, animation, blur, display, overview, idle, and input options can also be edited live via `SettingsPopover.qml` (Wayfire tab).
 
 ### `[core]`
-- **Active plugins (32):**
-  `alpha`, `animate`, `autostart`, `blur`, `command`, `material-glass-decor`, `expo`, `extra-gestures`, `fast-switcher`, `foreign-toplevel`, `grid`, `gtk-shell`, `idle`, `ipc`, `ipc-rules`, `move`, `oswitch`, `place`, `preserve-output`, `resize`, `scale`, `scale-title-filter`, `session-lock`, `shortcuts-inhibit`, `switcher`, `vswipe`, `vswitch`, `window-rules`, `wm-actions`, `xdg-activation`, `zoom`, `wobbly`
+- **Active plugins (33):**
+  `alpha`, `animate`, `autostart`, `blur`, `command`, `material-glass-decor`, `mg-animate`, `mg-overview`, `expo`, `extra-gestures`, `fast-switcher`, `foreign-toplevel`, `grid`, `gtk-shell`, `idle`, `ipc`, `ipc-rules`, `move`, `oswitch`, `place`, `preserve-output`, `resize`, `scale`, `scale-title-filter`, `session-lock`, `shortcuts-inhibit`, `switcher`, `vswipe`, `vswitch`, `window-rules`, `wm-actions`, `xdg-activation`, `zoom` (plus optional runtime-toggled `wobbly`)
   - **Mutated at runtime:** `ShellState.toggleWobbly()` edits `~/.config/wayfire.ini` directly using Python regex to add/remove `wobbly` from `plugins = ...`.
 - `vwidth = 2`, `vheight = 1` (dynamically mutated at runtime via `wf-ipc vwidth <n>` -> `wayfire/set-config-options`).
 - `preferred_decoration_mode = client`, `xwayland = true`, `background_color = \#0b0d14ff`.
@@ -144,7 +144,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 - `gesture_sensitivity = 1.15`, `touchpad_scroll_speed = 1.0`, `mouse_natural_scroll = false`
 
 ### `[animate]`
-- `open_animation = zoom`, `close_animation = zoom`, `minimize_animation = squeezimize`
+- `open_animation = mg_open`, `close_animation = mg_close`, `minimize_animation = mg_minimize` (registered by `libmg-animate.so`; see [wayfire-animate-plugin.md](wayfire-animate-plugin.md))
 - `enabled_for = (type equals "toplevel" | (type equals "x-or" & focusable equals true))`
 - `duration = 260ms sigmoid`, `startup_duration = 500ms sigmoid`
 - `fade_enabled_for = (type equals "overlay" & !(app_id equals "selection"))`, `fade_duration = 180ms sigmoid` (excludes `slurp`'s `"selection"` overlay so its border doesn't linger during `grim` capture)
@@ -210,7 +210,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `Super+H` | `[wm-actions]` | Minimize |
 | `Super+Shift+P` | `[wm-actions]` | Toggle sticky |
 | `Super+Shift+T` | `[wm-actions]` | Toggle always-on-top |
-| `Super+D` | `[wm-actions]` | Toggle show desktop |
+| `Super+D` | `mg-animate` (`[wm-actions]` disabled) | Toggle show desktop (staggered sweep down & spring restore; IPC `mg-animate/show-desktop`) |
 | `Alt+Tab` / `Alt+Shift+Tab` | `[switcher]` | Next/prev window (thumbnail switcher) |
 | `Alt+\`` / `Alt+Shift+\`` | `[fast-switcher]` | Fast window switcher |
 | `Super+Alt` + scroll | `[zoom]` | Screen zoom |

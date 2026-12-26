@@ -41,6 +41,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `scripts/build-shaders.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-shaderssh) | Compiles `liquid_glass.frag` via `qsb-qt6` |
 | `scripts/build-decor.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-decorsh) | Builds & installs `libmaterial-glass-decor.so` |
 | `scripts/build-overview.sh` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md#1-build--installation) | Builds & installs `libmg-overview.so` |
+| `scripts/build-animate.sh` | [wayfire-animate-plugin.md](wayfire-animate-plugin.md#1-build--installation) | Builds & installs `libmg-animate.so` |
 | `session/material-glass.desktop` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glassdesktop) | GDM Wayland session entry |
 | `session/material-glass-session` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glass-session) | Env vars, D-Bus, keyring, `exec wayfire` |
 | `config/wayfire.ini` | [config-and-state.md](config-and-state.md#3-configwayfireini) | Wayfire plugins, rules, autostart, keybinds |
@@ -68,6 +69,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `overview/shader.hpp`, `overview/shader.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | GLES SDF rounded-window, glass panel & backdrop blur shaders |
 | `overview/layout.hpp`, `overview/layout.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Top workspace strip & per-workspace window spread layout |
 | `overview/theme.hpp`, `overview/theme.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Material 3 `theme.json` reader & Cairo/Pango pills/close icons |
+| `animate/animate.cpp` | [wayfire-animate-plugin.md](wayfire-animate-plugin.md) | Custom Wayfire spring animation plugin (`mg-animate`: open/close/minimize, Show Desktop sweep, maximize/snap morph) |
+| `animate/spring.hpp` | [wayfire-animate-plugin.md](wayfire-animate-plugin.md) | Analytical damped spring physics & presets for `mg-animate` |
 | `quickshell/shell.qml` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#3-quickshell-root-quickshellshellqml) | `ShellRoot`, per-monitor mounting, `IpcHandler` |
 | `quickshell/shaders/liquid_glass.frag` | [liquid-glass-pipeline.md](liquid-glass-pipeline.md) | GLSL 440 Liquid Glass fragment shader |
 | `quickshell/shaders/liquid_glass.frag.qsb` | [liquid-glass-pipeline.md](liquid-glass-pipeline.md) | Compiled Qt 6 shader bundle (tracked) |
@@ -111,6 +114,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `decor/build/`, `decor/*.so` — local build outputs
 - `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so` — installed Wayfire SSD plugin
 - `~/.local/share/wayfire/plugins/libmg-overview.so` — installed Wayfire workspace overview plugin
+- `~/.local/share/wayfire/plugins/libmg-animate.so` — installed Wayfire spring animation plugin
 - `bin/__pycache__/` — Python bytecode cache
 
 ---
@@ -133,6 +137,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | Change audio, brightness, battery, Wi-Fi, BT, MPRIS, telemetry, weather, or Antigravity quota | [quickshell-services.md](quickshell-services.md#6-systemservice-quickshellservicessystemserviceqml) |
 | Change notification limits, DND override, or toast timeouts | [quickshell-services.md](quickshell-services.md#7-notifservice-quickshellservicesnotifserviceqml) |
 | Modify window titlebar height, rounded corners, buttons, or borders | [wayfire-decor-plugin.md](wayfire-decor-plugin.md) |
+| Tune window open/close, minimize, Show Desktop (`Super+D`), maximize, or snap animations | [wayfire-animate-plugin.md](wayfire-animate-plugin.md) |
 | Change lock screen appearance | [config-and-state.md](config-and-state.md#4-confighyprlockconf) |
 | Change screenshot tool behavior | [cli-tools.md](cli-tools.md#3-binwf-screenshot) |
 | Set up a fresh machine / check symlinks & packages | [architecture-and-lifecycle.md](architecture-and-lifecycle.md) |
@@ -173,6 +178,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `config/wayfire.ini` `[decoration]` options | `decor/deco-theme.hpp` / `decor/deco-layout.hpp` / `decor/decoration.cpp` |
 | Any file in `decor/` | Rebuild via `./scripts/build-decor.sh` |
 | Any file in `overview/` | Rebuild via `./scripts/build-overview.sh` |
+| Any file in `animate/` | Rebuild via `./scripts/build-animate.sh` |
 | New script in `bin/` or file in `config/` | `install.sh` symlink loop/calls |
 | New file in `quickshell/services/` or `quickshell/components/` | Respective `qmldir` |
 | New popover module in `quickshell/modules/` | `OverlayHost.qml`, `ShellState.activePopover` docs, `shell.qml` IPC if keybound |

@@ -40,9 +40,9 @@ Item {
         "blur.kawase_degrade": 2,
         "blur.kawase_iterations": 3,
         "blur.saturation": 1.18,
-        "animate.open_animation": "zoom",
-        "animate.close_animation": "zoom",
-        "animate.minimize_animation": "squeezimize",
+        "animate.open_animation": "mg_open",
+        "animate.close_animation": "mg_close",
+        "animate.minimize_animation": "mg_minimize",
         "animate.duration_ms": 260,
         "animate.fade_duration_ms": 180,
         "output.scale": 1.25,
@@ -1951,8 +1951,9 @@ Item {
 
                             ChoiceRow {
                                 label: "Open Animation"
-                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.open_animation"] : "zoom"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.open_animation"] : "mg_open"
                                 choices: [
+                                    { label: "Material Glass", value: "mg_open" },
                                     { label: "Zoom", value: "zoom" },
                                     { label: "Fade", value: "fade" },
                                     { label: "Fire", value: "fire" },
@@ -1962,8 +1963,9 @@ Item {
                             }
                             ChoiceRow {
                                 label: "Close Animation"
-                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.close_animation"] : "zoom"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.close_animation"] : "mg_close"
                                 choices: [
+                                    { label: "Material Glass", value: "mg_close" },
                                     { label: "Zoom", value: "zoom" },
                                     { label: "Fade", value: "fade" },
                                     { label: "Fire", value: "fire" },
@@ -1973,10 +1975,10 @@ Item {
                             }
                             ChoiceRow {
                                 label: "Minimize Animation"
-                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.minimize_animation"] : "squeezimize"
+                                currentValue: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.minimize_animation"] : "mg_minimize"
                                 choices: [
+                                    { label: "Material Glass", value: "mg_minimize" },
                                     { label: "Squeezimize", value: "squeezimize" },
-                                    { label: "Magic Lamp", value: "magic_lamp" },
                                     { label: "Zoom", value: "zoom" },
                                     { label: "None", value: "none" }
                                 ]

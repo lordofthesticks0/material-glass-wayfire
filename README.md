@@ -19,6 +19,8 @@ material-glass/
 │   ├── material-glass-session.target # User target bound to graphical-session.target for portals (-> ~/.config/systemd/user/)
 │   └── wayfire-portals.conf     # xdg-desktop-portal backend config (-> ~/.config/xdg-desktop-portal/)
 ├── decor/                       # Custom C++17 Wayfire SSD plugin (-> ~/.local/share/wayfire/plugins/)
+├── overview/                    # Custom C++17 Wayfire workspace overview plugin (`mg-overview`)
+├── animate/                     # Custom C++17 Wayfire spring animation plugin (`mg-animate`)
 ├── quickshell/                  # Quickshell config (-> ~/.config/quickshell/material-glass)
 │   ├── shell.qml
 │   ├── components/              # GlassCard, LiquidGlassBackdrop, MaterialIcon, PillSlider, CircularGauge, FedoraLogo, MarqueeText
@@ -36,7 +38,9 @@ material-glass/
 │   └── material-glass.desktop
 ├── scripts/
 │   ├── build-shaders.sh         # Recompiles liquid_glass.frag via qsb-qt6
-│   └── build-decor.sh           # Builds & installs libmaterial-glass-decor.so
+│   ├── build-decor.sh           # Builds & installs libmaterial-glass-decor.so
+│   ├── build-overview.sh        # Builds & installs libmg-overview.so
+│   └── build-animate.sh         # Builds & installs libmg-animate.so
 └── install.sh                   # Builds shader/decor & symlinks everything into ~/.config and ~/.local/bin
 ```
 
@@ -54,10 +58,12 @@ After editing `quickshell/shaders/liquid_glass.frag`:
 ./scripts/build-shaders.sh
 ```
 
-After editing C++ sources in `decor/`:
+After editing C++ sources in `decor/`, `overview/`, or `animate/`:
 
 ```bash
 ./scripts/build-decor.sh
+./scripts/build-overview.sh
+./scripts/build-animate.sh
 ```
 
 ### Touchpad 3-Finger Swipe Up (All Windows)
