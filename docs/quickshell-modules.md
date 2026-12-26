@@ -121,7 +121,7 @@ Top-right popover (`w: 348`, `t: Theme.barHeight + 10`, `r: 12`, `transformOrigi
 - **Quick Chips Row (3 chips):** Light/Dark Mode (`Theme.toggleMode()`, `light_mode`/`dark_mode`), Widgets (`ShellState.widgetsVisible`), and Wobbly (`ShellState.toggleWobbly()`).
 - All active tile icons, switches, and danger buttons across Control Center and the other popovers use `Theme` mode-adaptive tokens (`accentFg`, `m3OnTertiary`, `statusFg`, `dangerSoft`/`dangerHover`/`dangerBorder`, `trackBg`, `inputBg`, `switchTrackOff`/`switchKnobOff`, `indicatorStrong`/`indicatorMuted`, `scrimBg`).
 - **Sliders Card (`PillSlider`):**
-  - Sound: `0.0..1.0` (`SystemService.setVolume`, icon click `toggleMute`). Note: keybinds allow up to `1.25` via `wpctl`, slider caps at `1.0`.
+  - Sound: `0.0..1.0` (`SystemService.setVolume`, icon click `toggleMute`) with an expandable **Output Device Selector** pill on the Sound header row showing the active sink icon + `SystemService.activeSinkLabel`; clicking expands a collapsible list of `SystemService.audioSinks` (capped at `156px` scrollable) that switches the default PipeWire output via `SystemService.setDefaultAudioSink(node)` (`Pipewire.preferredDefaultAudioSink`). Note: keybinds allow up to `1.25` via `wpctl`, slider caps at `1.0`.
   - Display (hidden if `!hasBacklight`): `0.05..1.0` (`SystemService.setBrightness`, amber fill).
 - **Now Playing Mini Card (`visible: hasActiveMedia`):** `46x46` rounded album art (or `music_note`), title/artist, prev / play-pause / next buttons.
 - **Power Actions Row (4):** Lock (`hyprlock`), Sleep (`systemctl suspend`), Reboot (`systemctl reboot`), Shutdown (`power_settings_new`, `systemctl poweroff`, danger red accent).

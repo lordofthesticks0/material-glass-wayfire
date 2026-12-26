@@ -15,6 +15,7 @@ Item {
 
     property bool logoutRevealed: false
     property real dwellProgress: 0.0
+    property bool soundOutputsExpanded: false
 
     function resetLogoutReveal() {
         logoutRevealTimer.stop();
@@ -24,7 +25,10 @@ Item {
     }
 
     onVisibleChanged: {
-        if (!visible) resetLogoutReveal();
+        if (!visible) {
+            resetLogoutReveal();
+            soundOutputsExpanded = false;
+        }
     }
 
     Keys.onEscapePressed: ShellState.closePopovers()
@@ -630,12 +634,79 @@ Item {
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 5
-                        Text {
-                            text: "Sound"
-                            font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
-                            color: Theme.textSecondary
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                text: "Sound"
+                                font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: Theme.textSecondary
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            // Expandable output device selector pill
+                            Rectangle {
+                                id: outputTogglePill
+                                visible: SystemService.audioSinks.length > 0
+                                Layout.maximumWidth: 214
+                                implicitWidth: Math.min(214, outPillRow.implicitWidth + 14)
+                                implicitHeight: 22
+                                radius: Theme.radiusPill
+                                color: ccWin.soundOutputsExpanded
+                                    ? Theme.accentSoft
+                                    : (outPillM.containsMouse ? Theme.glassTileHover : Theme.inputBg)
+                                border.width: 1
+                                border.color: ccWin.soundOutputsExpanded ? Theme.accentBorder : Theme.glassBorder
+
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                                Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                                RowLayout {
+                                    id: outPillRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 7
+                                    anchors.rightMargin: 5
+                                    spacing: 4
+
+                                    MaterialIcon {
+                                        icon: SystemService.audioSinkIcon(SystemService.sink)
+                                        size: 13
+                                        color: ccWin.soundOutputsExpanded ? Theme.accent : Theme.textSecondary
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: SystemService.activeSinkLabel
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.textPrimary
+                                        elide: Text.ElideRight
+                                    }
+
+                                    MaterialIcon {
+                                        icon: "expand_more"
+                                        size: 14
+                                        color: ccWin.soundOutputsExpanded ? Theme.accent : Theme.textMuted
+                                        rotation: ccWin.soundOutputsExpanded ? 180 : 0
+                                        Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: outPillM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ccWin.soundOutputsExpanded = !ccWin.soundOutputsExpanded
+                                }
+                            }
                         }
+
                         PillSlider {
                             Layout.fillWidth: true
                             value: SystemService.volume
@@ -645,6 +716,94 @@ Item {
                             fillColor: Theme.accent
                             onMoved: v => SystemService.setVolume(v)
                             onIconClicked: SystemService.toggleMute()
+                        }
+
+                        // Collapsible sound output device list
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: ccWin.soundOutputsExpanded
+                                ? Math.min(156, sinkListCol.implicitHeight + 6)
+                                : 0
+                            visible: implicitHeight > 0.5
+                            clip: true
+
+                            Behavior on implicitHeight {
+                                NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+                            }
+
+                            Flickable {
+                                anchors.fill: parent
+                                anchors.topMargin: 4
+                                contentWidth: width
+                                contentHeight: sinkListCol.implicitHeight
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                interactive: contentHeight > height
+
+                                ColumnLayout {
+                                    id: sinkListCol
+                                    width: parent.width
+                                    spacing: 4
+
+                                    Repeater {
+                                        model: SystemService.audioSinks
+
+                                        Rectangle {
+                                            required property var modelData
+                                            readonly property bool isActive: SystemService.sink !== null && modelData && SystemService.sink.id === modelData.id
+
+                                            Layout.fillWidth: true
+                                            implicitHeight: 34
+                                            radius: Theme.radiusSm
+                                            color: isActive
+                                                ? Theme.accentSoft
+                                                : (sinkRowM.containsMouse ? Theme.glassTileHover : "transparent")
+                                            border.width: 1
+                                            border.color: isActive ? Theme.accentBorder : (sinkRowM.containsMouse ? Theme.glassBorder : "transparent")
+
+                                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 9
+                                                anchors.rightMargin: 9
+                                                spacing: 8
+
+                                                MaterialIcon {
+                                                    icon: SystemService.audioSinkIcon(modelData)
+                                                    size: 16
+                                                    color: isActive ? Theme.accent : Theme.textSecondary
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: SystemService.audioSinkLabel(modelData)
+                                                    font.family: Theme.fontSans
+                                                    font.pixelSize: 12
+                                                    font.weight: isActive ? Font.DemiBold : Font.Normal
+                                                    color: Theme.textPrimary
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                MaterialIcon {
+                                                    visible: isActive
+                                                    icon: "check"
+                                                    size: 16
+                                                    color: Theme.accent
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: sinkRowM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: SystemService.setDefaultAudioSink(modelData)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

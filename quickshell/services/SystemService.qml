@@ -19,21 +19,70 @@ Singleton {
     readonly property date now: sysClock.date
     readonly property real nowMinuteMs: Math.floor(sysClock.date.getTime() / 60000) * 60000
 
-    // PipeWire Audio (Sink + Source)
+    // PipeWire Audio (Sinks + Source)
+    readonly property var audioSinks: {
+        const nodes = (Pipewire.nodes && Pipewire.nodes.values) ? Pipewire.nodes.values : [];
+        const out = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i];
+            if (n && n.audio && n.isSink && !n.isStream) {
+                out.push(n);
+            }
+        }
+        return out;
+    }
+
     PwObjectTracker {
         objects: {
             const list = [];
             if (Pipewire.defaultAudioSink) list.push(Pipewire.defaultAudioSink);
             if (Pipewire.defaultAudioSource) list.push(Pipewire.defaultAudioSource);
+            const sinks = root.audioSinks;
+            for (let i = 0; i < sinks.length; i++) {
+                if (list.indexOf(sinks[i]) === -1) list.push(sinks[i]);
+            }
             return list;
         }
     }
 
     readonly property var sink: Pipewire.defaultAudioSink
+    readonly property string activeSinkLabel: audioSinkLabel(sink)
     readonly property real volume: (sink && sink.audio && typeof sink.audio.volume === "number")
         ? Math.max(0, Math.min(1.25, sink.audio.volume))
         : 0.5
     readonly property bool muted: (sink && sink.audio) ? !!sink.audio.muted : false
+
+    function audioSinkLabel(node) {
+        if (!node) return "No Output";
+        const raw = (node.description && node.description.trim() !== "")
+            ? node.description
+            : ((node.nickname && node.nickname.trim() !== "") ? node.nickname : (node.name || "Audio Output"));
+        return raw.replace(/\s+/g, " ").trim();
+    }
+
+    function audioSinkIcon(node) {
+        if (!node) return "volume_up";
+        const props = node.properties || {};
+        const bus = String(props["device.bus"] || "").toLowerCase();
+        const form = String(props["device.form-factor"] || "").toLowerCase();
+        const iconName = String(props["device.icon-name"] || "").toLowerCase();
+        const hay = (String(node.name || "") + " " + String(node.description || "") + " " + iconName + " " + form).toLowerCase();
+        if (bus === "bluetooth" || hay.indexOf("bluez") !== -1 || hay.indexOf("headphone") !== -1 || hay.indexOf("headset") !== -1 || hay.indexOf("earbud") !== -1 || hay.indexOf("airpod") !== -1) {
+            return "headphones";
+        }
+        if (hay.indexOf("hdmi") !== -1 || hay.indexOf("displayport") !== -1 || hay.indexOf("monitor") !== -1) {
+            return "monitor";
+        }
+        if (bus === "usb" || hay.indexOf(".usb-") !== -1) {
+            return "usb";
+        }
+        return "speaker";
+    }
+
+    function setDefaultAudioSink(node) {
+        if (!node) return;
+        Pipewire.preferredDefaultAudioSink = node;
+    }
 
     readonly property var source: Pipewire.defaultAudioSource
     property bool _micMutedFallback: false
