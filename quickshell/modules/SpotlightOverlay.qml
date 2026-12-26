@@ -93,7 +93,7 @@ Item {
     // Subtle dim scrim
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0.03, 0.04, 0.07, 0.30)
+        color: Theme.scrimBg
         opacity: spotWin.revealed ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
     }

@@ -19,13 +19,6 @@ PanelWindow {
         right: true
     }
 
-    margins {
-        top: Theme.barHeight + 16
-        bottom: 24
-        left: 20
-        right: 20
-    }
-
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     // Keep always mapped so toggling widgets never triggers Qt 6.11.3 Wayland remap crashes
@@ -34,6 +27,34 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "material-glass-widget"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    // Show the Now Playing widget whenever an active media track is loaded (playing or paused);
+    // hide when nothing is playing (no player or empty "Nothing Playing" state), with a brief
+    // 350ms hide grace so metadata blanks during track changes don't flicker.
+    readonly property bool hasMedia: SystemService.hasActiveMedia && SystemService.mediaTitle !== "Nothing Playing"
+    property bool mediaShown: hasMedia
+
+    function syncMediaVisibility() {
+        if (hasMedia) {
+            mediaHideDelay.stop();
+            mediaShown = true;
+        } else {
+            mediaHideDelay.restart();
+        }
+    }
+
+    onHasMediaChanged: syncMediaVisibility()
+
+    Timer {
+        id: mediaHideDelay
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (!widgetLayer.hasMedia) {
+                widgetLayer.mediaShown = false;
+            }
+        }
+    }
 
     LiquidGlassBackdrop {
         id: widgetBackdrop
@@ -58,7 +79,9 @@ PanelWindow {
         id: leftCol
         visible: ShellState.widgetsVisible
         anchors.left: parent.left
+        anchors.leftMargin: 20
         anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight + 16
         width: 296
         spacing: 14
 
@@ -69,8 +92,6 @@ PanelWindow {
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
-            windowOffsetX: widgetLayer.margins.left
-            windowOffsetY: widgetLayer.margins.top
 
             Column {
                 anchors.centerIn: parent
@@ -123,8 +144,6 @@ PanelWindow {
                 widgetSurface: true
                 radius: Theme.radiusLg
                 backdrop: widgetBackdrop
-                windowOffsetX: widgetLayer.margins.left
-                windowOffsetY: widgetLayer.margins.top
 
                 Rectangle {
                     anchors.fill: parent
@@ -179,8 +198,6 @@ PanelWindow {
                 widgetSurface: true
                 radius: Theme.radiusLg
                 backdrop: widgetBackdrop
-                windowOffsetX: widgetLayer.margins.left
-                windowOffsetY: widgetLayer.margins.top
 
                 Rectangle {
                     anchors.fill: parent
@@ -215,7 +232,9 @@ PanelWindow {
         id: rightCol
         visible: ShellState.widgetsVisible
         anchors.right: parent.right
+        anchors.rightMargin: 20
         anchors.top: parent.top
+        anchors.topMargin: Theme.barHeight + 16
         width: 306
         spacing: 14
 
@@ -226,8 +245,6 @@ PanelWindow {
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
-            windowOffsetX: widgetLayer.margins.left
-            windowOffsetY: widgetLayer.margins.top
 
             RowLayout {
                 anchors.left: parent.left
@@ -257,6 +274,12 @@ PanelWindow {
                     value: SystemService.agyQuotaLoaded ? SystemService.geminiWeeklyFraction : 0.0
                     valueText: SystemService.agyQuotaLoaded ? (SystemService.geminiWeeklyPercent + "%") : "--"
                     markerValue: SystemService.agyQuotaLoaded ? SystemService.geminiWeeklyPace : -1.0
+                    innerValue: SystemService.agyQuotaLoaded ? SystemService.gemini5hFraction : -1.0
+                    innerRingColor: !SystemService.agyQuotaLoaded
+                        ? Theme.textMuted
+                        : (SystemService.gemini5hFraction <= 0.20
+                            ? Theme.red
+                            : (SystemService.gemini5hFraction <= 0.50 ? Theme.amber : Theme.accent))
                     showLabel: false
                     icon: "auto_awesome"
                     ringColor: !SystemService.agyQuotaLoaded
@@ -274,23 +297,71 @@ PanelWindow {
 
                 CircularGauge {
                     Layout.fillWidth: true
-                    value: SystemService.batteryPercent / 100.0
+                    value: SystemService.cpuTemp > 0 ? Math.min(1.0, SystemService.cpuTemp / 100.0) : 0.0
+                    valueText: SystemService.cpuTemp > 0 ? (SystemService.cpuTemp + "°C") : "--"
                     showLabel: false
-                    icon: SystemService.batteryCharging ? "bolt" : "battery_std"
-                    ringColor: SystemService.batteryPercent <= 20 ? Theme.red : Theme.green
+                    icon: "thermostat"
+                    ringColor: SystemService.cpuTemp <= 0
+                        ? Theme.textMuted
+                        : (SystemService.cpuTemp >= 80
+                            ? Theme.red
+                            : (SystemService.cpuTemp >= 65 ? Theme.amber : Theme.green))
                 }
             }
         }
 
-        // 3. NOW PLAYING MEDIA & AUDIO VISUALIZER WIDGET
+        // 3. NOW PLAYING MEDIA & AUDIO VISUALIZER WIDGET (auto-hides when nothing is playing)
         GlassCard {
+            id: mediaCard
             width: parent.width
             height: 132
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
-            windowOffsetX: widgetLayer.margins.left
-            windowOffsetY: widgetLayer.margins.top
+            windowOffsetY: mediaSlide.y
+            transformOrigin: Item.Top
+            visible: opacity > 0.001
+            enabled: widgetLayer.mediaShown
+
+            transform: Translate { id: mediaSlide }
+
+            state: widgetLayer.mediaShown ? "shown" : "hidden"
+            states: [
+                State {
+                    name: "hidden"
+                    PropertyChanges {
+                        mediaCard.opacity: 0.0
+                        mediaCard.scale: 0.95
+                        mediaSlide.y: -14
+                    }
+                },
+                State {
+                    name: "shown"
+                    PropertyChanges {
+                        mediaCard.opacity: 1.0
+                        mediaCard.scale: 1.0
+                        mediaSlide.y: 0
+                    }
+                }
+            ]
+            transitions: [
+                Transition {
+                    from: "hidden"; to: "shown"
+                    ParallelAnimation {
+                        NumberAnimation { target: mediaCard; property: "opacity"; duration: 750; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: mediaCard; property: "scale"; duration: 800; easing.type: Easing.OutQuint }
+                        NumberAnimation { target: mediaSlide; property: "y"; duration: 800; easing.type: Easing.OutQuint }
+                    }
+                },
+                Transition {
+                    from: "shown"; to: "hidden"
+                    ParallelAnimation {
+                        NumberAnimation { target: mediaCard; property: "opacity"; duration: 420; easing.type: Easing.InOutCubic }
+                        NumberAnimation { target: mediaCard; property: "scale"; duration: 420; easing.type: Easing.InOutCubic }
+                        NumberAnimation { target: mediaSlide; property: "y"; duration: 420; easing.type: Easing.InOutCubic }
+                    }
+                }
+            ]
 
             RowLayout {
                 anchors.fill: parent
@@ -348,7 +419,7 @@ PanelWindow {
                                 fontPixelSize: 14
                                 fontWeight: Font.Bold
                                 color: Theme.textPrimary
-                                active: ShellState.widgetsVisible
+                                active: ShellState.widgetsVisible && mediaCard.visible
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 0
@@ -361,7 +432,7 @@ PanelWindow {
                                 fontPixelSize: 12
                                 fontWeight: Font.Normal
                                 color: Theme.textSecondary
-                                active: ShellState.widgetsVisible
+                                active: ShellState.widgetsVisible && mediaCard.visible
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: 0

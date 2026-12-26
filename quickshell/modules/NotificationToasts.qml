@@ -9,9 +9,10 @@ Item {
     id: toastWin
 
     required property var backdrop
+    property bool revealed: false
     readonly property alias hitRegionItem: toastCol
 
-    visible: NotifService.toasts.length > 0
+    visible: revealed && NotifService.toasts.length > 0
 
     Column {
         id: toastCol
@@ -21,6 +22,12 @@ Item {
         anchors.rightMargin: 14
         width: 344
         spacing: 10
+        opacity: toastWin.revealed ? 1.0 : 0.0
+        scale: toastWin.revealed ? 1.0 : 0.97
+        transformOrigin: Item.TopRight
+
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
 
         Repeater {
             model: NotifService.toasts
@@ -29,7 +36,7 @@ Item {
                 id: toastCard
                 required property var modelData
                 width: toastCol.width
-                implicitHeight: tRow.implicitHeight + 22
+                implicitHeight: tRow.implicitHeight + 24
                 radius: Theme.radiusMd
                 elevated: true
                 borderAlpha: 0.24

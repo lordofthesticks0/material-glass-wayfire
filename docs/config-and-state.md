@@ -22,13 +22,13 @@ Symlinked to `~/.config/material-glass/liquid-glass.json`. **Hot-reloads live on
 | Group | Key | Type | File Value | `GlassConfig.qml` Default | Range / Units | Description |
 |---|---|---|---|---|---|---|
 | `shape` | `shapeSmoothing` | number | `100` | `100` | `0..100` | Apple G2 continuous-curvature corner smoothing (%) |
-| `material` | `refThickness` | number | `24` | `24` | `1..80` px | Curved bezel refraction thickness |
-| `material` | `refDistance` | number | `0.05` | `0.055` | `0..0.2` | Refraction UV displacement strength |
-| `material` | `refFactor` | number | `1.45` | `1.45` | `1..4` (IOR) | Index of refraction for Snell's law |
-| `material` | `refDispersion` | number | `10` | `8` | `0..50` | RGB chromatic dispersion strength |
+| `material` | `refThickness` | number | `36` | `24` | `1..80` px | Curved bezel refraction thickness |
+| `material` | `refDistance` | number | `0.064` | `0.055` | `0..0.2` | Refraction UV displacement strength |
+| `material` | `refFactor` | number | `1.96` | `1.45` | `1..4` (IOR) | Index of refraction for Snell's law |
+| `material` | `refDispersion` | number | `14` | `8` | `0..50` | RGB chromatic dispersion strength |
 | `material` | `tint` | `{r,g,b,a}` | `{28,34,48,0.1}` | `{16,20,32,0.14}` | `r,g,b`: `0..255`, `a`: `0..1` | Glass tint color (shader applies `tint.a * 0.8 + scrim`) |
-| `material` | `adaptiveScrim` | number | `0.12` | `0.18` | `0..1` | Extra darkening over bright background pixels (`0` = exact studio) |
-| `material` | `blurRadius` | number | `5` | `18` | `0..200` px | Frosted blur radius (also drives `LiquidGlassBackdrop.blurStrength = blurRadius / 20`) |
+| `material` | `adaptiveScrim` | number | `0.08` | `0.18` | `0..1` | Extra darkening over bright background pixels (`0` = exact studio) |
+| `material` | `blurRadius` | number | `10` | `18` | `0..200` px | Frosted blur radius (also drives `LiquidGlassBackdrop.blurStrength = blurRadius / 20`) |
 | `material` | `blurEdge` | bool | `true` | `true` | `true`/`false` | `true`: full surface blur; `false`: blur fades toward edge |
 | `lighting` | `glareAngle` | number | `-45` | `-45` | `-180..180` deg | Fallback static specular glare & dark edge angle (used when `timeOfDay.enabled` is `false`) |
 | `lighting` | `glareFactor` | number | `42` | `90` | `0..120` (%) | Specular glare intensity (`0` disables static/directional glare stripe) |
@@ -69,17 +69,17 @@ Symlinked to `~/.config/material-glass/liquid-glass.json`. **Hot-reloads live on
 | `shadow` | `shadowPosition` | `{x,y}` | `{0,-10}` | `{0,-10}` | px (WebGL Y-up) | Negative `y` casts shadow downward (`RectangularShadow` negates `y`) |
 | `debug` | `step` | int | `9` | `9` | `0..9` | Shader debug visualization step (`9` = final Liquid Glass) |
 
-### Per-Surface Overrides (`surfaces.<name>`)
-Keys inside `surfaces` use **flat** parameter names (no group nesting). Resolved by `GlassConfig.val(surfaceName, key, fallback)`, `tintFor(surfaceName)`, and `shadowPosFor(surfaceName)`.
+### Global Profile Behavior (All Surfaces)
+All `GlassCard` surfaces across the shell (`TopBar`, `Dock`, `DesktopWidgets`, popovers, `NotificationToasts`, and `OsdOverlay`) adhere directly to these global Dark and Light parameters — there are no per-surface overrides.
 
-| Surface | Used By | Overrides in `config/liquid-glass.json` |
-|---|---|---|
-| `bar` | `TopBar.qml` (`barMode: true`) | `refThickness: 12`, `refDistance: 0.022`, `refDispersion: 4`, `glareFactor: 18`, `refFresnelFactor: 14`, `darkEdgeFactor: 0`, `shadowFactor: 0`, `envRimStrength: 0.25`, `hemiSkyStrength: 0.12`, `hemiAccentRimStrength: 0.12`, `pointerStrength: 0.28`, `pointerSurfaceBloom: 0.06` |
-| `dock` | `Dock.qml` (`surface: "dock"`) | `refThickness: 22`, `refFactor: 1.48`, `glareFactor: 48`, `shadowFactor: 28`, `shadowExpand: 18`, `shadowPosition: {x: 0, y: -4}` |
-| `popover` | `SystemMenuPopover`, `WeatherPopover`, `ControlCenter`, `CalendarNotifPopover`, `NotificationsPopover`, `SpotlightOverlay`, `DockContextMenu`, `SettingsPopover`, `NotificationToasts`, `OsdOverlay` (`elevated: true`) | `{}` (inherits all top-level defaults) |
-| `widget` | `DesktopWidgets.qml` (`widgetSurface: true`) | `tint: {r: 24, g: 30, b: 44, a: 0.09}`, `shadowFactor: 0` |
+- **Automatic thin-surface bevel safeguard (`GlassCard.qml`):** To prevent large global `refThickness` values from overlapping or distorting thin surfaces (`34px` `TopBar`, `54px` `OsdOverlay`, `58px` `Dock`), `GlassCard` automatically caps effective `refThickness` to `max(4, minDim * 0.38)` (using `height` in `barMode`) and scales `refDistance` proportionally (`_effectiveRefThickness / _refThickness`).
+- **Structural `barMode` (`TopBar.qml`):** `barMode: true` structurally disables rounded SDF corners, exterior/inner drop shadows, and directional dark edges for the full-width top bar. All other cards (including `DesktopWidgets`) inherit global shadows and edges uniformly.
 
-> **Studio Preset Import Fallback:** If a loaded JSON has a top-level `controls` key and no `surfaces` key, `GlassConfig` automatically sets `surfaces.bar` (`refThickness <= 12`, `refDistance <= 0.024`, `glareFactor <= 28`, `darkEdgeFactor: 0`, `shadowFactor: 0`) and `surfaces.widget` (`shadowFactor: 0`).
+### Independent Light Mode Profile (`light`)
+Top-level keys configure **Dark Mode** Liquid Glass. An independent top-level `light` section configures **Light Mode** Liquid Glass (falling back to Dark Mode values for any omitted key, smoothly interpolated via `Theme.lightProgress` in `GlassCard.qml` and editable via the **Dark Glass / Light Glass** toggle in `SettingsPopover.qml`):
+
+- **`config/liquid-glass.json` `light` global values:** `material.refThickness: 36`, `material.refDistance: 0.05`, `material.refFactor: 2.75`, `material.tint: {r: 255, g: 255, b: 255, a: 0}`, `material.adaptiveScrim: 0.28`, `material.blurRadius: 11`, `lighting.glareFactor: 53`, `lighting.hemisphere: {skyStrength: 0.42, groundDarken: 0.04, accentRimStrength: 0.22}`, `darkEdge.darkEdgeFactor: 6`, `shadow.shadowFactor: 18`.
+- **`GlassConfig._defaultLightOverrides()` reset defaults (when `light` is absent or reset):** `tint: {255, 255, 255, 0.62}`, `adaptiveScrim: 0.28`, `blurRadius: 20`, `glareFactor: 50`, `hemiSkyStrength: 0.42`, `hemiGroundDarken: 0.04`, `hemiAccentRimStrength: 0.22`, `refFresnelFactor: 24`, `darkEdgeFactor: 6`, `shadowFactor: 18`.
 
 ---
 
@@ -99,8 +99,12 @@ Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save**
 | `topBar.clock.fontFamily` | string | `""` | `""` | Empty falls back to `Theme.fontSans` | `TopBar.qml` clock text |
 | `topBar.media.animate` | bool | `true` | `true` | — | Retained in `ShellConfig` schema (top-bar media pill was replaced by weather pill) |
 | `workspaces.dynamic` | bool | `true` | `true` | — | `WayfireService.reconcileDynamicWorkspaces()` |
-| `workspaces.minCount` | int | `2` | `2` | clamped `1..12` | `WayfireService.reconcileDynamicWorkspaces()` |
+| `workspaces.minCount` | int | `3` | `2` | clamped `1..12` | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.maxCount` | int | `9` | `9` | clamped `minCount..12` | `WayfireService.reconcileDynamicWorkspaces()` |
+| `theme.mode` | string | `"dark"` | `"dark"` | `"dark"` \| `"light"` | `Theme.effectiveMode` (when `autoSchedule.enabled` is `false`) |
+| `theme.autoSchedule.enabled` | bool | `false` | `false` | — | `Theme.effectiveMode` & `bin/wf-wallpaper` |
+| `theme.autoSchedule.lightStart` | string | `"07:00"` | `"07:00"` | 24h `HH:MM` (zero-padded by `ShellConfig._timeStr`) | `Theme.scheduledMode` & `bin/wf-wallpaper` |
+| `theme.autoSchedule.darkStart` | string | `"19:00"` | `"19:00"` | 24h `HH:MM` (zero-padded by `ShellConfig._timeStr`) | `Theme.scheduledMode` & `bin/wf-wallpaper` |
 | `theme.dynamicFromAudio` | bool | `true` | `true` | — | `Theme.qml` (when `true`, playing album art overrides wallpaper Material 3 palette) |
 | `theme.schemeType` | string | `"scheme-tonal-spot"` | `"scheme-tonal-spot"` | Valid `matugen` scheme (`scheme-tonal-spot`, `scheme-vibrant`, `scheme-expressive`, `scheme-fidelity`, `scheme-content`, `scheme-fruit-salad`, `scheme-monochrome`, `scheme-neutral`, `scheme-rainbow`, `scheme-smart`) | `Theme.qml` -> `wf-theme --type` |
 | `theme.applySystem` | bool | `true` | `true` | — | `Theme.qml` (when `false`, passes `--no-system` so GTK/GNOME/Wayfire are untouched) |
@@ -126,10 +130,10 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 
 ### `[autostart]`
 - `autostart_wf_shell = false`
-- `00_env = dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP WAYFIRE_SOCKET`
+- `00_env = sh -c 'QT_QPA_PLATFORMTHEME=gtk3 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE WAYFIRE_SOCKET QT_QPA_PLATFORMTHEME; systemctl --user unset-environment GTK_THEME; systemctl --user start material-glass-session.target'`
 - `01_polkit = /usr/libexec/lxqt-policykit-agent`
 - `02_wallpaper = /home/lordofthesticks/.local/bin/wf-wallpaper restore`
-- `03_quickshell = qs -c material-glass`
+- `03_quickshell = env -u GTK_THEME QT_QPA_PLATFORMTHEME=gtk3 qs -c material-glass`
 - `04_cliphist = wl-paste --watch cliphist store`
 - `05_gestures = /home/lordofthesticks/.local/bin/wf-touchpad-gestures`
 
@@ -147,8 +151,8 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 - `zoom_enabled_for = none`, `zoom_duration = 260ms sigmoid`, `squeezimize_duration = 220ms sigmoid`
 
 ### `[blur]`
-- `method = kawase`, `blur_by_default = type is "toplevel"`
-- `kawase_offset = 2.0`, `kawase_degrade = 2`, `kawase_iterations = 3`, `saturation = 1.18`
+- `method = kawase`, `blur_by_default = (app_id is "kitty" | app_id is "foot" | app_id is "Alacritty" | app_id is "com.mitchellh.ghostty" | app_id is "org.gnome.Ptyxis")` (scoped to translucent terminals so opaque windows avoid unnecessary blur passes)
+- `kawase_offset = 2.0`, `kawase_degrade = 2`, `kawase_iterations = 2`, `saturation = 1.18`
 
 ### `[decoration]` (read by custom `libmaterial-glass-decor.so`)
 - `font = Adwaita Sans`, `font_color = \#f4f6fbff`
@@ -210,16 +214,17 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `Alt+Tab` / `Alt+Shift+Tab` | `[switcher]` | Next/prev window (thumbnail switcher) |
 | `Alt+\`` / `Alt+Shift+\`` | `[fast-switcher]` | Fast window switcher |
 | `Super+Alt` + scroll | `[zoom]` | Screen zoom |
-| `Super+Space` / `Alt+Space` / tap `Super` | `[command]` | `qs -c material-glass ipc call shell toggleSpotlight` |
+| `Super+R` | `[command]` | `qs -c material-glass ipc call shell toggleSpotlight` |
+| `Super+V` | `[command]` | `qs -c material-glass ipc call shell toggleClipboard` |
 | `Super+W` | `[command]` | `qs -c material-glass ipc call shell toggleWidgets` |
 | `Super+N` | `[command]` | `qs -c material-glass ipc call shell toggleCalendar` |
 | `Super+C` | `[command]` | `qs -c material-glass ipc call shell toggleControlCenter` |
 | `Super+Enter` / `Super+T` | `[command]` | `kitty` |
-| `Super+E` | `[command]` | `nautilus` |
+| `Super+E` | `[command]` | `env -u GTK_THEME nautilus` |
 | `Super+B` | `[command]` | `gtk-launch helium.desktop` |
 | `Super+L` | `[command]` | `hyprlock` |
 | `Print` / `Super+Shift+S` / `Super+Shift+4` | `[command]` | `/home/lordofthesticks/.local/bin/wf-screenshot area` |
-| `Shift+Print` / `Super+Shift+3` | `[command]` | `/home/lordofthesticks/.local/bin/wf-screenshot full` |
+| `Super+Print` / `Shift+Print` / `Super+Shift+3` | `[command]` | `/home/lordofthesticks/.local/bin/wf-screenshot full` |
 | `XF86AudioRaiseVolume` (repeatable) | `[command]` | `wpctl set-volume -l 1.25 @DEFAULT_AUDIO_SINK@ 5%+ && qs -c material-glass ipc call shell showVolumeOsd` |
 | `XF86AudioLowerVolume` (repeatable) | `[command]` | `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- && qs -c material-glass ipc call shell showVolumeOsd` |
 | `XF86AudioMute` | `[command]` | `wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle && qs -c material-glass ipc call shell showVolumeOsd` |
@@ -239,8 +244,8 @@ Symlinked to `~/.config/hypr/hyprlock.conf`. Launched by `Super+L`, `ControlCent
 |---|---|
 | `general` | `hide_cursor = false`, `grace = 2`, `no_fade_in = false` |
 | `background` | `path = screenshot` (blurred live capture, NOT `wf-wallpaper`), `blur_passes = 4`, `blur_size = 7`, `noise = 0.012`, `contrast = 0.92`, `brightness = 0.72`, `vibrancy = 0.22` |
-| `label` (date) | `cmd[update:1000] date +"%A, %B %-d"`, `Adwaita Sans Bold` `20`, `rgba(235, 240, 250, 0.85)`, pos `(0, 295)` center/center |
-| `label` (clock) | `cmd[update:1000] date +"%H:%M"`, `Adwaita Sans Bold` `96`, `rgba(255, 255, 255, 0.96)`, shadow passes `2` size `6` `rgba(0, 0, 0, 0.35)`, pos `(0, 200)` center/center |
+| `label` (date) | `cmd[update:60000] date +"%A, %B %-d"`, `Adwaita Sans Bold` `20`, `rgba(235, 240, 250, 0.85)`, pos `(0, 295)` center/center |
+| `label` (clock) | `$TIME` (native Hyprlock 24h clock, zero subprocess forks), `Adwaita Sans Bold` `96`, `rgba(255, 255, 255, 0.96)`, shadow passes `2` size `6` `rgba(0, 0, 0, 0.35)`, pos `(0, 200)` center/center |
 | `label` (user) | `$USER`, `Adwaita Sans Medium` `15`, `rgba(240, 244, 252, 0.92)`, pos `(0, -145)` center/center |
 | `input-field` | size `260x42`, `rounding = 21`, `outline_thickness = 1`, `dots_size = 0.24`, `dots_spacing = 0.26`, `dots_center = true`, `outer_color = rgba(255, 255, 255, 0.24)`, `inner_color = rgba(22, 24, 34, 0.55)`, `font_color = rgba(248, 250, 255, 0.95)`, `fade_on_empty = false`, `placeholder_text = <span foreground="##b4bfd4">Enter Password</span>`, `check_color = rgba(114, 178, 255, 0.85)`, `fail_color = rgba(255, 102, 114, 0.9)`, `fail_text = <i>$FAIL ($ATTEMPTS)</i>`, pos `(0, -195)` center/center |
 
@@ -252,15 +257,20 @@ Not tracked in git. Created automatically on first write.
 
 | File | Format / Schema | Default (if absent) | Readers | Writers | Timing |
 |---|---|---|---|---|---|
-| `pinned-apps.json` | JSON array of `{ id: string, label: string, icon: string, fallbackCmd: string[] }` | 8 apps from `ShellState.defaultPinnedApps()`: Nautilus, Helium, Kitty, Zed, Antigravity, Vesktop, YT Music, Settings | `ShellState.qml` (`pinnedLoader` on startup) | `ShellState.savePinnedApps()` via `python3 -c` | Immediate on pin / unpin / move / reset |
-| `settings.json` | `{ "liquidGlassEnabled": bool, "dockAutoHide": bool }` | `{ "liquidGlassEnabled": true, "dockAutoHide": true }` | `ShellState.qml` (`settingsLoader` on startup) | `ShellState.saveSettings()` via `python3 -c` | Immediate on toggle in `DockContextMenu.qml` |
-| `wallpaper` | Plain text absolute file path (no trailing newline) | `~/Pictures/Wallpapers/unika.png`, else first image found in `~/Pictures/Wallpapers` or `/usr/share/backgrounds/gnome` | `bin/wf-wallpaper` (`restore`/`current`), `ShellState.qml` (`wpCurrentProc`) | `bin/wf-wallpaper <path>` (and `restore`) | Immediate on wallpaper change or restore |
-| `theme.json` | JSON `{ ok, backend, source, image, schemeType, mode, gnomeAccent, colors: { ... } }` | Generated on first `wf-theme apply` | `Theme.qml` (`stateFile` startup hydration), `bin/wf-theme current` | `bin/wf-theme apply` (atomic write) | Immediate on playing album art / wallpaper / `shell.json` theme change |
+| `pinned-apps.json` | JSON array of `{ id: string, label: string, icon: string, fallbackCmd: string[] }` | 8 apps from `ShellState.defaultPinnedApps()`: Nautilus, Helium, Kitty, Zed, Antigravity, Vesktop, YT Music, Settings | `ShellState.qml` (`pinnedFile` `FileView` on startup) | `ShellState.savePinnedApps()` via `python3 -c` | Immediate on pin / unpin / move / reset |
+| `settings.json` | `{ "liquidGlassEnabled": bool, "dockAutoHide": bool }` | `{ "liquidGlassEnabled": true, "dockAutoHide": true }` | `ShellState.qml` (`settingsFile` `FileView` on startup) | `ShellState.saveSettings()` via `python3 -c` | Immediate on toggle in `DockContextMenu.qml` |
+| `wallpaper` | Plain text absolute file path (no trailing newline) mirroring the active mode's wallpaper | `~/Pictures/Wallpapers/unika.png` (dark fallback) | `bin/wf-wallpaper` (migration/mirror), `ShellState.qml` (`legacyWpStateFile` fallback) | `bin/wf-wallpaper`, `ShellState.onActiveThemeModeChanged` (`wpActiveMirror`) | Immediate on active mode change or wallpaper set |
+| `wallpaper-dark` | Plain text absolute file path (no trailing newline) for dark mode | `~/Pictures/Wallpapers/unika.png` (or legacy `wallpaper`, else first image found) | `bin/wf-wallpaper`, `ShellState.qml` (`darkWpStateFile`) | `bin/wf-wallpaper set --mode dark`, `ShellState.setWallpaper(path, "dark")` | Immediate on dark wallpaper change or restore |
+| `wallpaper-light` | Plain text absolute file path (no trailing newline) for light mode | `~/Pictures/Wallpapers/strivemay.png` (else 2nd sorted image, else dark default) | `bin/wf-wallpaper`, `ShellState.qml` (`lightWpStateFile`) | `bin/wf-wallpaper set --mode light`, `ShellState.setWallpaper(path, "light")` | Immediate on light wallpaper change or restore |
+| `theme.json` | JSON `{ ok, backend, source, image, schemeType, mode, gnomeAccent, colors: { ... }, palettes: { dark: { ... }, light: { ... } } }` | Generated on first `wf-theme apply` | `Theme.qml` (`stateFile` startup hydration & instant mode switching), `bin/wf-theme current` | `bin/wf-theme apply` (atomic write) | Immediate on playing album art / wallpaper / `shell.json` theme change |
 
 **Generated caches & live system theme outputs (not tracked in git):**
 - `~/.cache/material-glass/art/` — downloaded remote album art cache (max 32 files).
 - `~/.cache/material-glass/palettes/` — extracted Material 3 palette JSON cache (max 64 files).
-- `~/.config/gtk-4.0/colors.css` & `~/.config/gtk-3.0/colors.css` (imported from each `gtk.css`) — Material 3 `@define-color` overrides written by `bin/wf-theme`.
-- GNOME `gsettings` `org.gnome.desktop.interface accent-color` & Wayfire live in-memory decoration/expo/scale colors updated by `bin/wf-theme`.
+- `~/.cache/material-glass/cliphist/` — decoded image preview thumbnails for `ClipboardPopover.qml` (up to 24 newest image entries, auto-pruned on refresh and wiped on Clear).
+- `~/.config/gtk-4.0/colors.css` (imported from `gtk.css`) — dual-mode Material 3 `@define-color` overrides (light defaults + `@media (prefers-color-scheme: dark)` dark block) written by `bin/wf-theme` for live GTK 4 / libadwaita switching.
+- `~/.local/share/themes/Material-Glass/` & `~/.local/share/themes/Material-Glass-dark/` (`index.theme` + `gtk-3.0/gtk.css`) — switchable Material 3 GTK 3 themes (importing built-in Adwaita light/dark) written by `bin/wf-theme`; `~/.config/gtk-3.0/colors.css` is kept as a comment stub so user-priority CSS never blocks live swaps.
+- `~/.config/gtk-3.0/settings.ini` `[Settings]` — `gtk-theme-name` (`Material-Glass`/`Material-Glass-dark`) written by `bin/wf-theme`; `gtk-application-prefer-dark-theme` is removed from both `gtk-3.0/settings.ini` and `gtk-4.0/settings.ini` (and `gtk-theme-name` from `gtk-4.0/settings.ini`) so running apps follow live portal/`gsettings` switches.
+- GNOME `gsettings` `org.gnome.desktop.interface` (`accent-color`, `color-scheme`, `gtk-theme` = `Material-Glass`/`Material-Glass-dark`) & Wayfire live in-memory decoration/core/vswipe/vswitch/expo/scale colors updated by `bin/wf-theme`.
 
 > **Pitfall:** `ShellState.toggleWobbly()`, `wf-ipc vwidth`, and `SettingsPopover.qml` modify `~/.config/wayfire.ini`, `~/.config/hypr/hyprlock.conf`, `~/.config/material-glass/shell.json`, and `~/.config/material-glass/liquid-glass.json` through their symlinks (updating the tracked repo files in `config/` while keeping symlinks intact via `os.path.realpath`).

@@ -31,6 +31,7 @@ PanelWindow {
         id: barBackdrop
         targetScreen: bar.targetScreen
         useScreencopy: false
+        cropHeight: 128
     }
 
     // Material Glass top bar surface
@@ -134,7 +135,7 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             color: isActive
                                 ? Theme.accent
-                                : (hasWindows ? Qt.rgba(1, 1, 1, 0.58) : Qt.rgba(1, 1, 1, 0.24))
+                                : (hasWindows ? Theme.indicatorStrong : Theme.indicatorMuted)
 
                             Behavior on width { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -240,9 +241,8 @@ PanelWindow {
                     text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
                     font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
                     font.pixelSize: ShellConfig.clockFontSize
-                    font.weight: Font.Bold
+                    font.weight: Font.DemiBold
                     font.letterSpacing: ShellConfig.clockLetterSpacing
-                    font.variableAxes: ({ "opsz": 32 })
                     color: Theme.textPrimary
                     anchors.verticalCenter: parent.verticalCenter
                 }

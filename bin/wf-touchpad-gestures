@@ -4,15 +4,18 @@
 Requires read access to /dev/input/event* (user in the `input` group):
     sudo usermod -aG input "$USER"   # then log out & back in
 """
+import glob
+import json
 import os
 import pty
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import time
 
-WF_IPC = os.path.expanduser("~/.local/bin/wf-ipc")
 SWIPE_DY_THRESHOLD = 18.0
 VERTICAL_RATIO = 1.35
 COOLDOWN_SEC = 0.45
@@ -21,14 +24,56 @@ COOLDOWN_SEC = 0.45
 #   event4  GESTURE_SWIPE_UPDATE  +12.345s  3  0.00/-2.10 ( 0.00/-3.00 unaccelerated)
 UPDATE_RE = re.compile(r"\b(\d+)\s+(-?[\d.]+)\s*/\s*(-?[\d.]+)\s*\(")
 
+_SCALE_ALL_FRAME = None
+_CACHED_SOCK_PATH = None
+
+
+def _find_wayfire_socket():
+    global _CACHED_SOCK_PATH
+    if _CACHED_SOCK_PATH and os.path.exists(_CACHED_SOCK_PATH):
+        return _CACHED_SOCK_PATH
+    env_sock = os.environ.get("WAYFIRE_SOCKET")
+    if env_sock and os.path.exists(env_sock):
+        _CACHED_SOCK_PATH = env_sock
+        return env_sock
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    for pattern in (
+        os.path.join(runtime, "wayfire-wayland-*.socket"),
+        "/tmp/wayfire-wayland-*.socket",
+    ):
+        matches = sorted(glob.glob(pattern))
+        if matches:
+            _CACHED_SOCK_PATH = matches[-1]
+            return _CACHED_SOCK_PATH
+    return None
+
 
 def trigger_scale_all():
-    if os.path.isfile(WF_IPC):
-        subprocess.Popen(
-            [WF_IPC, "scale-all"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+    """Send Wayfire IPC `scale/toggle_all` directly over the UNIX socket (zero subprocess forks)."""
+    global _SCALE_ALL_FRAME, _CACHED_SOCK_PATH
+    if _SCALE_ALL_FRAME is None:
+        raw = json.dumps({"method": "scale/toggle_all", "data": {}}).encode("utf-8")
+        _SCALE_ALL_FRAME = struct.pack("<I", len(raw)) + raw
+    sock_path = _find_wayfire_socket()
+    if not sock_path:
+        return
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.settimeout(1.0)
+        s.connect(sock_path)
+        s.sendall(_SCALE_ALL_FRAME)
+        hdr = s.recv(4)
+        if len(hdr) == 4:
+            (length,) = struct.unpack("<I", hdr)
+            if 0 < length <= 65536:
+                s.recv(length)
+    except OSError:
+        _CACHED_SOCK_PATH = None
+    finally:
+        try:
+            s.close()
+        except OSError:
+            pass
 
 
 def main():

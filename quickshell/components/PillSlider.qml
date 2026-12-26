@@ -19,15 +19,16 @@ Item {
     implicitWidth: 220
 
     readonly property real norm: Math.max(0, Math.min(1, (value - minValue) / Math.max(0.001, maxValue - minValue)))
+    readonly property color activeFillFg: (root.fillColor === Theme.accent) ? Theme.accentFg : Theme.statusFg
 
     // Track
     Rectangle {
         id: track
         anchors.fill: parent
         radius: height / 2
-        color: Qt.rgba(0.03, 0.04, 0.07, 0.22)
+        color: Theme.trackBg
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.14)
+        border.color: Theme.trackBorder
         clip: true
 
         // Active fill pill
@@ -38,7 +39,7 @@ Item {
             anchors.bottom: parent.bottom
             width: Math.max(height, track.width * root.norm)
             radius: height / 2
-            color: root.muted ? Qt.rgba(1, 1, 1, 0.22) : root.fillColor
+            color: root.muted ? Theme.switchTrackOff : root.fillColor
             opacity: root.muted ? 0.55 : 0.92
 
             Behavior on width {
@@ -56,8 +57,10 @@ Item {
                 width: parent.height - 6
                 height: parent.height - 6
                 radius: width / 2
-                color: Qt.rgba(1, 1, 1, 0.92)
-                opacity: dragArea.pressed ? 1.0 : 0.88
+                color: "#ffffff"
+                border.width: Theme.isLight ? 1 : 0
+                border.color: Theme.glassBorder
+                opacity: dragArea.pressed ? 1.0 : 0.92
             }
         }
 
@@ -69,7 +72,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             icon: root.icon
             size: 16
-            color: root.norm > 0.18 && !root.muted ? "#0e1118" : Theme.textPrimary
+            color: root.norm > 0.18 && !root.muted ? root.activeFillFg : Theme.textPrimary
             z: 2
         }
 
@@ -82,7 +85,7 @@ Item {
             font.family: Theme.fontSans
             font.pixelSize: 11
             font.weight: Font.DemiBold
-            color: root.norm > 0.84 && !root.muted ? "#0e1118" : Theme.textSecondary
+            color: root.norm > 0.84 && !root.muted ? root.activeFillFg : Theme.textSecondary
             z: 2
         }
 

@@ -15,6 +15,10 @@ ShellRoot {
         Scope {
             required property ShellScreen modelData
 
+            WallpaperLayer {
+                targetScreen: modelData
+            }
+
             TopBar {
                 targetScreen: modelData
             }
@@ -39,6 +43,10 @@ ShellRoot {
 
         function toggleSpotlight(): void {
             ShellState.togglePopover("spotlight");
+        }
+
+        function toggleClipboard(): void {
+            ShellState.togglePopover("clipboard");
         }
 
         function toggleControlCenter(): void {
@@ -80,6 +88,18 @@ ShellRoot {
 
         function setWallpaper(path: string): void {
             ShellState.setWallpaper(path);
+        }
+
+        function setWallpaperForMode(mode: string, path: string): void {
+            ShellState.setWallpaper(path, mode);
+        }
+
+        function toggleThemeMode(): void {
+            Theme.toggleMode();
+        }
+
+        function setThemeMode(mode: string): void {
+            Theme.setMode(mode);
         }
     }
 

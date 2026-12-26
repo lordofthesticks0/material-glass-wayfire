@@ -34,9 +34,9 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 
 | File | Doc | Role |
 |---|---|---|
-| `AGENTS.md` | (self) | AI agent rules: docs-first workflow & mandatory doc maintenance |
+| `AGENTS.md` | (self) | AI agent rules: docs-first workflow, mandatory doc maintenance & commit-often policy |
 | `README.md` | (self) | High-level overview & quick setup |
-| `.gitignore` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#6-gitignore) | Ignored backups, `__pycache__/`, `decor/.deps/`, `*.so` |
+| `.gitignore` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#6-gitignore) | Ignored backups, `__pycache__/`, `decor/.deps/`, `*.so`, `message-board/` |
 | `install.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#4-installation-script-installsh) | Builds shader/decor, symlinks configs/scripts |
 | `scripts/build-shaders.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-shaderssh) | Compiles `liquid_glass.frag` via `qsb-qt6` |
 | `scripts/build-decor.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-decorsh) | Builds & installs `libmaterial-glass-decor.so` |
@@ -44,8 +44,10 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `session/material-glass-session` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glass-session) | Env vars, D-Bus, keyring, `exec wayfire` |
 | `config/wayfire.ini` | [config-and-state.md](config-and-state.md#3-configwayfireini) | Wayfire plugins, rules, autostart, keybinds |
 | `config/hyprlock.conf` | [config-and-state.md](config-and-state.md#4-confighyprlockconf) | Lock screen layout & blurred screenshot bg |
-| `config/liquid-glass.json` | [config-and-state.md](config-and-state.md#1-configliquid-glassjson) | Hot-reloading Liquid Glass shader params & surface overrides |
-| `config/shell.json` | [config-and-state.md](config-and-state.md#2-configshelljson) | Hot-reloading clock, media, workspace config |
+| `config/liquid-glass.json` | [config-and-state.md](config-and-state.md#1-configliquid-glassjson) | Hot-reloading global Dark & Light Liquid Glass shader params |
+| `config/material-glass-session.target` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | User target bound to `graphical-session.target` so `xdg-desktop-portal` activates |
+| `config/wayfire-portals.conf` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | `xdg-desktop-portal` backend config (`gtk` default/Settings, `wlr` Screenshot/ScreenCast) |
+| `config/shell.json` | [config-and-state.md](config-and-state.md#2-configshelljson) | Hot-reloading clock, media, workspace, theme mode & auto-schedule config |
 | `bin/wf-ipc` | [cli-tools.md](cli-tools.md#1-binwf-ipc) | Wayfire UNIX socket IPC client |
 | `bin/wf-wallpaper` | [cli-tools.md](cli-tools.md#2-binwf-wallpaper) | Wallpaper persistence & smooth `swaybg` swap |
 | `bin/wf-screenshot` | [cli-tools.md](cli-tools.md#3-binwf-screenshot) | Area/full screenshot (`slurp` + `grim` + `wl-copy`) |
@@ -76,9 +78,10 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/LiquidGlassBackdrop.qml` | [quickshell-components.md](quickshell-components.md#2-liquidglassbackdrop-quickshellcomponentsliquidglassbackdropqml) | Wallpaper / `ScreencopyView` + `MultiEffect` blur |
 | `quickshell/components/MaterialIcon.qml` | [quickshell-components.md](quickshell-components.md#3-materialicon-quickshellcomponentsmaterialiconqml) | `Material Symbols Rounded` glyph wrapper |
 | `quickshell/components/PillSlider.qml` | [quickshell-components.md](quickshell-components.md#4-pillslider-quickshellcomponentspillsliderqml) | Capsule drag/wheel slider |
-| `quickshell/components/CircularGauge.qml` | [quickshell-components.md](quickshell-components.md#5-circulargauge-quickshellcomponentscirculargaugeqml) | Animated 2D Canvas ring gauge |
+| `quickshell/components/CircularGauge.qml` | [quickshell-components.md](quickshell-components.md#5-circulargauge-quickshellcomponentscirculargaugeqml) | Animated GPU `QtQuick.Shapes` ring gauge |
 | `quickshell/components/FedoraLogo.qml` | [quickshell-components.md](quickshell-components.md#6-fedoralogo-quickshellcomponentsfedoralogoqml) | Adaptive Material 3 vector Fedora logomark (`QtQuick.Shapes`) |
 | `quickshell/components/MarqueeText.qml` | [quickshell-components.md](quickshell-components.md#7-marqueetext-quickshellcomponentsmarqueetextqml) | Single-line marquee text with `maxChars` threshold & `MultiEffect` edge fades |
+| `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
 | `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, clock, tray, status) |
 | `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |
 | `quickshell/modules/OverlayHost.qml` | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml) | Always-mapped overlay host + shared `ScreencopyView` |
@@ -87,6 +90,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/CalendarNotifPopover.qml` | [quickshell-modules.md](quickshell-modules.md#6-calendarnotifpopoverqml) | Interactive monthly calendar popover |
 | `quickshell/modules/NotificationsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#14-notificationspopoverqml) | Standalone Notification Center & DND popover (below desktop bell button) |
 | `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |
+| `quickshell/modules/ClipboardPopover.qml` | [quickshell-modules.md](quickshell-modules.md#16-clipboardpopoverqml) | Searchable `cliphist` clipboard history popup with image previews |
 | `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
 | `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero clock, bell & gear icon buttons, compact telemetry/quota rings, media |
 | `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |
@@ -135,6 +139,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `config/hyprlock.conf` -> `~/.config/hypr/hyprlock.conf`
 - `config/liquid-glass.json` -> `~/.config/material-glass/liquid-glass.json`
 - `config/shell.json` -> `~/.config/material-glass/shell.json`
+- `config/material-glass-session.target` -> `~/.config/systemd/user/material-glass-session.target`
+- `config/wayfire-portals.conf` -> `~/.config/xdg-desktop-portal/wayfire-portals.conf`
 - `quickshell/` -> `~/.config/quickshell/material-glass`
 - `bin/wf-{ipc,screenshot,wallpaper,touchpad-gestures,theme}` -> `~/.local/bin/wf-*`
 
@@ -143,7 +149,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `session/material-glass.desktop` -> `/usr/share/wayland-sessions/material-glass.desktop` (`0644`)
 
 **Runtime state (`~/.local/state/material-glass/`):**
-- `pinned-apps.json`, `settings.json`, `wallpaper`, `theme.json` (details in [config-and-state.md §5](config-and-state.md#5-runtime-state-localstatematerial-glass)).
+- `pinned-apps.json`, `settings.json`, `wallpaper`, `wallpaper-dark`, `wallpaper-light`, `theme.json` (details in [config-and-state.md §5](config-and-state.md#5-runtime-state-localstatematerial-glass)).
 
 ---
 

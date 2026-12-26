@@ -68,7 +68,15 @@ When documenting new or modified items, record exact, verified facts (no hand-wa
 
 ---
 
-## 6. Pre-Completion Documentation Checklist
+## 6. Git Commits (Commit Often — Always Allowed)
+
+- **Commit often.** After completing a task, feature, bug fix, refactor, or logical milestone (along with its doc updates), commit your changes right away so work is preserved in clean, reviewable checkpoints.
+- **Committing is explicitly always allowed.** AI agents do **not** need to ask for permission before staging and committing changes in this repository.
+- Respect the never-commit list in §5 (`decor/.deps/`, `decor/build/`, `decor/*.so`, `bin/__pycache__/`, `*.bak*`).
+
+---
+
+## 7. Pre-Completion Checklist
 
 Before finishing any task:
 - [ ] Every changed symbol, property, default, config key, uniform, IPC method, keybind, or invariant is updated in its owning `docs/*.md` file(s).
@@ -76,3 +84,4 @@ Before finishing any task:
 - [ ] If `liquid_glass.frag` changed, `./scripts/build-shaders.sh` was run.
 - [ ] If `decor/*` changed, `./scripts/build-decor.sh` was run.
 - [ ] No stale claims or broken relative links remain in `AGENTS.md`, `README.md`, or `docs/*.md`.
+- [ ] Changes (and their doc updates) are committed cleanly.

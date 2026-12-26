@@ -76,6 +76,25 @@ wf::color_t decoration_theme_t::get_inactive_color() const
     return inactive_color;
 }
 
+wf::color_t decoration_theme_t::get_font_color() const
+{
+    return font_color;
+}
+
+bool decoration_theme_t::is_light_surface(bool active) const
+{
+    wf::color_t base = active ? (wf::color_t)active_color : (wf::color_t)inactive_color;
+    const double luma = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;
+    return luma > 0.55;
+}
+
+void decoration_theme_t::set_color_changed_callback(std::function<void()> cb)
+{
+    active_color.set_callback(cb);
+    inactive_color.set_callback(cb);
+    font_color.set_callback(cb);
+}
+
 cairo_surface_t *decoration_theme_t::render_titlebar(int width, int height,
     double scale, bool active, bool rounded) const
 {
@@ -102,10 +121,11 @@ cairo_surface_t *decoration_theme_t::render_titlebar(int width, int height,
     const double r = rounded ? std::min(12.0, std::min(w * 0.5, h * 0.85)) : 0.0;
 
     wf::color_t base = active ? (wf::color_t)active_color : (wf::color_t)inactive_color;
-    const double alpha = clamp01(base.a);
-    const double lift  = active ? 0.036 : 0.016;
+    const double alpha  = clamp01(base.a);
+    const bool is_light = is_light_surface(active);
+    const double lift   = is_light ? (active ? 0.025 : 0.012) : (active ? 0.036 : 0.016);
 
-    // 1. Dark Material Glass vertical depth gradient
+    // 1. Material Glass vertical depth gradient
     add_top_rounded_rect_path(cr, 0.0, 0.0, w, h, r);
     cairo_pattern_t *grad = cairo_pattern_create_linear(0.0, 0.0, 0.0, h);
     cairo_pattern_add_color_stop_rgba(grad, 0.0,
@@ -122,8 +142,8 @@ cairo_surface_t *decoration_theme_t::render_titlebar(int width, int height,
     cairo_clip(cr);
 
     cairo_pattern_t *spec = cairo_pattern_create_linear(0.0, 0.0, w, 0.0);
-    const double spec_peak = active ? 0.17 : 0.06;
-    const double spec_side = active ? 0.07 : 0.025;
+    const double spec_peak = is_light ? (active ? 0.55 : 0.25) : (active ? 0.17 : 0.06);
+    const double spec_side = is_light ? (active ? 0.22 : 0.10) : (active ? 0.07 : 0.025);
     cairo_pattern_add_color_stop_rgba(spec, 0.0, 1.0, 1.0, 1.0, spec_side);
     cairo_pattern_add_color_stop_rgba(spec, 0.25, 1.0, 1.0, 1.0, spec_peak);
     cairo_pattern_add_color_stop_rgba(spec, 0.50, 1.0, 1.0, 1.0, spec_peak * 1.15);
@@ -137,7 +157,13 @@ cairo_surface_t *decoration_theme_t::render_titlebar(int width, int height,
     cairo_pattern_destroy(spec);
 
     // 3. Crisp 1px bottom hairline separating header from window content
-    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, active ? 0.08 : 0.04);
+    if (is_light)
+    {
+        cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, active ? 0.12 : 0.07);
+    } else
+    {
+        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, active ? 0.08 : 0.04);
+    }
     cairo_set_line_width(cr, 1.0);
     cairo_move_to(cr, 0.0, h - 0.5);
     cairo_line_to(cr, w, h - 0.5);
@@ -159,12 +185,14 @@ void decoration_theme_t::render_borders(const wf::scene::render_instruction_t& d
     }
 
     wf::color_t base = active ? (wf::color_t)active_color : (wf::color_t)inactive_color;
-    const double rim_a = active ? 0.14 : 0.05;
+    const bool is_light = is_light_surface(active);
+    const double rim_target = is_light ? 0.0 : 1.0;
+    const double rim_a = is_light ? (active ? 0.16 : 0.08) : (active ? 0.14 : 0.05);
     // Blend subtle glass rim color on top of base for the outer 1px edge
     wf::color_t rim{
-        static_cast<float>(lerp(base.r, 1.0, rim_a)),
-        static_cast<float>(lerp(base.g, 1.0, rim_a)),
-        static_cast<float>(lerp(base.b, 1.0, rim_a)),
+        static_cast<float>(lerp(base.r, rim_target, rim_a)),
+        static_cast<float>(lerp(base.g, rim_target, rim_a)),
+        static_cast<float>(lerp(base.b, rim_target, rim_a)),
         base.a
     };
 
@@ -291,22 +319,24 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
     const double cy = h * 0.5;
     const double r  = std::min(w, h) * 0.5 - 0.5;
 
-    const double hov   = clamp01(state.hover_progress);
-    const double press = clamp01(-state.hover_progress);
-    const bool active  = state.active;
+    const double hov    = clamp01(state.hover_progress);
+    const double press  = clamp01(-state.hover_progress);
+    const bool active   = state.active;
+    const bool is_light = is_light_surface(active);
+    const double base_ch = is_light ? 0.0 : 1.0;
 
     // Circular Material Glass pill background
-    double bg_r = 1.0, bg_g = 1.0, bg_b = 1.0;
-    double bg_a = active ? 0.085 : 0.04;
-    double rim_a = active ? 0.09 : 0.035;
+    double bg_r = base_ch, bg_g = base_ch, bg_b = base_ch;
+    double bg_a  = is_light ? (active ? 0.075 : 0.035) : (active ? 0.085 : 0.04);
+    double rim_a = is_light ? (active ? 0.11 : 0.045) : (active ? 0.09 : 0.035);
 
     if (button == BUTTON_CLOSE)
     {
         if (hov > 0.001)
         {
-            bg_r = lerp(1.0, 0.89, hov);
-            bg_g = lerp(1.0, 0.30, hov);
-            bg_b = lerp(1.0, 0.36, hov);
+            bg_r = lerp(base_ch, 0.89, hov);
+            bg_g = lerp(base_ch, 0.30, hov);
+            bg_b = lerp(base_ch, 0.36, hov);
             bg_a = lerp(bg_a, 0.90, hov);
             rim_a = lerp(rim_a, 0.24, hov);
         } else if (press > 0.001)
@@ -321,12 +351,12 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
     {
         if (hov > 0.001)
         {
-            bg_a  = lerp(bg_a, 0.19, hov);
-            rim_a = lerp(rim_a, 0.20, hov);
+            bg_a  = lerp(bg_a, is_light ? 0.15 : 0.19, hov);
+            rim_a = lerp(rim_a, is_light ? 0.18 : 0.20, hov);
         } else if (press > 0.001)
         {
-            bg_a  = 0.12;
-            rim_a = 0.14;
+            bg_a  = is_light ? 0.11 : 0.12;
+            rim_a = is_light ? 0.14 : 0.14;
         }
     }
 
@@ -337,7 +367,7 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
 
     // Subtle glass rim
     cairo_set_line_width(cr, 0.75);
-    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, rim_a);
+    cairo_set_source_rgba(cr, base_ch, base_ch, base_ch, rim_a);
     cairo_arc(cr, cx, cy, r - 0.35, 0.0, 2.0 * M_PI);
     cairo_stroke(cr);
 
@@ -348,7 +378,19 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
         icon_a = lerp(icon_a, 1.0, std::max(hov, press));
     }
 
-    cairo_set_source_rgba(cr, 0.96, 0.97, 0.99, icon_a);
+    wf::color_t fc = font_color;
+    double ic_r = is_light ? fc.r : 0.96;
+    double ic_g = is_light ? fc.g : 0.97;
+    double ic_b = is_light ? fc.b : 0.99;
+    if (button == BUTTON_CLOSE && (hov > 0.001 || press > 0.001))
+    {
+        const double red_t = std::max(hov, press);
+        ic_r = lerp(ic_r, 0.98, red_t);
+        ic_g = lerp(ic_g, 0.98, red_t);
+        ic_b = lerp(ic_b, 0.99, red_t);
+    }
+
+    cairo_set_source_rgba(cr, ic_r, ic_g, ic_b, icon_a);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
 

@@ -54,9 +54,19 @@ class button_t
     bool is_active  = true;
     wf::animation::simple_animation_t hover{wf::create_option(130)};
 
+    // Cached quantized render state to avoid redundant 2x Cairo surface rasterizations
+    int last_quant_hover    = 9999;
+    bool last_active        = false;
+    bool last_is_light      = false;
+    wf::color_t last_font_color = {0, 0, 0, 0};
+    double last_btn_size    = -1.0;
+    button_type_t last_type = BUTTON_CLOSE;
+    bool has_texture        = false;
+
     std::function<void()> damage_callback;
     wf::wl_idle_call idle_damage;
-    void add_idle_damage();
-    void update_texture();
+    bool pending_damage = false;
+    void add_idle_damage(bool force_damage = false);
+    bool update_texture();
 };
 }

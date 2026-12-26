@@ -11,12 +11,13 @@ import Quickshell.Services.Mpris
 Singleton {
     id: root
 
-    // Live system clock
+    // Live system clock (plus minute-quantized timestamp so minute-granularity bindings only fire 1x/min)
     SystemClock {
         id: sysClock
         precision: SystemClock.Seconds
     }
     readonly property date now: sysClock.date
+    readonly property real nowMinuteMs: Math.floor(sysClock.date.getTime() / 60000) * 60000
 
     // PipeWire Audio
     PwObjectTracker {
@@ -140,7 +141,15 @@ Singleton {
 
     function toggleWifi() {
         Networking.wifiEnabled = !Networking.wifiEnabled;
-        netPollTimer.restart();
+        refreshNetwork();
+    }
+
+    function refreshNetwork() {
+        if (netProc.running) {
+            netProc.write("refresh\n");
+        } else {
+            netProc.running = true;
+        }
     }
 
     function wifiIcon() {
@@ -286,39 +295,54 @@ Singleton {
     property real _prevCpuTotal: 0
     property real _prevCpuIdle: 0
 
+    // Persistent telemetry worker (eliminates 1,200 python3 forks/hour)
     Process {
         id: telemetryProc
-        command: ["python3", "-c",
-            "import json, os, shutil, socket, platform, glob\n" +
-            "# CPU raw counters\n" +
-            "c = list(map(int, open('/proc/stat').readline().split()[1:]))\n" +
-            "cpu_total = sum(c); cpu_idle = c[3] + (c[4] if len(c)>4 else 0)\n" +
-            "# RAM\n" +
-            "mi = {}\n" +
-            "for l in open('/proc/meminfo'):\n" +
-            "  k, v = l.split(':', 1); mi[k] = int(v.strip().split()[0])\n" +
-            "mt = mi.get('MemTotal', 1); ma = mi.get('MemAvailable', 0)\n" +
-            "mu = mt - ma\n" +
-            "# Disk\n" +
-            "du = shutil.disk_usage('/')\n" +
-            "# Temp\n" +
-            "temp = 0\n" +
-            "for p in sorted(glob.glob('/sys/class/thermal/thermal_zone*/temp')):\n" +
+        command: ["python3", "-u", "-c",
+            "import json, os, shutil, socket, platform, glob, time\n" +
+            "host = socket.gethostname()\n" +
+            "kern = platform.release()\n" +
+            "tz_paths = sorted(glob.glob('/sys/class/thermal/thermal_zone*/temp'))\n" +
+            "tick = 0\n" +
+            "du_u, du_d = 0.0, '0 / 0 GB'\n" +
+            "while True:\n" +
             "  try:\n" +
-            "    v = int(open(p).read().strip()) // 1000\n" +
-            "    if 20 <= v <= 110: temp = max(temp, v)\n" +
-            "  except: pass\n" +
-            "# Uptime\n" +
-            "up = int(float(open('/proc/uptime').read().split()[0]))\n" +
-            "h, m = divmod(up // 60, 60)\n" +
-            "up_s = f'{h}h {m}m' if h > 0 else f'{m}m'\n" +
-            "print(json.dumps({'ct':cpu_total,'ci':cpu_idle,'ru':mu/mt,'rd':f'{mu/1048576:.1f} / {mt/1048576:.0f} GB','du':du.used/du.total,'dd':f'{du.used/1e9:.0f} / {du.total/1e9:.0f} GB','temp':temp,'up':up_s,'host':socket.gethostname(),'kern':platform.release()}))"
+            "    with open('/proc/stat') as f:\n" +
+            "      c = list(map(int, f.readline().split()[1:]))\n" +
+            "    cpu_total = sum(c); cpu_idle = c[3] + (c[4] if len(c)>4 else 0)\n" +
+            "    mt, ma = 1, 0\n" +
+            "    with open('/proc/meminfo') as f:\n" +
+            "      for l in f:\n" +
+            "        if l.startswith('MemTotal:'): mt = int(l.split()[1])\n" +
+            "        elif l.startswith('MemAvailable:'): ma = int(l.split()[1]); break\n" +
+            "    mu = max(0, mt - ma)\n" +
+            "    if tick % 20 == 0:\n" +
+            "      du = shutil.disk_usage('/')\n" +
+            "      du_u = du.used / du.total\n" +
+            "      du_d = f'{du.used/1e9:.0f} / {du.total/1e9:.0f} GB'\n" +
+            "    temp = 0\n" +
+            "    for p in tz_paths:\n" +
+            "      try:\n" +
+            "        with open(p) as f: v = int(f.read().strip()) // 1000\n" +
+            "        if 20 <= v <= 110: temp = max(temp, v)\n" +
+            "      except Exception: pass\n" +
+            "    with open('/proc/uptime') as f:\n" +
+            "      up = int(float(f.read().split()[0]))\n" +
+            "    h, m = divmod(up // 60, 60)\n" +
+            "    up_s = f'{h}h {m}m' if h > 0 else f'{m}m'\n" +
+            "    payload = {'ct':cpu_total,'ci':cpu_idle,'ru':mu/mt,'rd':f'{mu/1048576:.1f} / {mt/1048576:.0f} GB','du':du_u,'dd':du_d,'temp':temp,'up':up_s}\n" +
+            "    if tick == 0:\n" +
+            "      payload['host'] = host; payload['kern'] = kern\n" +
+            "    print(json.dumps(payload), flush=True)\n" +
+            "  except Exception: pass\n" +
+            "  tick += 1\n" +
+            "  time.sleep(3.0)\n"
         ]
         running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
+        stdout: SplitParser {
+            onRead: line => {
                 try {
-                    const d = JSON.parse(text.trim());
+                    const d = JSON.parse(line.trim());
                     if (root._prevCpuTotal > 0) {
                         const dt = d.ct - root._prevCpuTotal;
                         const di = d.ci - root._prevCpuIdle;
@@ -332,64 +356,103 @@ Singleton {
                     root.diskDetail = d.dd || "";
                     root.cpuTemp = d.temp || 0;
                     root.uptimeText = d.up || "0m";
-                    root.hostName = d.host || "fedora";
-                    root.kernelVersion = d.kern || "";
+                    if (d.host) root.hostName = d.host;
+                    if (d.kern) root.kernelVersion = d.kern;
                 } catch (e) {}
             }
         }
+        onExited: telemetryRestartTimer.restart()
     }
 
     Timer {
-        interval: 3000
-        running: true
-        repeat: true
-        onTriggered: telemetryProc.running = true
+        id: telemetryRestartTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            if (!telemetryProc.running) telemetryProc.running = true;
+        }
     }
 
-    // Network SSID & signal poll
+    // Event-driven Network SSID & signal monitor (`nmcli monitor` + 60s signal refresh + `--rescan no`)
     Process {
         id: netProc
-        command: ["python3", "-c",
-            "import subprocess, json\n" +
-            "ssid, sig, eth = '', 0, False\n" +
+        stdinEnabled: true
+        command: ["python3", "-u", "-c",
+            "import subprocess, json, select, sys, time\n" +
+            "def query():\n" +
+            "  ssid, sig, eth = '', 0, False\n" +
+            "  try:\n" +
+            "    d_out = subprocess.check_output(['nmcli', '-t', '-f', 'TYPE,STATE', 'dev'], text=True, timeout=3)\n" +
+            "    wifi_conn = False\n" +
+            "    for line in d_out.splitlines():\n" +
+            "      if line.startswith('ethernet:connected'): eth = True\n" +
+            "      elif line.startswith('wifi:connected'): wifi_conn = True\n" +
+            "    if wifi_conn:\n" +
+            "      out = subprocess.check_output(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL', 'dev', 'wifi', 'list', '--rescan', 'no'], text=True, timeout=3)\n" +
+            "      for line in out.splitlines():\n" +
+            "        if line.startswith('yes:'):\n" +
+            "          parts = line.rsplit(':', 1)\n" +
+            "          sig = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else 0\n" +
+            "          ssid = parts[0][4:].replace('\\\\:', ':') if len(parts) >= 1 else ''\n" +
+            "          break\n" +
+            "  except Exception: pass\n" +
+            "  print(json.dumps({'ssid':ssid,'sig':sig,'eth':eth}), flush=True)\n" +
+            "query()\n" +
+            "mon = None\n" +
             "try:\n" +
-            "  out = subprocess.check_output(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL', 'dev', 'wifi'], text=True, timeout=3)\n" +
-            "  for line in out.splitlines():\n" +
-            "    if line.startswith('yes:'):\n" +
-            "      parts = line.split(':')\n" +
-            "      ssid = parts[1] if len(parts)>1 else ''\n" +
-            "      sig = int(parts[2]) if len(parts)>2 and parts[2].isdigit() else 0\n" +
-            "      break\n" +
-            "  d_out = subprocess.check_output(['nmcli', '-t', '-f', 'TYPE,STATE', 'dev'], text=True, timeout=3)\n" +
-            "  for line in d_out.splitlines():\n" +
-            "    if line.startswith('ethernet:connected'): eth = True\n" +
+            "  mon = subprocess.Popen(['nmcli', 'monitor'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)\n" +
             "except Exception: pass\n" +
-            "print(json.dumps({'ssid':ssid,'sig':sig,'eth':eth}))"
+            "fds = [sys.stdin] + ([mon.stdout] if mon and mon.stdout else [])\n" +
+            "while True:\n" +
+            "  r, _, _ = select.select(fds, [], [], 60.0)\n" +
+            "  if r:\n" +
+            "    for fd in r:\n" +
+            "      line = fd.readline()\n" +
+            "      if line == '':\n" +
+            "        if fd is sys.stdin: sys.exit(0)\n" +
+            "        fds = [sys.stdin]\n" +
+            "    # Drain bursty nmcli monitor lines before querying once\n" +
+            "    time.sleep(0.35)\n" +
+            "    while True:\n" +
+            "      r2, _, _ = select.select(fds, [], [], 0.0)\n" +
+            "      if not r2: break\n" +
+            "      for fd in r2:\n" +
+            "        if fd.readline() == '' and fd is sys.stdin: sys.exit(0)\n" +
+            "  query()\n"
         ]
         running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
+        stdout: SplitParser {
+            onRead: line => {
                 try {
-                    const d = JSON.parse(text.trim());
+                    const d = JSON.parse(line.trim());
                     root.wifiSsid = d.ssid || "";
                     root.wifiSignal = d.sig || 0;
                     root.ethernetConnected = !!d.eth;
                 } catch (e) {}
             }
         }
+        onExited: netRestartTimer.restart()
     }
 
     Timer {
-        id: netPollTimer
-        interval: 8000
-        running: true
-        repeat: true
-        onTriggered: netProc.running = true
+        id: netRestartTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            if (!netProc.running) netProc.running = true;
+        }
     }
 
-    // Weather Widget Data (wttr.in JSON, graceful offline fallback)
+    Connections {
+        target: ShellState
+        function onActivePopoverChanged() {
+            if (ShellState.activePopover === "control") root.refreshNetwork();
+        }
+    }
+
+    // Weather Widget Data (wttr.in JSON via native QML XMLHttpRequest — zero python3 forks)
     property bool weatherLoaded: false
-    readonly property bool weatherLoading: weatherProc.running
+    property bool weatherLoading: false
     property string weatherTemp: "--"
     property string weatherFeels: "--"
     property string weatherDesc: "Loading sky..."
@@ -407,10 +470,88 @@ Singleton {
     property string weatherUpdated: ""
     property var weatherForecast: []
     property string weatherIcon: "partly_cloudy_day"
+    property var _weatherXhr: null
+
+    function _formatIsoWeekday(isoDate) {
+        if (!isoDate || typeof isoDate !== "string") return "";
+        const parts = isoDate.split("-");
+        if (parts.length !== 3) return isoDate;
+        const dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        return isNaN(dt.getTime()) ? isoDate : Qt.formatDate(dt, "ddd");
+    }
 
     function refreshWeather() {
-        if (weatherProc.running) return;
-        weatherProc.running = true;
+        if (weatherLoading) return;
+        weatherLoading = true;
+        const xhr = new XMLHttpRequest();
+        _weatherXhr = xhr;
+        weatherTimeoutTimer.restart();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            if (_weatherXhr !== xhr) return;
+            _weatherXhr = null;
+            weatherTimeoutTimer.stop();
+            weatherLoading = false;
+            try {
+                if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
+                    const data = JSON.parse(xhr.responseText);
+                    const cur = (data.current_condition && data.current_condition[0]) ? data.current_condition[0] : null;
+                    if (!cur) throw new Error("missing current_condition");
+                    const area = (data.nearest_area && data.nearest_area[0]) ? data.nearest_area[0] : {};
+                    const city = (area.areaName && area.areaName[0] && area.areaName[0].value) ? area.areaName[0].value : "Local";
+                    const region = (area.region && area.region[0] && area.region[0].value)
+                        ? area.region[0].value
+                        : ((area.country && area.country[0] && area.country[0].value) ? area.country[0].value : "");
+                    const days = Array.isArray(data.weather) ? data.weather : [];
+                    const d0 = days.length > 0 ? days[0] : {};
+                    const astro = (d0.astronomy && d0.astronomy[0]) ? d0.astronomy[0] : {};
+                    const windSpd = cur.windspeedKmph !== undefined ? String(cur.windspeedKmph) : "--";
+                    const windDir = cur.winddir16Point || "";
+
+                    root.weatherLoaded = true;
+                    root.weatherTemp = (cur.temp_C !== undefined ? cur.temp_C : "--") + "°";
+                    root.weatherFeels = (cur.FeelsLikeC !== undefined ? cur.FeelsLikeC : "--") + "°";
+                    root.weatherDesc = (cur.weatherDesc && cur.weatherDesc[0] && cur.weatherDesc[0].value) ? cur.weatherDesc[0].value : "Clear";
+                    root.weatherHumidity = (cur.humidity !== undefined ? cur.humidity : "--") + "%";
+                    root.weatherCity = city;
+                    root.weatherRegion = region;
+                    root.weatherWind = windSpd + " km/h" + (windDir ? (" " + windDir) : "");
+                    root.weatherUv = cur.uvIndex !== undefined ? String(cur.uvIndex) : "--";
+                    root.weatherVisibility = (cur.visibility !== undefined ? cur.visibility : "--") + " km";
+                    root.weatherPressure = (cur.pressure !== undefined ? cur.pressure : "--") + " hPa";
+                    root.weatherHigh = (d0.maxtempC !== undefined && d0.maxtempC !== "--") ? (d0.maxtempC + "°") : "--";
+                    root.weatherLow = (d0.mintempC !== undefined && d0.mintempC !== "--") ? (d0.mintempC + "°") : "--";
+                    root.weatherSunrise = astro.sunrise || "--";
+                    root.weatherSunset = astro.sunset || "--";
+                    root.weatherIcon = root.mapWeatherCode(cur.weatherCode || "116");
+                    root.weatherUpdated = Qt.formatTime(root.now, "HH:mm");
+
+                    const fc = [];
+                    const count = Math.min(3, days.length);
+                    for (let i = 0; i < count; i++) {
+                        const d = days[i] || {};
+                        const hrs = Array.isArray(d.hourly) ? d.hourly : [];
+                        const mid = hrs.length > 0 ? hrs[Math.min(4, hrs.length - 1)] : {};
+                        const lbl = (i === 0) ? "Today" : ((i === 1) ? "Tomorrow" : root._formatIsoWeekday(d.date));
+                        fc.push({
+                            label: lbl,
+                            high: (d.maxtempC !== undefined && d.maxtempC !== "--") ? (d.maxtempC + "°") : "--",
+                            low: (d.mintempC !== undefined && d.mintempC !== "--") ? (d.mintempC + "°") : "--",
+                            icon: root.mapWeatherCode(mid.weatherCode || cur.weatherCode || "116"),
+                            desc: (mid.weatherDesc && mid.weatherDesc[0] && mid.weatherDesc[0].value) ? mid.weatherDesc[0].value : ""
+                        });
+                    }
+                    root.weatherForecast = fc;
+                } else if (!root.weatherLoaded) {
+                    root.weatherDesc = "Offline";
+                }
+            } catch (e) {
+                if (!root.weatherLoaded) root.weatherDesc = "Offline";
+            }
+        };
+        xhr.open("GET", "https://wttr.in/?format=j1");
+        xhr.setRequestHeader("User-Agent", "curl/8.0");
+        xhr.send();
     }
 
     function mapWeatherCode(code) {
@@ -425,71 +566,17 @@ Singleton {
         return "partly_cloudy_day";
     }
 
-    Process {
-        id: weatherProc
-        command: ["python3", "-c",
-            "import urllib.request, json, datetime\n" +
-            "try:\n" +
-            "  req = urllib.request.Request('https://wttr.in/?format=j1', headers={'User-Agent': 'curl/8.0'})\n" +
-            "  data = json.loads(urllib.request.urlopen(req, timeout=6).read().decode())\n" +
-            "  cur = data['current_condition'][0]\n" +
-            "  area = data.get('nearest_area', [{}])[0]\n" +
-            "  city = (area.get('areaName', [{}])[0].get('value') or 'Local')\n" +
-            "  region = (area.get('region', [{}])[0].get('value') or area.get('country', [{}])[0].get('value') or '')\n" +
-            "  days = data.get('weather', [])\n" +
-            "  d0 = days[0] if days else {}\n" +
-            "  astro = (d0.get('astronomy') or [{}])[0]\n" +
-            "  fc = []\n" +
-            "  for i, d in enumerate(days[:3]):\n" +
-            "    hrs = d.get('hourly') or []\n" +
-            "    mid = hrs[min(4, len(hrs)-1)] if hrs else {}\n" +
-            "    lbl = 'Today' if i == 0 else ('Tomorrow' if i == 1 else d.get('date', ''))\n" +
-            "    if i >= 2 and d.get('date'):\n" +
-            "      try: lbl = datetime.date.fromisoformat(d['date']).strftime('%a')\n" +
-            "      except Exception: pass\n" +
-            "    fc.append({'label': lbl, 'high': d.get('maxtempC', '--'), 'low': d.get('mintempC', '--'), 'code': mid.get('weatherCode', cur.get('weatherCode', '116')), 'desc': (mid.get('weatherDesc') or [{}])[0].get('value', '')})\n" +
-            "  wind_spd = cur.get('windspeedKmph', '--')\n" +
-            "  wind_dir = cur.get('winddir16Point', '')\n" +
-            "  print(json.dumps({'ok':True,'temp':cur.get('temp_C','--'),'feels':cur.get('FeelsLikeC','--'),'desc':cur.get('weatherDesc',[{}])[0].get('value','Clear'),'hum':cur.get('humidity','--'),'code':cur.get('weatherCode','116'),'city':city,'region':region,'wind':(wind_spd + ' km/h' + (' ' + wind_dir if wind_dir else '')),'uv':cur.get('uvIndex','--'),'vis':cur.get('visibility','--') + ' km','press':cur.get('pressure','--') + ' hPa','high':d0.get('maxtempC','--'),'low':d0.get('mintempC','--'),'sunrise':astro.get('sunrise','--'),'sunset':astro.get('sunset','--'),'forecast':fc}))\n" +
-            "except Exception:\n" +
-            "  print(json.dumps({'ok':False}))"
-        ]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const d = JSON.parse(text.trim());
-                    if (d.ok) {
-                        root.weatherLoaded = true;
-                        root.weatherTemp = d.temp + "°";
-                        root.weatherFeels = d.feels + "°";
-                        root.weatherDesc = d.desc;
-                        root.weatherHumidity = d.hum + "%";
-                        root.weatherCity = d.city;
-                        root.weatherRegion = d.region || "";
-                        root.weatherWind = d.wind || "--";
-                        root.weatherUv = d.uv !== undefined ? String(d.uv) : "--";
-                        root.weatherVisibility = d.vis || "--";
-                        root.weatherPressure = d.press || "--";
-                        root.weatherHigh = (d.high !== undefined && d.high !== "--") ? (d.high + "°") : "--";
-                        root.weatherLow = (d.low !== undefined && d.low !== "--") ? (d.low + "°") : "--";
-                        root.weatherSunrise = d.sunrise || "--";
-                        root.weatherSunset = d.sunset || "--";
-                        root.weatherIcon = root.mapWeatherCode(d.code);
-                        root.weatherUpdated = Qt.formatTime(root.now, "HH:mm");
-                        const fc = Array.isArray(d.forecast) ? d.forecast.map(item => ({
-                            label: item.label || "",
-                            high: (item.high !== undefined && item.high !== "--") ? (item.high + "°") : "--",
-                            low: (item.low !== undefined && item.low !== "--") ? (item.low + "°") : "--",
-                            icon: root.mapWeatherCode(item.code),
-                            desc: item.desc || ""
-                        })) : [];
-                        root.weatherForecast = fc;
-                    } else if (!root.weatherLoaded) {
-                        root.weatherDesc = "Offline";
-                    }
-                } catch (e) {}
+    Timer {
+        id: weatherTimeoutTimer
+        interval: 7000
+        repeat: false
+        onTriggered: {
+            if (root._weatherXhr) {
+                try { root._weatherXhr.abort(); } catch (e) {}
+                root._weatherXhr = null;
             }
+            root.weatherLoading = false;
+            if (!root.weatherLoaded) root.weatherDesc = "Offline";
         }
     }
 
@@ -497,8 +584,10 @@ Singleton {
         interval: 1200000 // 20 mins
         running: true
         repeat: true
-        onTriggered: weatherProc.running = true
+        onTriggered: root.refreshWeather()
     }
+
+    Component.onCompleted: root.refreshWeather()
 
     // Antigravity Gemini Quota Data (`agy usage --json`)
     property bool agyQuotaLoaded: false
@@ -510,8 +599,7 @@ Singleton {
     property real geminiWeeklyResetMs: 0
     readonly property real geminiWeeklyPace: {
         if (!geminiWeeklyResetMs || geminiWeeklyResetMs <= 0) return -1;
-        const nowMinMs = Math.floor(now.getTime() / 60000) * 60000;
-        const diffMs = geminiWeeklyResetMs - nowMinMs;
+        const diffMs = geminiWeeklyResetMs - root.nowMinuteMs;
         return Math.max(0, Math.min(1, diffMs / 604800000.0));
     }
     property real gemini5hFraction: 0.0
@@ -528,7 +616,7 @@ Singleton {
         if (!resetMs || resetMs <= 0) {
             return fraction >= 0.995 ? "Full" : "—";
         }
-        const diffSec = Math.floor((resetMs - root.now.getTime()) / 1000);
+        const diffSec = Math.floor((resetMs - root.nowMinuteMs) / 1000);
         if (diffSec <= 0) return "Now";
         const days = Math.floor(diffSec / 86400);
         const hours = Math.floor((diffSec % 86400) / 3600);

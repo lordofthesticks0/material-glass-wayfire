@@ -12,7 +12,7 @@ Related docs:
 
 ## 1. `bin/wf-ipc`
 
-- **Language:** Python 3 (`#!/usr/bin/env python3`), zero external dependencies (stdlib only: `glob`, `json`, `os`, `socket`, `struct`, `sys`).
+- **Language:** Python 3 (`#!/usr/bin/env python3`), zero external dependencies (stdlib only: `glob`, `json`, `os`, `select`, `socket`, `struct`, `sys`, `time`).
 - **Purpose:** Lightweight Wayfire UNIX socket IPC client for Quickshell and `wf-touchpad-gestures`.
 - **Symlink:** `~/.local/bin/wf-ipc`
 
@@ -32,7 +32,7 @@ Related docs:
 | Command | Wayfire IPC Method & Payload | Stdout | Exit Codes |
 |---|---|---|---|
 | `wf-ipc state` | `window-rules/get-focused-output` + `window-rules/list-views` | Single JSON state snapshot (see schema below) | `0` (also `0` with `connected: false` if no socket), `1` on exception |
-| `wf-ipc watch` | Prints initial `state`, then opens a 2nd socket subscribing to `window-rules/events/watch` for: `wset-workspace-changed`, `view-focused`, `view-mapped`, `view-unmapped`, `view-title-changed`, `view-minimized`. Re-queries state on each event. | Streaming newline-delimited JSON snapshots (flushed immediately) | `0` when stream closes or no socket, `1` on exception |
+| `wf-ipc watch` | Prints initial `state`, then opens a 2nd socket subscribing to `window-rules/events/watch` for: `wset-workspace-changed`, `view-focused`, `view-mapped`, `view-unmapped`, `view-title-changed`, `view-minimized`. Multiplexes `ev.sock` and `sys.stdin` (when non-TTY) via `select.select`: accepts newline-delimited commands (`ws`, `vwidth`, `expo`, `scale`, `scale-all`, `focus`, `close`, `set-opt`, `state`) directly over the already-open query socket (`dispatch_command`), coalesces rapid compositor event bursts over `18ms` (capped at `45ms`), and deduplicates identical JSON snapshots before flushing. | Streaming newline-delimited JSON snapshots (flushed immediately) | `0` when stream closes or no socket, `1` on exception |
 | `wf-ipc ws <x> [y=0]` | Queries focused output ID, then `vswitch/set-workspace` `{"x": x, "y": y, "output-id": out_id}` | Raw Wayfire JSON reply | `0`, `1` on missing socket/error |
 | `wf-ipc vwidth <n>` | Clamps `n` to `1..12`, calls `wayfire/set-config-options` `{"core/vwidth": str(n)}` | Updated JSON state snapshot (flushed) | `0`, `1` |
 | `wf-ipc expo` | `expo/toggle` `{}` | Raw Wayfire JSON reply | `0`, `1` |
@@ -75,38 +75,39 @@ Missing/unknown command prints usage to stderr and exits `2`. Errors print `{"co
 - **Default `grid_width`:** If missing from Wayfire response, `query_state` defaults `grid_width` to `4` (and `grid_height` to `1`).
 
 ### Callers
-- `WayfireService.qml`: `watch`, `ws`, `vwidth`, `expo`, `scale`, `scale-all`, `focus`, `close`.
-- `bin/wf-touchpad-gestures`: `scale-all`.
+- `WayfireService.qml`: bidirectional `watch` (plus fallback standalone `ws`, `vwidth`, `expo`, `scale`, `scale-all`, `focus`, `close`).
 
 ---
 
 ## 2. `bin/wf-wallpaper`
 
 - **Language:** Bash (`#!/usr/bin/env bash`, `set -euo pipefail`).
-- **Dependencies:** `swaybg`, `pgrep`, `find`.
-- **State file:** `~/.local/state/material-glass/wallpaper`.
+- **Dependencies:** `swaybg`, `pgrep`, `find`, `python3` (for reading `shell.json` mode/schedule).
+- **State files (`~/.local/state/material-glass/`):**
+  - `wallpaper-dark` — dark mode wallpaper path (migrates from legacy `wallpaper` if missing; fallback `~/Pictures/Wallpapers/unika.png`, else first image found).
+  - `wallpaper-light` — light mode wallpaper path (fallback `~/Pictures/Wallpapers/strivemay.png`, else 2nd sorted image in `~/Pictures/Wallpapers`, else dark default).
+  - `wallpaper` — always mirrors the active mode's wallpaper path for backwards compatibility.
 - **Symlink:** `~/.local/bin/wf-wallpaper`.
 
-### Default Wallpaper Resolution
-1. `~/Pictures/Wallpapers/unika.png` if it exists.
-2. Otherwise, first `.png`/`.jpg`/`.jpeg`/`.webp` file found (up to `-maxdepth 2`) in `~/Pictures/Wallpapers` or `/usr/share/backgrounds/gnome`.
+### Mode Resolution (`active_mode_from_config`)
+Parses `~/.config/material-glass/shell.json` (stripping `//`/`/* */` comments). If `theme.autoSchedule.enabled` is `true`, evaluates local time against `lightStart` (default `07:00`) and `darkStart` (default `19:00`), supporting both daytime (`lightStart < darkStart`) and overnight (`lightStart > darkStart`) ranges. Otherwise uses `theme.mode` (default `"dark"`).
 
 ### Usage & Subcommands
 | Invocation | Behavior | Exit Code |
 |---|---|---|
-| `wf-wallpaper restore` (or no args) | Reads `$STATE_FILE` (falls back to default if missing/invalid), writes resolved path back, swaps `swaybg`. | `0` (silent no-op if no valid image found) |
-| `wf-wallpaper current` | Prints `$STATE_FILE` contents if file exists, else default path. Does **not** touch `swaybg`. | `0` |
-| `wf-wallpaper <path>` | Validates `[ -f "$WP" ]` (else prints `File not found: ...` to stderr and exits `1`), writes path to `$STATE_FILE`, swaps `swaybg`. | `0` / `1` |
+| `wf-wallpaper restore [dark\|light]` (or no args) | Resolves mode (or explicit arg) and its wallpaper file, writes `wallpaper-<mode>` & `wallpaper`. Uses `qs -c material-glass ipc call shell setWallpaperForMode <mode> <path>` if `qs` is already running, else swaps `swaybg` (boot fallback before Quickshell paints `WallpaperLayer`, which then stops `swaybg` after first paint). | `0` (silent no-op if no valid image found) |
+| `wf-wallpaper current [dark\|light]` | Prints resolved path for requested (or active) mode without touching `swaybg`. | `0` |
+| `wf-wallpaper set [--mode dark\|light] [--state-only] <path>` | Validates `[ -f "$WP" ]`, writes `wallpaper-<mode>` (and `wallpaper` if mode matches active mode). Unless `--state-only`, triggers `qs -c material-glass ipc call shell setWallpaperForMode <mode> <path>` for smooth crossfade if `qs` is running, else falls back to `swaybg`. | `0` / `1` |
+| `wf-wallpaper <path>` | Backwards-compatible shorthand for setting the active mode's wallpaper (uses Quickshell IPC crossfade when `qs` is running, else `swaybg`). | `0` / `1` |
 
-### Smooth `swaybg` Swap
+### Smooth `swaybg` Swap (boot / non-Quickshell fallback)
 1. Saves existing PIDs via `pgrep -x swaybg`.
 2. Launches `swaybg -i "$WP" -m fill >/dev/null 2>&1 &` and `disown`.
 3. Sleeps `0.25s` so the new frame is mapped before killing old PIDs (prevents black flash).
-4. **Does NOT call Quickshell IPC** — when invoked from Quickshell (`ShellState.setWallpaper`), Quickshell already updated `currentWallpaper` before spawning `wf-wallpaper`.
 
 ### Callers
 - `config/wayfire.ini` `[autostart] 02_wallpaper`: `wf-wallpaper restore`.
-- `ShellState.qml`: `wf-wallpaper current` (startup) and `wf-wallpaper <path>` (wallpaper picker / IPC `setWallpaper`).
+- `ShellState.qml`: `wf-wallpaper current dark|light` (startup fallback) and `wf-wallpaper set --mode <mode> --state-only <path>` (wallpaper picker / IPC).
 
 ---
 
@@ -129,22 +130,21 @@ After capture:
 2. Sends notification: `notify-send -a "Screenshot" -i "$FILE" "Screenshot Captured" "Saved to ~/Pictures/Screenshots and copied to clipboard."`.
 
 ### Callers
-- `config/wayfire.ini` `[command]`: `Print` / `Super+Shift+S` / `Super+Shift+4` (`area`); `Shift+Print` / `Super+Shift+3` (`full`).
+- `config/wayfire.ini` `[command]`: `Print` / `Super+Shift+S` / `Super+Shift+4` (`area`); `Super+Print` / `Shift+Print` / `Super+Shift+3` (`full`).
 - `SpotlightOverlay.qml`, `ControlCenter.qml`, `DesktopWidgets.qml` (`area`).
 
 ---
 
 ## 4. `bin/wf-touchpad-gestures`
 
-- **Language:** Python 3 (`#!/usr/bin/env python3`), stdlib only (`os`, `pty`, `re`, `shutil`, `subprocess`, `sys`, `time`).
-- **Dependencies:** `libinput` (`libinput debug-events`), `~/.local/bin/wf-ipc`.
+- **Language:** Python 3 (`#!/usr/bin/env python3`), stdlib only (`glob`, `json`, `os`, `pty`, `re`, `shutil`, `socket`, `struct`, `subprocess`, `sys`, `time`).
+- **Dependencies:** `libinput` (`libinput debug-events`), Wayfire UNIX IPC socket (`WAYFIRE_SOCKET` / `$XDG_RUNTIME_DIR/wayfire-wayland-*.socket`).
 - **Permission requirement:** Read access to `/dev/input/event*` — user must belong to the `input` group (`sudo usermod -aG input "$USER"`, then re-login).
 - **Symlink:** `~/.local/bin/wf-touchpad-gestures`.
 
 ### Constants & Parser
 | Constant | Value | Meaning |
 |---|---|---|
-| `WF_IPC` | `~/.local/bin/wf-ipc` | Invoked as `[WF_IPC, "scale-all"]` |
 | `SWIPE_DY_THRESHOLD` | `18.0` | Minimum upward vertical delta (`acc_y <= -18.0`) |
 | `VERTICAL_RATIO` | `1.35` | Requires `abs(acc_y) > abs(acc_x) * 1.35` (avoids horizontal workspace swipes) |
 | `COOLDOWN_SEC` | `0.45` | Minimum monotonic seconds between triggers |
@@ -155,7 +155,7 @@ Spawns `libinput debug-events` attached to a `pty.openpty()` slave FD so `libinp
 
 ### Gesture State Machine
 - `GESTURE_SWIPE_BEGIN`: resets `acc_x = 0`, `acc_y = 0`, `last_fingers = 0`, `fired = False`.
-- `GESTURE_SWIPE_UPDATE`: ignores if regex fails, `fingers != 3`, or `fired == True`. Accumulates `dx`, `dy`. When `acc_y <= -18.0`, `abs(acc_y) > abs(acc_x) * 1.35`, and cooldown elapsed -> sets `fired = True`, updates `last_fire`, fires `wf-ipc scale-all` via non-blocking `Popen`, logs trigger to stdout.
+- `GESTURE_SWIPE_UPDATE`: ignores if regex fails, `fingers != 3`, or `fired == True`. Accumulates `dx`, `dy`. When `acc_y <= -18.0`, `abs(acc_y) > abs(acc_x) * 1.35`, and cooldown elapsed -> sets `fired = True`, updates `last_fire`, sends a pre-encoded `scale/toggle_all` frame directly over the cached Wayfire `AF_UNIX` socket in-process (zero subprocess forks; re-discovers socket on error), logs trigger to stdout.
 - `GESTURE_SWIPE_END`: logs non-trigger summary if `last_fingers == 3 and not fired`, then resets state.
 - Exits `1` if `libinput` is missing; otherwise terminates child on `KeyboardInterrupt`/`OSError` and returns `proc.wait()`.
 
@@ -172,12 +172,12 @@ Spawns `libinput debug-events` attached to a `pty.openpty()` slave FD so `libinp
 - **State & Cache:**
   - `~/.local/state/material-glass/theme.json` — last applied palette JSON (atomic write).
   - `~/.cache/material-glass/art/` — cached remote `http(s)://` album art downloads (SHA-256 keyed, pruned to newest 32 files).
-  - `~/.cache/material-glass/palettes/` — cached extracted Material 3 palettes keyed by `(image_identity, mode, scheme_type)` (pruned to newest 64 files).
+  - `~/.cache/material-glass/palettes/` — cached extracted dual-mode (`dark` + `light`) Material 3 palettes keyed by `v2:<image_identity>:<scheme_type>` (pruned to newest 64 files).
 
 ### Subcommands & Flags
 | Command | Behavior | Stdout | Exit Codes |
 |---|---|---|---|
-| `wf-theme apply <target> [--source album\|wallpaper] [--type <scheme>] [--mode dark\|light] [--no-system]` | Resolves `<target>` (local path, `file://` URI, or `http(s)://` URL), extracts 34 Material 3 color tokens via `matugen image <path> -m <mode> -t <type> --source-color-index 0 --dry-run -j hex` (or `materialyoucolor` fallback), computes closest GNOME accent enum, and unless `--no-system` is passed, applies system-wide. | Compact JSON `{ ok, backend, source, image, schemeType, mode, gnomeAccent, colors }` | `0` on success, `1` on error (`{"ok": false, "error": "..."}`) |
+| `wf-theme apply <target> [--source album\|wallpaper] [--type <scheme>] [--mode dark\|light] [--no-system]` | Resolves `<target>` (local path, `file://` URI, or `http(s)://` URL), extracts both `dark` and `light` 34-token Material 3 palettes in one `matugen image <path> -m <mode> -t <type> --source-color-index 0 --dry-run -j hex` call (or single-quantization `materialyoucolor` fallback), resolves the opposite mode's palette from `~/.local/state/material-glass/wallpaper-<other_mode>` when `--source wallpaper` and configured, computes closest GNOME accent enum, and unless `--no-system` is passed, applies system-wide. | Compact JSON `{ ok, backend, source, image, schemeType, mode, gnomeAccent, colors, palettes: { dark, light } }` | `0` on success, `1` on error (`{"ok": false, "error": "..."}`) |
 | `wf-theme current` | Prints `~/.local/state/material-glass/theme.json` if present, else `{"ok": false}`. | JSON | `0` |
 
 Missing/unknown subcommand prints usage to stderr and exits `2`.
@@ -187,9 +187,11 @@ Missing/unknown subcommand prints usage to stderr and exits `2`.
 
 ### System-Wide Application Targets (when `--no-system` is omitted)
 1. **State:** Atomically writes `~/.local/state/material-glass/theme.json`.
-2. **GTK 4 & GTK 3 CSS:** Writes Material 3 `@define-color` rules into `~/.config/gtk-4.0/colors.css` and `~/.config/gtk-3.0/colors.css`, and ensures `@import 'colors.css';` is present in each `gtk.css` without clobbering existing user CSS.
-3. **GNOME / libadwaita Accent:** Maps `primary` HSL hue/saturation to GNOME's `org.gnome.desktop.interface accent-color` enum (`slate`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`) and updates via `gsettings set` only when changed.
-4. **Wayfire Live In-Memory Colors:** Sends a single `wayfire/set-config-options` IPC request over the Wayfire UNIX socket updating `decoration/active_color` (`surface_container_low` + `f2`), `decoration/inactive_color` (`surface_container_lowest` + `e6`), `decoration/font_color` (`on_surface` + `ff`), `expo/background` (`surface_container_lowest` + `ee`), `scale/bg_color` (`surface_container_lowest` + `cc`), `scale/text_color` (`on_surface` + `ff`), `scale-title-filter/bg_color` (`surface_container_low` + `ee`), and `scale-title-filter/text_color` (`on_surface` + `ff`). Updates Wayfire in memory only (does **not** modify `config/wayfire.ini` on disk).
+2. **GTK 4 / libadwaita CSS (live light/dark switching):** Writes light Material 3 `@define-color` rules at top level and dark Material 3 `@define-color` rules inside `@media (prefers-color-scheme: dark) { ... }` into `~/.config/gtk-4.0/colors.css`, and ensures `@import 'colors.css';` is present in `~/.config/gtk-4.0/gtk.css` without clobbering existing user CSS. Because GTK 4.22 / libadwaita 1.9 re-evaluates `@media (prefers-color-scheme: dark)` live on `xdg-desktop-portal` `SettingChanged`, already-running GTK 4 / libadwaita apps switch immediately without restart.
+3. **GTK 3 switchable user themes:** Generates two complete GTK 3 themes under `~/.local/share/themes/Material-Glass/` (importing `resource:///org/gtk/libgtk/theme/Adwaita/gtk.css` + Material 3 light tokens and `.background`/`headerbar`/`.view` rules) and `~/.local/share/themes/Material-Glass-dark/` (importing `Adwaita/gtk-dark.css` + Material 3 dark tokens), and replaces `~/.config/gtk-3.0/colors.css` with a benign comment stub so user-priority CSS never blocks live `gtk-theme` swaps in running GTK 3 or Qt (`QT_QPA_PLATFORMTHEME=gtk3`) apps.
+4. **GTK 3 & GTK 4 `settings.ini`:** Uses `configparser.RawConfigParser` (case-preserving, keeping existing user keys) to strip `gtk-application-prefer-dark-theme` from both files (which otherwise locks running GTK 3 apps in dark mode and triggers libadwaita's unsupported warning / blocks plain GTK 4 portal switching). Sets `gtk-theme-name` (`Material-Glass` light / `Material-Glass-dark` dark) in `~/.config/gtk-3.0/settings.ini`, and strips `gtk-theme-name` from `~/.config/gtk-4.0/settings.ini` (removing the file if now empty).
+5. **GNOME / libadwaita / GTK 3 / Qt (`gsettings`):** Updates `org.gnome.desktop.interface` keys only when changed: `accent-color` (mapped from `primary` HSL hue/sat), `color-scheme` (`prefer-light`/`prefer-dark`, forwarded live over `xdg-desktop-portal` as `org.freedesktop.appearance color-scheme`), and `gtk-theme` (`Material-Glass`/`Material-Glass-dark`, triggering live reloads in GTK 3 and `QT_QPA_PLATFORMTHEME=gtk3` apps).
+6. **Wayfire Live In-Memory Colors:** Sends a single `wayfire/set-config-options` IPC request over the Wayfire UNIX socket updating `decoration/active_color` (`surface_container_low` + `f2`), `decoration/inactive_color` (`surface_container_lowest` + `e6`), `decoration/font_color` (`on_surface` + `ff`), `core/background_color` (`surface_container_lowest` + `ff`), `vswipe/background` (`surface_container_lowest` + `ff`), `vswitch/background` (`surface_container_lowest` + `ff`), `expo/background` (`surface_container_lowest` + `ee`), `scale/bg_color` (`surface_container_lowest` + `cc`), `scale/text_color` (`on_surface` + `ff`), `scale-title-filter/bg_color` (`surface_container_low` + `ee`), and `scale-title-filter/text_color` (`on_surface` + `ff`). Updates Wayfire in memory only (does **not** modify `config/wayfire.ini` on disk).
 
 ### Callers
 - `Theme.qml` (`themeProc`, automatically triggered on track/play-state/wallpaper/config changes).

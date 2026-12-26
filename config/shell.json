@@ -21,8 +21,14 @@
     "maxCount": 9
   },
   "theme": {
+    "mode": "light",
+    "autoSchedule": {
+      "enabled": false,
+      "lightStart": "07:00",
+      "darkStart": "17:00"
+    },
     "dynamicFromAudio": true,
-    "schemeType": "scheme-tonal-spot",
+    "schemeType": "scheme-content",
     "applySystem": true
   }
 }

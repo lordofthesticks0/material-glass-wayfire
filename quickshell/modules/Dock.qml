@@ -29,6 +29,7 @@ PanelWindow {
 
     // Auto-hide state
     property bool dockRevealed: !ShellState.dockAutoHide
+    property bool _recapturing: false
     property int activeSlotHovers: 0
     readonly property bool menuOpen: ShellState.activePopover === "dockmenu"
 
@@ -56,6 +57,47 @@ PanelWindow {
                 hideTimer.restart();
             }
         }
+        function onCurrentWallpaperChanged() {
+            if (dockWin.dockShown) {
+                dockThemeRecapture.interval = 700;
+                dockThemeRecapture.restart();
+            }
+        }
+    }
+
+    Connections {
+        target: Theme
+        function onEffectiveModeChanged() {
+            if (dockWin.dockShown) {
+                dockThemeRecapture.interval = 750;
+                dockThemeRecapture.restart();
+            }
+        }
+        function onSystemThemeApplied(mode) {
+            if (dockWin.dockShown) {
+                dockThemeRecapture.interval = 550;
+                dockThemeRecapture.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: dockThemeRecapture
+        interval: 700
+        repeat: false
+        onTriggered: {
+            if (!dockWin.dockShown) return;
+            dockWin._recapturing = true;
+            dockBackdrop.capture(32);
+            dockRecaptureFallback.restart();
+        }
+    }
+
+    Timer {
+        id: dockRecaptureFallback
+        interval: 160
+        repeat: false
+        onTriggered: dockWin._recapturing = false
     }
 
     onPointerInsideChanged: {
@@ -63,8 +105,8 @@ PanelWindow {
         if (pointerInside) {
             hideTimer.stop();
             if (!dockRevealed) {
-                // Grab live screen BEFORE sliding the dock into view (zero feedback loop)
-                dockBackdrop.capture();
+                // Grab live screen immediately BEFORE sliding the dock into view (zero feedback loop)
+                dockBackdrop.capture(0);
                 revealDelayTimer.restart();
             }
         } else if (!menuOpen) {
@@ -80,7 +122,7 @@ PanelWindow {
 
     Timer {
         id: revealDelayTimer
-        interval: 28
+        interval: 46
         onTriggered: {
             if (!ShellState.dockAutoHide || dockWin.pointerInside) {
                 dockWin.dockRevealed = true;
@@ -105,6 +147,8 @@ PanelWindow {
         targetScreen: dockWin.targetScreen
         useScreencopy: true
         onCaptured: {
+            dockRecaptureFallback.stop();
+            dockWin._recapturing = false;
             if (dockWin.pointerInside && !dockWin.dockRevealed) {
                 revealDelayTimer.stop();
                 dockWin.dockRevealed = true;
@@ -253,13 +297,17 @@ PanelWindow {
                 width: 96
                 height: 3.5
                 radius: 2
-                color: Qt.rgba(1, 1, 1, 0.28)
+                color: Theme.indicatorMuted
                 opacity: dockWin.dockShown ? 0.0 : 1.0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
             }
         }
 
-        // Floating macOS Liquid Glass Dock Container
+        // Floating macOS Liquid Glass Dock Container (wrapped for zero-flicker recapture hide)
+        Item {
+            anchors.fill: parent
+            opacity: dockWin._recapturing ? 0.0 : 1.0
+
         GlassCard {
             id: dockPill
             anchors.horizontalCenter: parent.horizontalCenter
@@ -271,7 +319,6 @@ PanelWindow {
             color: Theme.dockBg
             borderAlpha: 0.24
             backdrop: dockBackdrop
-            surface: "dock"
             windowOffsetX: (dockBackdrop.screenW - dockWin.width) * 0.5
             windowOffsetY: dockBackdrop.screenH - dockWin.height + dockSlide.y
 
@@ -401,7 +448,7 @@ PanelWindow {
                         width: appSlot.isActive ? 14 : (appSlot.isRunning ? 5 : 0)
                         height: 3.5
                         radius: 2
-                        color: appSlot.isActive ? Theme.accent : Qt.rgba(1, 1, 1, 0.78)
+                        color: appSlot.isActive ? Theme.accent : Theme.indicatorStrong
                         visible: appSlot.isRunning
 
                         Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -530,7 +577,7 @@ PanelWindow {
                         width: modelData.activated ? 14 : 5
                         height: 3.5
                         radius: 2
-                        color: modelData.activated ? Theme.accent : Qt.rgba(1, 1, 1, 0.72)
+                        color: modelData.activated ? Theme.accent : Theme.indicatorStrong
                     }
 
                     MouseArea {
@@ -712,5 +759,6 @@ PanelWindow {
             }
         }
     }
+        }
     }
 }

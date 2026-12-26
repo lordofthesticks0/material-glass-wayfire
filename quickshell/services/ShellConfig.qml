@@ -32,6 +32,10 @@ Singleton {
     property int workspacesMaxCount: 9
 
     // Material 3 dynamic theme settings
+    property string themeMode: "dark"
+    property bool themeAutoSchedule: false
+    property string themeLightStart: "07:00"
+    property string themeDarkStart: "19:00"
     property bool themeDynamicFromAudio: true
     property string themeSchemeType: "scheme-tonal-spot"
     property bool themeApplySystem: true
@@ -58,6 +62,13 @@ Singleton {
         return (typeof v === "string") ? v : fallback;
     }
 
+    function _timeStr(v, fallback) {
+        if (typeof v !== "string") return fallback;
+        const m = v.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+        if (!m) return fallback;
+        return ("0" + m[1]).slice(-2) + ":" + m[2];
+    }
+
     function _stripJsonComments(raw) {
         return raw
             .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -75,6 +86,7 @@ Singleton {
             const media = (topBar.media && typeof topBar.media === "object") ? topBar.media : {};
             const ws = (parsed.workspaces && typeof parsed.workspaces === "object") ? parsed.workspaces : {};
             const theme = (parsed.theme && typeof parsed.theme === "object") ? parsed.theme : {};
+            const autoSched = (theme.autoSchedule && typeof theme.autoSchedule === "object") ? theme.autoSchedule : {};
 
             clockShowDate = _bool(clock.showDate, clockShowDate);
             clockDateFormat = _str(clock.dateFormat, clockDateFormat);
@@ -96,6 +108,11 @@ Singleton {
                 "scheme-fruit-salad", "scheme-monochrome", "scheme-neutral",
                 "scheme-rainbow", "scheme-tonal-spot", "scheme-vibrant", "scheme-smart"
             ];
+            const rawMode = _str(theme.mode, themeMode);
+            if (rawMode === "dark" || rawMode === "light") themeMode = rawMode;
+            themeAutoSchedule = _bool(autoSched.enabled, themeAutoSchedule);
+            themeLightStart = _timeStr(autoSched.lightStart, themeLightStart);
+            themeDarkStart = _timeStr(autoSched.darkStart, themeDarkStart);
             themeDynamicFromAudio = _bool(theme.dynamicFromAudio, themeDynamicFromAudio);
             const rawScheme = _str(theme.schemeType, themeSchemeType);
             if (validSchemes.indexOf(rawScheme) !== -1) themeSchemeType = rawScheme;
@@ -117,6 +134,12 @@ Singleton {
             if (workspacesMaxCount < value) workspacesMaxCount = value;
         } else if (key === "workspacesMaxCount") {
             value = Math.max(workspacesMinCount, Math.min(12, Math.round(value)));
+        } else if (key === "themeMode") {
+            if (value !== "dark" && value !== "light") return;
+        } else if (key === "themeLightStart") {
+            value = _timeStr(value, themeLightStart);
+        } else if (key === "themeDarkStart") {
+            value = _timeStr(value, themeDarkStart);
         }
         root[key] = value;
         revision += 1;
@@ -148,6 +171,12 @@ Singleton {
                 maxCount: workspacesMaxCount
             },
             theme: {
+                mode: themeMode,
+                autoSchedule: {
+                    enabled: themeAutoSchedule,
+                    lightStart: themeLightStart,
+                    darkStart: themeDarkStart
+                },
                 dynamicFromAudio: themeDynamicFromAudio,
                 schemeType: themeSchemeType,
                 applySystem: themeApplySystem

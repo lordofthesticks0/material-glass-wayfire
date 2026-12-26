@@ -7,8 +7,9 @@ Item {
     id: osdWin
 
     required property var backdrop
+    property bool revealed: false
 
-    visible: ShellState.osdVisible
+    visible: revealed && ShellState.osdVisible
 
     GlassCard {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -20,6 +21,12 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: osdWin.backdrop
+        opacity: osdWin.revealed ? 1.0 : 0.0
+        scale: osdWin.revealed ? 1.0 : 0.96
+        transformOrigin: Item.Bottom
+
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
         RowLayout {
             anchors.fill: parent
@@ -37,7 +44,7 @@ Item {
                 Layout.fillWidth: true
                 height: 8
                 radius: 4
-                color: Qt.rgba(1, 1, 1, 0.14)
+                color: Theme.trackBg
                 clip: true
 
                 Rectangle {

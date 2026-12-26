@@ -23,6 +23,7 @@ Singleton {
     property var views: []
 
     property int _pendingVwidth: -1
+    property string _lastWsSignature: ""
 
     function prettyAppName(appId, title) {
         if (!appId || appId === "") return title && title !== "" ? title : "Desktop";
@@ -76,7 +77,12 @@ Singleton {
                 focusedAppName = "Desktop";
                 focusedTitle = "";
             }
-            reconcileDynamicWorkspaces();
+            const wsSig = currentX + "|" + gridWidth + "|" + gridHeight + "|" +
+                workspaces.map(w => (w.count || 0)).join(",");
+            if (wsSig !== _lastWsSignature) {
+                _lastWsSignature = wsSig;
+                reconcileDynamicWorkspaces();
+            }
         } catch (e) {}
     }
 
@@ -114,10 +120,18 @@ Singleton {
         vwidthTimer.restart();
     }
 
+    function _sendCmd(line, fallbackArgs) {
+        if (watchProc.running && connected) {
+            watchProc.write(line + "\n");
+        } else {
+            Quickshell.execDetached([ipcBin].concat(fallbackArgs));
+        }
+    }
+
     function switchWorkspace(x, y) {
         const tx = Math.max(0, Math.min(gridWidth - 1, x));
         const ty = Math.max(0, Math.min(gridHeight - 1, y || 0));
-        Quickshell.execDetached([ipcBin, "ws", String(tx), String(ty)]);
+        _sendCmd("ws " + tx + " " + ty, ["ws", String(tx), String(ty)]);
     }
 
     function stepWorkspace(delta) {
@@ -126,25 +140,25 @@ Singleton {
 
     function toggleExpo() {
         ShellState.closePopovers();
-        Quickshell.execDetached([ipcBin, "expo"]);
+        _sendCmd("expo", ["expo"]);
     }
 
     function toggleScale() {
         ShellState.closePopovers();
-        Quickshell.execDetached([ipcBin, "scale"]);
+        _sendCmd("scale", ["scale"]);
     }
 
     function toggleScaleAll() {
         ShellState.closePopovers();
-        Quickshell.execDetached([ipcBin, "scale-all"]);
+        _sendCmd("scale-all", ["scale-all"]);
     }
 
     function focusView(id) {
-        Quickshell.execDetached([ipcBin, "focus", String(id)]);
+        _sendCmd("focus " + id, ["focus", String(id)]);
     }
 
     function closeView(id) {
-        Quickshell.execDetached([ipcBin, "close", String(id)]);
+        _sendCmd("close " + id, ["close", String(id)]);
     }
 
     Connections {
@@ -159,6 +173,10 @@ Singleton {
         interval: 320
         onTriggered: {
             if (root._pendingVwidth < 1 || root._pendingVwidth === root.gridWidth) return;
+            if (watchProc.running && root.connected) {
+                watchProc.write("vwidth " + root._pendingVwidth + "\n");
+                return;
+            }
             if (vwidthProc.running) {
                 vwidthTimer.interval = 80;
                 vwidthTimer.restart();
@@ -181,6 +199,7 @@ Singleton {
 
     Process {
         id: watchProc
+        stdinEnabled: true
         command: [root.ipcBin, "watch"]
         running: true
         stdout: SplitParser {

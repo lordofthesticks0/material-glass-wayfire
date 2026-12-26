@@ -93,8 +93,198 @@ Singleton {
     // Debug STEP (0..9, 9 = final Liquid Glass)
     property int step: 9
 
-    // Optional per-surface overrides ("bar", "dock", "popover", "widget")
-    property var surfaces: ({})
+    // Independent global Light Mode overrides so Light Glass has bright frosted tint,
+    // adaptive scrim, blur, and softer shadows/edges without dark-mode tint contamination.
+    property var lightOverrides: _defaultLightOverrides()
+
+    function _defaultLightOverrides() {
+        return {
+            tint: { r: 255, g: 255, b: 255, a: 0.62 },
+            adaptiveScrim: 0.28,
+            blurRadius: 20,
+            glareFactor: 50,
+            hemiSkyStrength: 0.42,
+            hemiGroundDarken: 0.04,
+            hemiAccentRimStrength: 0.22,
+            refFresnelFactor: 24,
+            darkEdgeFactor: 6,
+            shadowFactor: 18
+        };
+    }
+
+    function _extractFlatMap(obj) {
+        const out = {};
+        if (!obj || typeof obj !== "object") return out;
+        const sh = (obj.shape && typeof obj.shape === "object") ? obj.shape : obj;
+        const mat = (obj.material && typeof obj.material === "object") ? obj.material : obj;
+        const lit = (obj.lighting && typeof obj.lighting === "object") ? obj.lighting : obj;
+        const ref = (obj.reflection && typeof obj.reflection === "object") ? obj.reflection : obj;
+        const de = (obj.darkEdge && typeof obj.darkEdge === "object") ? obj.darkEdge : obj;
+        const shd = (obj.shadow && typeof obj.shadow === "object") ? obj.shadow : obj;
+
+        function takeNum(src, srcKey, dstKey, lo, hi) {
+            if (src && typeof src[srcKey] === "number" && isFinite(src[srcKey])) {
+                let v = src[srcKey];
+                if (lo !== undefined) v = Math.max(lo, v);
+                if (hi !== undefined) v = Math.min(hi, v);
+                out[dstKey || srcKey] = v;
+            }
+        }
+        function takeBool(src, srcKey, dstKey) {
+            if (src && typeof src[srcKey] === "boolean") {
+                out[dstKey || srcKey] = src[srcKey];
+            }
+        }
+
+        takeNum(sh, "shapeSmoothing");
+        takeNum(mat, "refThickness");
+        takeNum(mat, "refDistance");
+        takeNum(mat, "refFactor");
+        takeNum(mat, "refDispersion");
+        if (mat && mat.tint && typeof mat.tint === "object") {
+            out.tint = _tint(mat.tint, { r: 250, g: 250, b: 252, a: 0.68 });
+        }
+        takeNum(mat, "adaptiveScrim");
+        takeNum(mat, "blurRadius");
+        takeBool(mat, "blurEdge");
+
+        takeNum(lit, "glareAngle");
+        takeNum(lit, "glareFactor");
+        takeNum(lit, "glareRange");
+        takeNum(lit, "glareHardness");
+        takeNum(lit, "glareConvergence");
+        takeNum(lit, "glareOppositeFactor");
+
+        const tod = (lit.timeOfDay && typeof lit.timeOfDay === "object") ? lit.timeOfDay : null;
+        if (tod) {
+            takeBool(tod, "enabled", "timeOfDayEnabled");
+            takeNum(tod, "colorStrength", "timeOfDayColorStrength", 0.0, 1.0);
+            takeBool(tod, "dynamicShadow", "timeOfDayDynamicShadow");
+        }
+        takeBool(lit, "timeOfDayEnabled");
+        takeNum(lit, "timeOfDayColorStrength", "timeOfDayColorStrength", 0.0, 1.0);
+        takeBool(lit, "timeOfDayDynamicShadow");
+
+        const env = (lit.environment && typeof lit.environment === "object") ? lit.environment : null;
+        if (env) {
+            takeBool(env, "enabled", "envRimEnabled");
+            takeNum(env, "strength", "envRimStrength", 0.0, 1.5);
+            takeNum(env, "sampleRadius", "envRimSampleRadius", 4.0, 80.0);
+            takeNum(env, "saturation", "envRimSaturation", 0.0, 2.5);
+        }
+        takeBool(lit, "envRimEnabled");
+        takeNum(lit, "envRimStrength", "envRimStrength", 0.0, 1.5);
+        takeNum(lit, "envRimSampleRadius", "envRimSampleRadius", 4.0, 80.0);
+        takeNum(lit, "envRimSaturation", "envRimSaturation", 0.0, 2.5);
+
+        const hemi = (lit.hemisphere && typeof lit.hemisphere === "object") ? lit.hemisphere : null;
+        if (hemi) {
+            takeBool(hemi, "enabled", "hemiEnabled");
+            takeNum(hemi, "skyStrength", "hemiSkyStrength", 0.0, 1.0);
+            takeNum(hemi, "groundDarken", "hemiGroundDarken", 0.0, 0.6);
+            takeNum(hemi, "accentRimStrength", "hemiAccentRimStrength", 0.0, 1.0);
+        }
+        takeBool(lit, "hemiEnabled");
+        takeNum(lit, "hemiSkyStrength", "hemiSkyStrength", 0.0, 1.0);
+        takeNum(lit, "hemiGroundDarken", "hemiGroundDarken", 0.0, 0.6);
+        takeNum(lit, "hemiAccentRimStrength", "hemiAccentRimStrength", 0.0, 1.0);
+
+        const ptr = (lit.pointer && typeof lit.pointer === "object") ? lit.pointer : null;
+        if (ptr) {
+            takeBool(ptr, "enabled", "pointerEnabled");
+            takeNum(ptr, "strength", "pointerStrength", 0.0, 1.5);
+            takeNum(ptr, "radius", "pointerRadius", 40.0, 500.0);
+            takeNum(ptr, "surfaceBloom", "pointerSurfaceBloom", 0.0, 0.5);
+        }
+        takeBool(lit, "pointerEnabled");
+        takeNum(lit, "pointerStrength", "pointerStrength", 0.0, 1.5);
+        takeNum(lit, "pointerRadius", "pointerRadius", 40.0, 500.0);
+        takeNum(lit, "pointerSurfaceBloom", "pointerSurfaceBloom", 0.0, 0.5);
+
+        takeNum(ref, "refFresnelFactor");
+        takeNum(ref, "refFresnelRange");
+        takeNum(ref, "refFresnelHardness");
+
+        takeNum(de, "darkEdgeFactor");
+        takeNum(de, "darkEdgeWidth");
+        takeNum(de, "darkEdgeRange");
+        takeNum(de, "darkEdgeFade");
+        takeNum(de, "darkEdgeSoftness");
+        takeNum(de, "darkEdgeLighting");
+
+        takeNum(shd, "shadowFactor");
+        takeNum(shd, "shadowExpand");
+        if (shd && shd.shadowPosition && typeof shd.shadowPosition === "object") {
+            out.shadowPosition = _pos(shd.shadowPosition, { x: 0, y: -10 });
+        }
+        return out;
+    }
+
+    function _serializeLightBlock() {
+        const lo = lightOverrides || {};
+        const block = {};
+        function put(group, field, key) {
+            if (lo[key] === undefined) return;
+            if (!block[group]) block[group] = {};
+            block[group][field] = lo[key];
+        }
+        function putSub(group, sub, field, key) {
+            if (lo[key] === undefined) return;
+            if (!block[group]) block[group] = {};
+            if (!block[group][sub]) block[group][sub] = {};
+            block[group][sub][field] = lo[key];
+        }
+
+        put("shape", "shapeSmoothing", "shapeSmoothing");
+
+        put("material", "refThickness", "refThickness");
+        put("material", "refDistance", "refDistance");
+        put("material", "refFactor", "refFactor");
+        put("material", "refDispersion", "refDispersion");
+        put("material", "tint", "tint");
+        put("material", "adaptiveScrim", "adaptiveScrim");
+        put("material", "blurRadius", "blurRadius");
+        put("material", "blurEdge", "blurEdge");
+
+        put("lighting", "glareAngle", "glareAngle");
+        put("lighting", "glareFactor", "glareFactor");
+        put("lighting", "glareRange", "glareRange");
+        put("lighting", "glareHardness", "glareHardness");
+        put("lighting", "glareConvergence", "glareConvergence");
+        put("lighting", "glareOppositeFactor", "glareOppositeFactor");
+        putSub("lighting", "timeOfDay", "enabled", "timeOfDayEnabled");
+        putSub("lighting", "timeOfDay", "colorStrength", "timeOfDayColorStrength");
+        putSub("lighting", "timeOfDay", "dynamicShadow", "timeOfDayDynamicShadow");
+        putSub("lighting", "environment", "enabled", "envRimEnabled");
+        putSub("lighting", "environment", "strength", "envRimStrength");
+        putSub("lighting", "environment", "sampleRadius", "envRimSampleRadius");
+        putSub("lighting", "environment", "saturation", "envRimSaturation");
+        putSub("lighting", "hemisphere", "enabled", "hemiEnabled");
+        putSub("lighting", "hemisphere", "skyStrength", "hemiSkyStrength");
+        putSub("lighting", "hemisphere", "groundDarken", "hemiGroundDarken");
+        putSub("lighting", "hemisphere", "accentRimStrength", "hemiAccentRimStrength");
+        putSub("lighting", "pointer", "enabled", "pointerEnabled");
+        putSub("lighting", "pointer", "strength", "pointerStrength");
+        putSub("lighting", "pointer", "radius", "pointerRadius");
+        putSub("lighting", "pointer", "surfaceBloom", "pointerSurfaceBloom");
+
+        put("reflection", "refFresnelFactor", "refFresnelFactor");
+        put("reflection", "refFresnelRange", "refFresnelRange");
+        put("reflection", "refFresnelHardness", "refFresnelHardness");
+
+        put("darkEdge", "darkEdgeFactor", "darkEdgeFactor");
+        put("darkEdge", "darkEdgeWidth", "darkEdgeWidth");
+        put("darkEdge", "darkEdgeRange", "darkEdgeRange");
+        put("darkEdge", "darkEdgeFade", "darkEdgeFade");
+        put("darkEdge", "darkEdgeSoftness", "darkEdgeSoftness");
+        put("darkEdge", "darkEdgeLighting", "darkEdgeLighting");
+
+        put("shadow", "shadowFactor", "shadowFactor");
+        put("shadow", "shadowExpand", "shadowExpand");
+        put("shadow", "shadowPosition", "shadowPosition");
+
+        return block;
+    }
 
     function _num(v, fallback) {
         return (typeof v === "number" && isFinite(v)) ? v : fallback;
@@ -126,12 +316,12 @@ Singleton {
         return fallback;
     }
 
-    // Resolve a parameter for a surface ("bar", "dock", "popover", "widget"),
-    // falling back to the top-level setting.
-    function val(surfaceName, key, fallback) {
-        const s = (surfaces && surfaceName && surfaces[surfaceName]) ? surfaces[surfaceName] : null;
-        if (s && s[key] !== undefined && s[key] !== null) {
-            return s[key];
+    // Resolve a global parameter for a mode ("dark" | "light").
+    // Precedence for "light": lightOverrides -> root -> fallback.
+    // Precedence for "dark":  root -> fallback.
+    function valForMode(mode, key, fallback) {
+        if (mode === "light" && lightOverrides && lightOverrides[key] !== undefined && lightOverrides[key] !== null) {
+            return lightOverrides[key];
         }
         if (root[key] !== undefined) {
             return root[key];
@@ -139,10 +329,21 @@ Singleton {
         return fallback;
     }
 
-    function tintFor(surfaceName) {
-        const base = root.tint;
-        const s = (surfaces && surfaceName && surfaces[surfaceName]) ? surfaces[surfaceName] : null;
-        const t = (s && s.tint) ? _tint(s.tint, base) : base;
+    function val(key, fallback) {
+        return valForMode("dark", key, fallback);
+    }
+
+    function rawTintForMode(mode) {
+        if (mode === "light") {
+            return (lightOverrides && lightOverrides.tint)
+                ? _tint(lightOverrides.tint, { r: 250, g: 250, b: 252, a: 0.68 })
+                : { r: 250, g: 250, b: 252, a: 0.68 };
+        }
+        return root.tint;
+    }
+
+    function tintForMode(mode) {
+        const t = rawTintForMode(mode);
         return Qt.rgba(
             Math.max(0, Math.min(255, t.r)) / 255.0,
             Math.max(0, Math.min(255, t.g)) / 255.0,
@@ -151,11 +352,24 @@ Singleton {
         );
     }
 
-    function shadowPosFor(surfaceName) {
-        const base = root.shadowPosition;
-        const s = (surfaces && surfaceName && surfaces[surfaceName]) ? surfaces[surfaceName] : null;
-        const p = (s && s.shadowPosition) ? _pos(s.shadowPosition, base) : base;
+    function tintFor() {
+        return tintForMode("dark");
+    }
+
+    function rawShadowPosForMode(mode) {
+        if (mode === "light" && lightOverrides && lightOverrides.shadowPosition) {
+            return _pos(lightOverrides.shadowPosition, root.shadowPosition);
+        }
+        return root.shadowPosition;
+    }
+
+    function shadowPosForMode(mode) {
+        const p = rawShadowPosForMode(mode);
         return Qt.vector2d(p.x, p.y);
+    }
+
+    function shadowPosFor() {
+        return shadowPosForMode("dark");
     }
 
     function _smoothstep(edge0, edge1, x) {
@@ -451,20 +665,10 @@ Singleton {
 
             step = Math.max(0, Math.min(9, Math.round(_num(dbg.step, step))));
 
-            if (parsed.surfaces && typeof parsed.surfaces === "object") {
-                surfaces = parsed.surfaces;
-            } else if (parsed.controls) {
-                // Direct liquid-glass-studio preset import: keep bar sleek, apply preset everywhere else
-                surfaces = {
-                    bar: {
-                        refThickness: Math.min(12, refThickness),
-                        refDistance: Math.min(0.024, refDistance),
-                        glareFactor: Math.min(28, glareFactor),
-                        darkEdgeFactor: 0,
-                        shadowFactor: 0
-                    },
-                    widget: { shadowFactor: 0 }
-                };
+            if (parsed.light && typeof parsed.light === "object") {
+                lightOverrides = _extractFlatMap(parsed.light);
+            } else {
+                lightOverrides = _defaultLightOverrides();
             }
 
             updateCelestialLight();
@@ -481,39 +685,31 @@ Singleton {
         return Math.round(v * f) / f;
     }
 
-    function _cloneSurfaces() {
-        const out = {};
-        if (surfaces && typeof surfaces === "object") {
-            const keys = Object.keys(surfaces);
-            for (let i = 0; i < keys.length; i++) {
-                const k = keys[i];
-                const s = surfaces[k];
-                if (s && typeof s === "object") {
-                    const copy = Object.assign({}, s);
-                    if (s.tint) copy.tint = Object.assign({}, s.tint);
-                    if (s.shadowPosition) copy.shadowPosition = Object.assign({}, s.shadowPosition);
-                    out[k] = copy;
-                }
-            }
-        }
-        return out;
+    function _cloneLightOverrides() {
+        const copy = Object.assign({}, lightOverrides || {});
+        if (copy.tint) copy.tint = Object.assign({}, copy.tint);
+        if (copy.shadowPosition) copy.shadowPosition = Object.assign({}, copy.shadowPosition);
+        return copy;
     }
 
-    function hasSurfaceOverride(surfaceName, key) {
-        if (!surfaceName || surfaceName === "global") return false;
-        return !!(surfaces && surfaces[surfaceName] && surfaces[surfaceName][key] !== undefined);
+    function hasOverride(mode, key) {
+        return mode === "light" ? !!(lightOverrides && lightOverrides[key] !== undefined) : false;
     }
 
-    function setParam(key, value, surfaceName) {
+    function overrideCount(mode) {
+        return (mode === "light" && lightOverrides) ? Object.keys(lightOverrides).length : 0;
+    }
+
+    function setParam(key, value, mode) {
+        const isLight = mode === "light";
         if (typeof value === "number") {
             if (key === "step") value = Math.max(0, Math.min(9, Math.round(value)));
             else value = _roundVal(value, 4);
         }
-        if (surfaceName && surfaceName !== "global") {
-            const next = _cloneSurfaces();
-            if (!next[surfaceName]) next[surfaceName] = {};
-            next[surfaceName][key] = value;
-            surfaces = next;
+        if (isLight) {
+            const next = _cloneLightOverrides();
+            next[key] = value;
+            lightOverrides = next;
         } else {
             if (root[key] === undefined) return;
             root[key] = value;
@@ -523,17 +719,17 @@ Singleton {
         saveTimer.restart();
     }
 
-    function setTintParam(channel, value, surfaceName) {
+    function setTintParam(channel, value, mode) {
+        const isLight = mode === "light";
         const clamped = channel === "a"
             ? _roundVal(Math.max(0, Math.min(1, value)), 3)
             : Math.round(Math.max(0, Math.min(255, value)));
-        if (surfaceName && surfaceName !== "global") {
-            const next = _cloneSurfaces();
-            if (!next[surfaceName]) next[surfaceName] = {};
-            const base = next[surfaceName].tint ? Object.assign({}, next[surfaceName].tint) : Object.assign({}, root.tint);
+        if (isLight) {
+            const next = _cloneLightOverrides();
+            const base = Object.assign({}, rawTintForMode("light"));
             base[channel] = clamped;
-            next[surfaceName].tint = base;
-            surfaces = next;
+            next.tint = base;
+            lightOverrides = next;
         } else {
             const base = Object.assign({}, root.tint);
             base[channel] = clamped;
@@ -543,15 +739,15 @@ Singleton {
         saveTimer.restart();
     }
 
-    function setShadowPosParam(axis, value, surfaceName) {
+    function setShadowPosParam(axis, value, mode) {
+        const isLight = mode === "light";
         const rounded = _roundVal(value, 1);
-        if (surfaceName && surfaceName !== "global") {
-            const next = _cloneSurfaces();
-            if (!next[surfaceName]) next[surfaceName] = {};
-            const base = next[surfaceName].shadowPosition ? Object.assign({}, next[surfaceName].shadowPosition) : Object.assign({}, root.shadowPosition);
+        if (isLight) {
+            const next = _cloneLightOverrides();
+            const base = Object.assign({}, rawShadowPosForMode("light"));
             base[axis] = rounded;
-            next[surfaceName].shadowPosition = base;
-            surfaces = next;
+            next.shadowPosition = base;
+            lightOverrides = next;
         } else {
             const base = Object.assign({}, root.shadowPosition);
             base[axis] = rounded;
@@ -561,24 +757,22 @@ Singleton {
         saveTimer.restart();
     }
 
-    function clearSurfaceOverride(surfaceName, key) {
-        if (!surfaceName || surfaceName === "global") return;
-        const next = _cloneSurfaces();
-        if (next[surfaceName] && next[surfaceName][key] !== undefined) {
-            delete next[surfaceName][key];
-            surfaces = next;
+    function clearOverride(mode, key) {
+        if (mode === "light" && lightOverrides && lightOverrides[key] !== undefined) {
+            const next = _cloneLightOverrides();
+            delete next[key];
+            lightOverrides = next;
             revision += 1;
             saveTimer.restart();
         }
     }
 
-    function clearAllSurfaceOverrides(surfaceName) {
-        if (!surfaceName || surfaceName === "global") return;
-        const next = _cloneSurfaces();
-        next[surfaceName] = {};
-        surfaces = next;
-        revision += 1;
-        saveTimer.restart();
+    function clearAllOverrides(mode) {
+        if (mode === "light") {
+            lightOverrides = _defaultLightOverrides();
+            revision += 1;
+            saveTimer.restart();
+        }
     }
 
     function saveConfig() {
@@ -654,7 +848,7 @@ Singleton {
             debug: {
                 step: step
             },
-            surfaces: surfaces
+            light: _serializeLightBlock()
         }, null, 2) + "\n";
 
         _suppressReload = true;

@@ -274,7 +274,7 @@ Item {
                 Layout.fillWidth: true
                 height: 30
                 radius: Theme.radiusXs
-                color: unpinM.containsMouse ? Qt.rgba(1.0, 0.39, 0.44, 0.22) : "transparent"
+                color: unpinM.containsMouse ? Theme.dangerSoft : "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -299,7 +299,7 @@ Item {
                 Layout.fillWidth: true
                 height: 30
                 radius: Theme.radiusXs
-                color: closeM.containsMouse ? Qt.rgba(1.0, 0.39, 0.44, 0.24) : "transparent"
+                color: closeM.containsMouse ? Theme.dangerSoft : "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -350,12 +350,12 @@ Item {
                     Text { text: "Auto-Hide Dock"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; Layout.fillWidth: true }
                     Rectangle {
                         width: 30; height: 16; radius: 8
-                        color: ShellState.dockAutoHide ? Theme.accent : Theme.glassTileHover
+                        color: ShellState.dockAutoHide ? Theme.accent : Theme.switchTrackOff
                         Rectangle {
                             width: 12; height: 12; radius: 6
                             anchors.verticalCenter: parent.verticalCenter
                             x: ShellState.dockAutoHide ? 16 : 2
-                            color: "#ffffff"
+                            color: ShellState.dockAutoHide ? Theme.accentFg : Theme.switchKnobOff
                             Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         }
                     }
@@ -382,12 +382,12 @@ Item {
                     Text { text: "Liquid Glass"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; Layout.fillWidth: true }
                     Rectangle {
                         width: 30; height: 16; radius: 8
-                        color: ShellState.liquidGlassEnabled ? Theme.accent : Theme.glassTileHover
+                        color: ShellState.liquidGlassEnabled ? Theme.accent : Theme.switchTrackOff
                         Rectangle {
                             width: 12; height: 12; radius: 6
                             anchors.verticalCenter: parent.verticalCenter
                             x: ShellState.liquidGlassEnabled ? 16 : 2
-                            color: "#ffffff"
+                            color: ShellState.liquidGlassEnabled ? Theme.accentFg : Theme.switchKnobOff
                             Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         }
                     }

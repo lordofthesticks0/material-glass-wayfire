@@ -160,7 +160,7 @@ Item {
                                 font.pixelSize: 12
                                 font.weight: modelData.isToday ? Font.Bold : Font.Normal
                                 color: modelData.isToday
-                                    ? "#0e1118"
+                                    ? Theme.accentFg
                                     : (modelData.current ? Theme.textPrimary : Theme.textMuted)
                                 opacity: modelData.current ? 1.0 : 0.45
                             }

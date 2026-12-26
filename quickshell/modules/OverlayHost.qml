@@ -26,21 +26,26 @@ PanelWindow {
     readonly property bool hasToasts: NotifService.toasts.length > 0
     readonly property bool hasOsd: ShellState.osdVisible
 
-    // Active popover animation/capture state
+    // Active popover / non-modal overlay animation & capture state
     property string revealedPopover: ""
+    property bool toastsRevealed: false
+    property bool osdRevealed: false
+    property bool _recapturing: false
+
+    readonly property bool hasVisibleOverlay: revealedPopover !== "" || toastsRevealed || osdRevealed
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "material-glass-popover"
-    WlrLayershell.keyboardFocus: ShellState.activePopover === "spotlight"
+    WlrLayershell.keyboardFocus: (ShellState.activePopover === "spotlight" || ShellState.activePopover === "clipboard")
         ? WlrKeyboardFocus.Exclusive
         : (hasModalPopover ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
 
-    // Pass all clicks through to apps unless a popover or notification toast is open
+    // Pass all clicks through to apps unless a popover or revealed notification toast is open
     mask: Region {
-        x: host.hasModalPopover ? 0 : ((!host.hasModalPopover && host.hasToasts) ? (host.width - 358) : 0)
-        y: host.hasModalPopover ? 0 : ((!host.hasModalPopover && host.hasToasts) ? (Theme.barHeight + 12) : 0)
-        width: host.hasModalPopover ? host.width : ((!host.hasModalPopover && host.hasToasts) ? 358 : 0)
-        height: host.hasModalPopover ? host.height : ((!host.hasModalPopover && host.hasToasts) ? Math.max(0, toastsView.hitRegionItem.height) : 0)
+        x: host.hasModalPopover ? 0 : ((!host.hasModalPopover && host.hasToasts && host.toastsRevealed) ? (host.width - 358) : 0)
+        y: host.hasModalPopover ? 0 : ((!host.hasModalPopover && host.hasToasts && host.toastsRevealed) ? (Theme.barHeight + 12) : 0)
+        width: host.hasModalPopover ? host.width : ((!host.hasModalPopover && host.hasToasts && host.toastsRevealed) ? 358 : 0)
+        height: host.hasModalPopover ? host.height : ((!host.hasModalPopover && host.hasToasts && host.toastsRevealed) ? Math.max(0, toastsView.hitRegionItem.height) : 0)
     }
 
     LiquidGlassBackdrop {
@@ -48,8 +53,38 @@ PanelWindow {
         targetScreen: host.targetScreen
         useScreencopy: true
         onCaptured: {
+            recaptureFallback.stop();
+            host._recapturing = false;
             if (ShellState.activePopover !== "") {
                 host.revealedPopover = ShellState.activePopover;
+            }
+            if (NotifService.toasts.length > 0) {
+                host.toastsRevealed = true;
+            }
+            if (ShellState.osdVisible) {
+                host.osdRevealed = true;
+            }
+        }
+    }
+
+    function scheduleLiveRecapture(delayMs) {
+        if (!host.hasVisibleOverlay) return;
+        themeRecaptureTimer.interval = delayMs;
+        themeRecaptureTimer.restart();
+    }
+
+    Connections {
+        target: Theme
+        function onEffectiveModeChanged() {
+            // Fallback timer if wf-theme is skipped; extended once systemThemeApplied fires
+            if (host.hasVisibleOverlay) {
+                host.scheduleLiveRecapture(750);
+            }
+        }
+        function onSystemThemeApplied(mode) {
+            // Give GTK/Qt/Electron apps ~550ms after gsettings/portal signal to finish repainting
+            if (host.hasVisibleOverlay) {
+                host.scheduleLiveRecapture(550);
             }
         }
     }
@@ -57,40 +92,95 @@ PanelWindow {
     Connections {
         target: ShellState
 
+        function onCurrentWallpaperChanged() {
+            // WallpaperLayer crossfades over 650ms; recapture cleanly right as it settles
+            host.scheduleLiveRecapture(700);
+        }
+
         function onActivePopoverChanged() {
             const p = ShellState.activePopover;
+            themeRecaptureTimer.stop();
+            recaptureFallback.stop();
+            host._recapturing = false;
             if (p !== "") {
+                const hadOverlay = (host.revealedPopover !== "" || host.toastsRevealed || host.osdRevealed);
                 host.revealedPopover = "";
-                overlayBackdrop.capture();
+                host.toastsRevealed = false;
+                host.osdRevealed = false;
+                // Capture immediately from idle (~42ms latch); defer 1 frame only if clearing a prior overlay
+                overlayBackdrop.capture(hadOverlay ? 16 : 0);
                 revealFallback.restart();
             } else {
-                revealFallback.stop();
+                if (NotifService.toasts.length === 0 && !ShellState.osdVisible) {
+                    revealFallback.stop();
+                }
                 host.revealedPopover = "";
             }
         }
 
         function onOsdVisibleChanged() {
-            if (ShellState.osdVisible && !host.hasModalPopover) {
-                overlayBackdrop.capture();
+            if (!ShellState.osdVisible) {
+                host.osdRevealed = false;
+            } else if (!host.osdRevealed) {
+                if (host.hasModalPopover || host.toastsRevealed) {
+                    host.osdRevealed = true;
+                } else {
+                    overlayBackdrop.capture(0);
+                    revealFallback.restart();
+                }
             }
         }
+    }
+
+    Timer {
+        id: themeRecaptureTimer
+        interval: 700
+        repeat: false
+        onTriggered: {
+            if (!host.hasVisibleOverlay) return;
+            // Briefly hide overlay content for ~2 frames (zero focus loss or Loader unload)
+            // so ScreencopyView grabs the clean new wallpaper/theme without self-capture.
+            host._recapturing = true;
+            overlayBackdrop.capture(32);
+            recaptureFallback.restart();
+        }
+    }
+
+    Timer {
+        id: recaptureFallback
+        interval: 160
+        repeat: false
+        onTriggered: host._recapturing = false
     }
 
     Connections {
         target: NotifService
         function onToastsChanged() {
-            if (NotifService.toasts.length > 0 && !host.hasModalPopover) {
-                overlayBackdrop.capture();
+            if (NotifService.toasts.length === 0) {
+                host.toastsRevealed = false;
+            } else if (!host.toastsRevealed) {
+                if (host.hasModalPopover || host.osdRevealed) {
+                    host.toastsRevealed = true;
+                } else {
+                    overlayBackdrop.capture(0);
+                    revealFallback.restart();
+                }
             }
         }
     }
 
     Timer {
         id: revealFallback
-        interval: 105
+        interval: 115
         onTriggered: {
             if (ShellState.activePopover !== "") {
                 host.revealedPopover = ShellState.activePopover;
+            }
+            if (NotifService.toasts.length > 0) {
+                host.toastsRevealed = true;
+            }
+            if (ShellState.osdVisible) {
+                host.osdRevealed = true;
             }
         }
     }
@@ -104,53 +194,147 @@ PanelWindow {
         onClicked: ShellState.closePopovers()
     }
 
-    // Popovers
-    SystemMenuPopover {
+    // Lazy popover loader: keeps OverlayHost PanelWindow permanently mapped (Qt 6.11.3 crash workaround)
+    // while unloading closed popovers after their 320ms close animation to eliminate idle RAM & binding churn.
+    component PopoverLoader: Loader {
+        id: pLoader
+        required property string popoverName
+        readonly property bool isTarget: ShellState.activePopover === popoverName
+        readonly property bool isRevealed: host.revealedPopover === popoverName
+        property bool keepAlive: false
+
         anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "system"
+        active: isTarget || isRevealed || keepAlive
+
+        onIsRevealedChanged: {
+            if (isRevealed) {
+                unloadTimer.stop();
+                keepAlive = true;
+            } else if (keepAlive) {
+                unloadTimer.restart();
+            }
+        }
+
+        onIsTargetChanged: {
+            if (isTarget) {
+                unloadTimer.stop();
+            } else if (!isRevealed && keepAlive) {
+                unloadTimer.restart();
+            }
+        }
+
+        Timer {
+            id: unloadTimer
+            interval: 320
+            onTriggered: pLoader.keepAlive = false
+        }
     }
 
-    WeatherPopover {
+    // Overlay content wrapper: drops opacity to 0 for ~42ms during theme/wallpaper recapture
+    // without unloading PopoverLoaders or losing keyboard focus / scroll position.
+    Item {
+        id: overlayContent
         anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "weather"
+        opacity: host._recapturing ? 0.0 : 1.0
+
+    // Lazy-loaded Popovers
+    PopoverLoader {
+        popoverName: "system"
+        sourceComponent: Component {
+            SystemMenuPopover {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "system"
+            }
+        }
     }
 
-    ControlCenter {
-        anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "control"
+    PopoverLoader {
+        popoverName: "weather"
+        sourceComponent: Component {
+            WeatherPopover {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "weather"
+            }
+        }
     }
 
-    CalendarNotifPopover {
-        anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "calendar"
+    PopoverLoader {
+        popoverName: "control"
+        sourceComponent: Component {
+            ControlCenter {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "control"
+            }
+        }
     }
 
-    NotificationsPopover {
-        anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "notifications"
+    PopoverLoader {
+        popoverName: "calendar"
+        sourceComponent: Component {
+            CalendarNotifPopover {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "calendar"
+            }
+        }
     }
 
-    SpotlightOverlay {
-        anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "spotlight"
+    PopoverLoader {
+        popoverName: "notifications"
+        sourceComponent: Component {
+            NotificationsPopover {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "notifications"
+            }
+        }
     }
 
-    DockContextMenu {
-        anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "dockmenu"
+    PopoverLoader {
+        popoverName: "spotlight"
+        sourceComponent: Component {
+            SpotlightOverlay {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "spotlight"
+            }
+        }
     }
 
-    SettingsPopover {
-        anchors.fill: parent
-        backdrop: overlayBackdrop
-        revealed: host.revealedPopover === "settings"
+    PopoverLoader {
+        popoverName: "clipboard"
+        sourceComponent: Component {
+            ClipboardPopover {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "clipboard"
+            }
+        }
+    }
+
+    PopoverLoader {
+        popoverName: "dockmenu"
+        sourceComponent: Component {
+            DockContextMenu {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "dockmenu"
+            }
+        }
+    }
+
+    PopoverLoader {
+        popoverName: "settings"
+        sourceComponent: Component {
+            SettingsPopover {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "settings"
+            }
+        }
     }
 
     // Non-modal overlays (toasts + OSD)
@@ -158,10 +342,13 @@ PanelWindow {
         id: toastsView
         anchors.fill: parent
         backdrop: overlayBackdrop
+        revealed: host.toastsRevealed
     }
 
     OsdOverlay {
         anchors.fill: parent
         backdrop: overlayBackdrop
+        revealed: host.osdRevealed
+    }
     }
 }

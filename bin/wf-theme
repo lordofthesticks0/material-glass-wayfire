@@ -3,16 +3,20 @@
 
 Uses `matugen` (Material 3 HCT/Monet CLI) with a fallback to the `materialyoucolor`
 Python library. Accepts local image paths, `file://` URIs, or `http(s)://` URLs
-(such as MPRIS album art), caches downloaded art and generated palettes, and applies
-the active Material 3 dark palette across:
+(such as MPRIS album art), caches downloaded art and generated light+dark palettes,
+and applies Material 3 theming across:
   - ~/.local/state/material-glass/theme.json (state & Quickshell consumer)
-  - ~/.config/gtk-4.0/colors.css & ~/.config/gtk-3.0/colors.css (imported by gtk.css)
-  - GNOME gsettings org.gnome.desktop.interface accent-color (live libadwaita/portal)
+  - ~/.config/gtk-4.0/colors.css (dual light + @media prefers-color-scheme: dark for live switching)
+  - ~/.local/share/themes/Material-Glass{,-dark}/gtk-3.0/gtk.css (switchable GTK 3 themes)
+  - ~/.config/gtk-3.0/colors.css (benign stub so user CSS never blocks live GTK 3 theme swaps)
+  - ~/.config/gtk-{3,4}.0/settings.ini (strips stale prefer-dark overrides; sets GTK 3 fallback theme)
+  - GNOME gsettings org.gnome.desktop.interface (accent-color, color-scheme, gtk-theme)
   - Wayfire compositor live in-memory options via UNIX IPC (zero wayfire.ini writes)
 """
 
 import argparse
 import colorsys
+import configparser
 import glob
 import hashlib
 import json
@@ -31,6 +35,9 @@ STATE_FILE = os.path.join(STATE_DIR, "theme.json")
 CACHE_DIR = os.path.join(HOME, ".cache", "material-glass")
 ART_CACHE_DIR = os.path.join(CACHE_DIR, "art")
 PALETTE_CACHE_DIR = os.path.join(CACHE_DIR, "palettes")
+USER_THEMES_DIR = os.path.join(HOME, ".local", "share", "themes")
+GTK3_LIGHT_THEME = "Material-Glass"
+GTK3_DARK_THEME = "Material-Glass-dark"
 
 VALID_SCHEMES = {
     "scheme-content",
@@ -166,7 +173,25 @@ def find_matugen() -> str | None:
     return None
 
 
-def extract_with_matugen(image_path: str, mode: str, scheme_type: str) -> dict[str, str]:
+def _parse_matugen_mode(raw_colors: dict, mode: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for token in M3_TOKENS:
+        entry = raw_colors.get(token)
+        val = None
+        if isinstance(entry, dict):
+            mode_obj = entry.get(mode) or entry.get("default")
+            if isinstance(mode_obj, dict):
+                val = mode_obj.get("color")
+            elif isinstance(mode_obj, str):
+                val = mode_obj
+        elif isinstance(entry, str):
+            val = entry
+        if isinstance(val, str) and val.startswith("#"):
+            out[token] = val.lower()
+    return out
+
+
+def extract_with_matugen(image_path: str, mode: str, scheme_type: str) -> dict[str, dict[str, str]]:
     matugen_bin = find_matugen()
     if not matugen_bin:
         raise FileNotFoundError("matugen binary not found")
@@ -191,31 +216,23 @@ def extract_with_matugen(image_path: str, mode: str, scheme_type: str) -> dict[s
 
     data = json.loads(res.stdout)
     raw_colors = data.get("colors") or {}
-    out: dict[str, str] = {}
-    for token in M3_TOKENS:
-        entry = raw_colors.get(token)
-        val = None
-        if isinstance(entry, dict):
-            mode_obj = entry.get(mode) or entry.get("default")
-            if isinstance(mode_obj, dict):
-                val = mode_obj.get("color")
-            elif isinstance(mode_obj, str):
-                val = mode_obj
-        elif isinstance(entry, str):
-            val = entry
-        if isinstance(val, str) and val.startswith("#"):
-            out[token] = val.lower()
+    palettes = {
+        "dark": _parse_matugen_mode(raw_colors, "dark"),
+        "light": _parse_matugen_mode(raw_colors, "light"),
+    }
 
-    if "primary" not in out or "surface" not in out:
-        raise RuntimeError("matugen returned incomplete palette")
-    return out
+    if "primary" not in palettes["dark"] or "surface" not in palettes["dark"]:
+        raise RuntimeError("matugen returned incomplete dark palette")
+    if "primary" not in palettes["light"] or "surface" not in palettes["light"]:
+        raise RuntimeError("matugen returned incomplete light palette")
+    return palettes
 
 
 def _argb_to_hex(argb: int) -> str:
     return f"#{argb & 0xFFFFFF:06x}"
 
 
-def extract_with_materialyoucolor(image_path: str, mode: str, scheme_type: str) -> dict[str, str]:
+def extract_with_materialyoucolor(image_path: str, mode: str, scheme_type: str) -> dict[str, dict[str, str]]:
     from PIL import Image
     from materialyoucolor.dynamiccolor.material_dynamic_colors import MaterialDynamicColors
     from materialyoucolor.hct import Hct
@@ -252,8 +269,6 @@ def extract_with_materialyoucolor(image_path: str, mode: str, scheme_type: str) 
     seed = ranked[0] if ranked else 0xFF62A0EA
 
     scheme_cls = scheme_map.get(scheme_type, SchemeTonalSpot)
-    scheme = scheme_cls(Hct.from_int(seed), mode == "dark", 0.0)
-
     token_attrs = {
         "primary": "primary",
         "on_primary": "onPrimary",
@@ -290,39 +305,79 @@ def extract_with_materialyoucolor(image_path: str, mode: str, scheme_type: str) 
         "on_background": "onBackground",
     }
 
-    out: dict[str, str] = {"source_color": _argb_to_hex(seed)}
-    for token, attr in token_attrs.items():
-        dyn = getattr(MaterialDynamicColors, attr, None)
-        if dyn is not None:
-            out[token] = _argb_to_hex(dyn.get_argb(scheme))
-    return out
+    palettes: dict[str, dict[str, str]] = {}
+    for m_name, is_dark in (("dark", True), ("light", False)):
+        scheme = scheme_cls(Hct.from_int(seed), is_dark, 0.0)
+        out: dict[str, str] = {"source_color": _argb_to_hex(seed)}
+        for token, attr in token_attrs.items():
+            dyn = getattr(MaterialDynamicColors, attr, None)
+            if dyn is not None:
+                out[token] = _argb_to_hex(dyn.get_argb(scheme))
+        palettes[m_name] = out
+    return palettes
 
 
-def generate_palette(image_path: str, ident: str, mode: str, scheme_type: str) -> tuple[dict[str, str], str]:
+def generate_palettes(image_path: str, ident: str, mode: str, scheme_type: str) -> tuple[dict[str, dict[str, str]], str]:
     os.makedirs(PALETTE_CACHE_DIR, exist_ok=True)
-    cache_key = hashlib.sha256(f"{ident}:{mode}:{scheme_type}".encode("utf-8")).hexdigest()[:20]
+    cache_key = hashlib.sha256(f"v2:{ident}:{scheme_type}".encode("utf-8")).hexdigest()[:20]
     cache_file = os.path.join(PALETTE_CACHE_DIR, f"{cache_key}.json")
 
     if os.path.isfile(cache_file):
         try:
             with open(cache_file, "r", encoding="utf-8") as f:
                 cached = json.load(f)
-            if isinstance(cached.get("colors"), dict) and "primary" in cached["colors"]:
+            if (
+                isinstance(cached.get("dark"), dict)
+                and "primary" in cached["dark"]
+                and isinstance(cached.get("light"), dict)
+                and "primary" in cached["light"]
+            ):
                 os.utime(cache_file, None)
-                return cached["colors"], cached.get("backend", "matugen")
+                return {"dark": cached["dark"], "light": cached["light"]}, cached.get("backend", "matugen")
         except (OSError, json.JSONDecodeError):
             pass
 
     backend = "matugen"
     try:
-        colors = extract_with_matugen(image_path, mode, scheme_type)
+        palettes = extract_with_matugen(image_path, mode, scheme_type)
     except Exception:
         backend = "materialyoucolor"
-        colors = extract_with_materialyoucolor(image_path, mode, scheme_type)
+        palettes = extract_with_materialyoucolor(image_path, mode, scheme_type)
 
-    atomic_write(cache_file, json.dumps({"backend": backend, "colors": colors}))
+    atomic_write(
+        cache_file,
+        json.dumps({"backend": backend, "dark": palettes["dark"], "light": palettes["light"]}),
+    )
     prune_cache(PALETTE_CACHE_DIR, 64)
-    return colors, backend
+    return palettes, backend
+
+
+def resolve_opposite_mode_palette(
+    active_image: str,
+    active_source: str,
+    active_mode: str,
+    scheme_type: str,
+    fallback_colors: dict[str, str],
+) -> dict[str, str]:
+    """For wallpaper themes, load the opposite mode's own wallpaper palette if configured."""
+    if active_source != "wallpaper":
+        return fallback_colors
+    other_mode = "light" if active_mode == "dark" else "dark"
+    state_path = os.path.join(STATE_DIR, f"wallpaper-{other_mode}")
+    try:
+        if not os.path.isfile(state_path):
+            return fallback_colors
+        with open(state_path, "r", encoding="utf-8") as f:
+            other_raw = f.read().strip()
+        if not other_raw:
+            return fallback_colors
+        other_img, other_ident = resolve_image(other_raw)
+        if os.path.realpath(other_img) == os.path.realpath(active_image):
+            return fallback_colors
+        other_palettes, _ = generate_palettes(other_img, other_ident, other_mode, scheme_type)
+        return other_palettes.get(other_mode, fallback_colors)
+    except Exception:
+        return fallback_colors
 
 
 def gnome_accent_from_hex(hex_color: str) -> str:
@@ -351,93 +406,274 @@ def gnome_accent_from_hex(hex_color: str) -> str:
     return "pink"
 
 
-def apply_gtk_css(colors: dict[str, str]) -> None:
-    c = lambda k, fb: colors.get(k, fb)
-    css = f"""/* Auto-generated by wf-theme (Material 3) — do not edit manually */
-@define-color accent_color {c('primary', '#9ccbfb')};
-@define-color accent_bg_color {c('primary', '#9ccbfb')};
-@define-color accent_fg_color {c('on_primary', '#003354')};
+_LIGHT_FALLBACK = {
+    "primary": "#31628d",
+    "on_primary": "#ffffff",
+    "primary_container": "#cfe5ff",
+    "on_primary_container": "#001d34",
+    "error": "#ba1a1a",
+    "error_container": "#ffdad6",
+    "on_error_container": "#410002",
+    "surface": "#f7f9ff",
+    "on_surface": "#181c20",
+    "on_surface_variant": "#42474e",
+    "surface_container_lowest": "#ffffff",
+    "surface_container_low": "#f1f4f9",
+    "surface_container": "#ebeef3",
+    "surface_container_high": "#e6e8ee",
+    "outline_variant": "#c2c7cf",
+}
 
-@define-color destructive_color {c('error', '#ffb4ab')};
-@define-color destructive_bg_color {c('error_container', '#93000a')};
-@define-color destructive_fg_color {c('on_error_container', '#ffdad6')};
+_DARK_FALLBACK = {
+    "primary": "#9ccbfb",
+    "on_primary": "#003354",
+    "primary_container": "#114a73",
+    "on_primary_container": "#cfe5ff",
+    "error": "#ffb4ab",
+    "error_container": "#93000a",
+    "on_error_container": "#ffdad6",
+    "surface": "#101418",
+    "on_surface": "#e0e2e8",
+    "on_surface_variant": "#c2c7cf",
+    "surface_container_lowest": "#0b0e12",
+    "surface_container_low": "#181c20",
+    "surface_container": "#1c2024",
+    "surface_container_high": "#272a2f",
+    "outline_variant": "#42474e",
+}
 
-@define-color window_bg_color {c('surface', '#101418')};
-@define-color window_fg_color {c('on_surface', '#e0e2e8')};
 
-@define-color view_bg_color {c('surface_container_lowest', '#0b0e12')};
-@define-color view_fg_color {c('on_surface', '#e0e2e8')};
+def _gtk4_color_defs(colors: dict[str, str], fb: dict[str, str], indent: str = "") -> str:
+    c = lambda k: colors.get(k, fb[k])
+    lines = [
+        f"@define-color accent_color {c('primary')};",
+        f"@define-color accent_bg_color {c('primary')};",
+        f"@define-color accent_fg_color {c('on_primary')};",
+        "",
+        f"@define-color destructive_color {c('error')};",
+        f"@define-color destructive_bg_color {c('error_container')};",
+        f"@define-color destructive_fg_color {c('on_error_container')};",
+        "",
+        f"@define-color window_bg_color {c('surface')};",
+        f"@define-color window_fg_color {c('on_surface')};",
+        "",
+        f"@define-color view_bg_color {c('surface_container_lowest')};",
+        f"@define-color view_fg_color {c('on_surface')};",
+        "",
+        f"@define-color headerbar_bg_color {c('surface_container_low')};",
+        f"@define-color headerbar_fg_color {c('on_surface')};",
+        f"@define-color headerbar_border_color {c('outline_variant')};",
+        f"@define-color headerbar_backdrop_color {c('surface')};",
+        "",
+        f"@define-color card_bg_color {c('surface_container')};",
+        f"@define-color card_fg_color {c('on_surface')};",
+        "",
+        f"@define-color dialog_bg_color {c('surface_container_high')};",
+        f"@define-color dialog_fg_color {c('on_surface')};",
+        "",
+        f"@define-color popover_bg_color {c('surface_container_high')};",
+        f"@define-color popover_fg_color {c('on_surface')};",
+        "",
+        f"@define-color sidebar_bg_color {c('surface_container_low')};",
+        f"@define-color sidebar_fg_color {c('on_surface')};",
+        f"@define-color sidebar_backdrop_color {c('surface')};",
+        f"@define-color secondary_sidebar_bg_color {c('surface_container_lowest')};",
+        f"@define-color secondary_sidebar_fg_color {c('on_surface_variant')};",
+    ]
+    return "\n".join(f"{indent}{line}" if line else "" for line in lines)
 
-@define-color headerbar_bg_color {c('surface_container_low', '#181c20')};
-@define-color headerbar_fg_color {c('on_surface', '#e0e2e8')};
-@define-color headerbar_border_color {c('outline_variant', '#42474e')};
-@define-color headerbar_backdrop_color {c('surface', '#101418')};
 
-@define-color card_bg_color {c('surface_container', '#1c2024')};
-@define-color card_fg_color {c('on_surface', '#e0e2e8')};
+def _gtk3_theme_css(colors: dict[str, str], fb: dict[str, str], is_dark: bool) -> str:
+    c = lambda k: colors.get(k, fb[k])
+    base_res = (
+        "resource:///org/gtk/libgtk/theme/Adwaita/gtk-dark.css"
+        if is_dark
+        else "resource:///org/gtk/libgtk/theme/Adwaita/gtk.css"
+    )
+    variant = "dark" if is_dark else "light"
+    return f"""/* Auto-generated by wf-theme (Material 3 GTK 3, {variant}) — do not edit manually */
+@import url("{base_res}");
 
-@define-color dialog_bg_color {c('surface_container_high', '#272a2f')};
-@define-color dialog_fg_color {c('on_surface', '#e0e2e8')};
+@define-color accent_color {c('primary')};
+@define-color accent_bg_color {c('primary')};
+@define-color accent_fg_color {c('on_primary')};
 
-@define-color popover_bg_color {c('surface_container_high', '#272a2f')};
-@define-color popover_fg_color {c('on_surface', '#e0e2e8')};
+@define-color theme_bg_color {c('surface')};
+@define-color theme_fg_color {c('on_surface')};
+@define-color theme_base_color {c('surface_container_lowest')};
+@define-color theme_text_color {c('on_surface')};
+@define-color theme_selected_bg_color {c('primary_container')};
+@define-color theme_selected_fg_color {c('on_primary_container')};
+@define-color theme_unfocused_bg_color {c('surface')};
+@define-color theme_unfocused_fg_color {c('on_surface_variant')};
+@define-color borders {c('outline_variant')};
 
-@define-color sidebar_bg_color {c('surface_container_low', '#181c20')};
-@define-color sidebar_fg_color {c('on_surface', '#e0e2e8')};
-@define-color sidebar_backdrop_color {c('surface', '#101418')};
-@define-color secondary_sidebar_bg_color {c('surface_container_lowest', '#0b0e12')};
-@define-color secondary_sidebar_fg_color {c('on_surface_variant', '#c2c7cf')};
+.background {{
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}}
 
-/* GTK 3 compatibility tokens */
-@define-color theme_bg_color {c('surface', '#101418')};
-@define-color theme_fg_color {c('on_surface', '#e0e2e8')};
-@define-color theme_base_color {c('surface_container_lowest', '#0b0e12')};
-@define-color theme_text_color {c('on_surface', '#e0e2e8')};
-@define-color theme_selected_bg_color {c('primary_container', '#114a73')};
-@define-color theme_selected_fg_color {c('on_primary_container', '#cfe5ff')};
-@define-color theme_unfocused_bg_color {c('surface', '#101418')};
-@define-color theme_unfocused_fg_color {c('on_surface_variant', '#c2c7cf')};
-@define-color borders {c('outline_variant', '#42474e')};
+headerbar,
+.titlebar:not(headerbar) {{
+  background-color: {c('surface_container_low')};
+  color: @theme_fg_color;
+  border-color: @borders;
+}}
+
+headerbar:backdrop,
+.titlebar:not(headerbar):backdrop {{
+  background-color: @theme_unfocused_bg_color;
+  color: @theme_unfocused_fg_color;
+}}
+
+.view,
+iconview,
+textview text {{
+  background-color: @theme_base_color;
+  color: @theme_text_color;
+}}
 """
+
+
+def _write_gtk3_user_theme(theme_name: str, colors: dict[str, str], fb: dict[str, str], is_dark: bool) -> None:
+    theme_dir = os.path.join(USER_THEMES_DIR, theme_name)
+    gtk3_dir = os.path.join(theme_dir, "gtk-3.0")
+    os.makedirs(gtk3_dir, exist_ok=True)
+    index_ini = f"""[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name={theme_name}
+Comment=Material Glass dynamic Material 3 GTK 3 theme ({'dark' if is_dark else 'light'})
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme={theme_name}
+IconTheme=Adwaita
+CursorTheme=Bibata-Modern-Classic
+CursorSize=24
+"""
+    atomic_write(os.path.join(theme_dir, "index.theme"), index_ini)
+    atomic_write(os.path.join(gtk3_dir, "gtk.css"), _gtk3_theme_css(colors, fb, is_dark))
+
+
+def apply_gtk_css(light_colors: dict[str, str], dark_colors: dict[str, str]) -> None:
+    # GTK 4 / libadwaita: emit light defaults + @media (prefers-color-scheme: dark) so
+    # already-running GTK 4 / libadwaita apps switch live when portal color-scheme changes.
+    gtk4_css = (
+        "/* Auto-generated by wf-theme (Material 3, live light/dark) — do not edit manually */\n"
+        + _gtk4_color_defs(light_colors, _LIGHT_FALLBACK)
+        + "\n\n@media (prefers-color-scheme: dark) {\n"
+        + _gtk4_color_defs(dark_colors, _DARK_FALLBACK, indent="  ")
+        + "\n}\n"
+    )
+    gtk4_dir = os.path.join(HOME, ".config", "gtk-4.0")
+    os.makedirs(gtk4_dir, exist_ok=True)
+    atomic_write(os.path.join(gtk4_dir, "colors.css"), gtk4_css)
+    gtk4_entry = os.path.join(gtk4_dir, "gtk.css")
     import_line = "@import 'colors.css';"
-    for gtk_dir in (
-        os.path.join(HOME, ".config", "gtk-4.0"),
-        os.path.join(HOME, ".config", "gtk-3.0"),
-    ):
-        os.makedirs(gtk_dir, exist_ok=True)
-        atomic_write(os.path.join(gtk_dir, "colors.css"), css)
-        gtk_css = os.path.join(gtk_dir, "gtk.css")
-        existing = ""
-        if os.path.isfile(gtk_css):
+    existing4 = ""
+    if os.path.isfile(gtk4_entry):
+        try:
+            with open(gtk4_entry, "r", encoding="utf-8") as f:
+                existing4 = f.read()
+        except OSError:
+            existing4 = ""
+    if "colors.css" not in existing4:
+        new_body = import_line + "\n" + existing4 if existing4 else import_line + "\n"
+        atomic_write(gtk4_entry, new_body)
+
+    # GTK 3: write switchable user themes Material-Glass (light) & Material-Glass-dark (dark)
+    # and clear static surface overrides from ~/.config/gtk-3.0/colors.css so user-priority CSS
+    # never blocks live gtk-theme switching in running GTK 3 / Qt6(gtk3) apps.
+    _write_gtk3_user_theme(GTK3_LIGHT_THEME, light_colors, _LIGHT_FALLBACK, is_dark=False)
+    _write_gtk3_user_theme(GTK3_DARK_THEME, dark_colors, _DARK_FALLBACK, is_dark=True)
+
+    gtk3_dir = os.path.join(HOME, ".config", "gtk-3.0")
+    os.makedirs(gtk3_dir, exist_ok=True)
+    atomic_write(
+        os.path.join(gtk3_dir, "colors.css"),
+        "/* Managed by wf-theme: GTK 3 colors live in ~/.local/share/themes/Material-Glass{,-dark} for live switching */\n",
+    )
+
+
+def apply_gtk_settings_ini(mode: str) -> None:
+    from io import StringIO
+
+    is_light = mode == "light"
+    theme_name = GTK3_LIGHT_THEME if is_light else GTK3_DARK_THEME
+
+    # GTK 3: set fallback theme name and remove gtk-application-prefer-dark-theme
+    # (having prefer-dark=1 in settings.ini locks running GTK 3 apps into dark mode even
+    # after gsettings switches gtk-theme to the light theme).
+    gtk3_ini = os.path.join(HOME, ".config", "gtk-3.0", "settings.ini")
+    cfg3 = configparser.RawConfigParser()
+    cfg3.optionxform = str
+    if os.path.isfile(gtk3_ini):
+        try:
+            cfg3.read(gtk3_ini, encoding="utf-8")
+        except (OSError, configparser.Error):
+            cfg3 = configparser.RawConfigParser()
+            cfg3.optionxform = str
+    if not cfg3.has_section("Settings"):
+        cfg3.add_section("Settings")
+    cfg3.remove_option("Settings", "gtk-application-prefer-dark-theme")
+    cfg3.set("Settings", "gtk-theme-name", theme_name)
+    buf3 = StringIO()
+    cfg3.write(buf3)
+    atomic_write(gtk3_ini, buf3.getvalue())
+
+    # GTK 4 / libadwaita: strip gtk-application-prefer-dark-theme & gtk-theme-name so
+    # GTK 4 / libadwaita follows live xdg-desktop-portal color-scheme without warnings.
+    gtk4_ini = os.path.join(HOME, ".config", "gtk-4.0", "settings.ini")
+    if os.path.isfile(gtk4_ini):
+        cfg4 = configparser.RawConfigParser()
+        cfg4.optionxform = str
+        try:
+            cfg4.read(gtk4_ini, encoding="utf-8")
+        except (OSError, configparser.Error):
+            cfg4 = configparser.RawConfigParser()
+            cfg4.optionxform = str
+        if cfg4.has_section("Settings"):
+            cfg4.remove_option("Settings", "gtk-application-prefer-dark-theme")
+            cfg4.remove_option("Settings", "gtk-theme-name")
+            if not cfg4.options("Settings"):
+                cfg4.remove_section("Settings")
+        if cfg4.sections():
+            buf4 = StringIO()
+            cfg4.write(buf4)
+            atomic_write(gtk4_ini, buf4.getvalue())
+        else:
             try:
-                with open(gtk_css, "r", encoding="utf-8") as f:
-                    existing = f.read()
+                os.unlink(gtk4_ini)
             except OSError:
-                existing = ""
-        if "colors.css" not in existing:
-            new_body = import_line + "\n" + existing if existing else import_line + "\n"
-            atomic_write(gtk_css, new_body)
+                pass
 
 
-def apply_gnome_accent(accent_name: str) -> None:
-    if not shutil.which("gsettings"):
-        return
+def _gsettings_set_if_changed(schema: str, key: str, value: str) -> None:
     try:
         cur = subprocess.run(
-            ["gsettings", "get", "org.gnome.desktop.interface", "accent-color"],
+            ["gsettings", "get", schema, key],
             capture_output=True,
             text=True,
             timeout=2,
         )
-        if cur.returncode == 0 and cur.stdout.strip().strip("'") == accent_name:
+        if cur.returncode == 0 and cur.stdout.strip().strip("'") == value:
             return
         subprocess.run(
-            ["gsettings", "set", "org.gnome.desktop.interface", "accent-color", accent_name],
+            ["gsettings", "set", schema, key, value],
             capture_output=True,
             timeout=2,
         )
     except Exception:
         pass
+
+
+def apply_gnome_settings(accent_name: str, mode: str) -> None:
+    if not shutil.which("gsettings"):
+        return
+    is_light = mode == "light"
+    _gsettings_set_if_changed("org.gnome.desktop.interface", "accent-color", accent_name)
+    _gsettings_set_if_changed("org.gnome.desktop.interface", "color-scheme", "prefer-light" if is_light else "prefer-dark")
+    _gsettings_set_if_changed("org.gnome.desktop.interface", "gtk-theme", GTK3_LIGHT_THEME if is_light else GTK3_DARK_THEME)
 
 
 def find_wayfire_socket() -> str | None:
@@ -470,6 +706,9 @@ def apply_wayfire_colors(colors: dict[str, str]) -> None:
                 "decoration/active_color": f"{surf_low}f2",
                 "decoration/inactive_color": f"{surf_lowest}e6",
                 "decoration/font_color": f"{on_surf}ff",
+                "core/background_color": f"{surf_lowest}ff",
+                "vswipe/background": f"{surf_lowest}ff",
+                "vswitch/background": f"{surf_lowest}ff",
                 "expo/background": f"{surf_lowest}ee",
                 "scale/bg_color": f"{surf_lowest}cc",
                 "scale/text_color": f"{on_surf}ff",
@@ -502,8 +741,15 @@ def cmd_apply(args: argparse.Namespace) -> int:
     mode = "light" if args.mode == "light" else "dark"
     try:
         local_img, ident = resolve_image(args.target)
-        colors, backend = generate_palette(local_img, ident, mode, scheme_type)
+        palettes, backend = generate_palettes(local_img, ident, mode, scheme_type)
+        colors = palettes[mode]
         gnome_accent = gnome_accent_from_hex(colors.get("primary", "#9ccbfb"))
+        other_mode = "light" if mode == "dark" else "dark"
+        other_colors = resolve_opposite_mode_palette(
+            local_img, args.source, mode, scheme_type, palettes[other_mode]
+        )
+        light_colors = colors if mode == "light" else other_colors
+        dark_colors = colors if mode == "dark" else other_colors
         result = {
             "ok": True,
             "backend": backend,
@@ -513,11 +759,16 @@ def cmd_apply(args: argparse.Namespace) -> int:
             "mode": mode,
             "gnomeAccent": gnome_accent,
             "colors": colors,
+            "palettes": {
+                "dark": dark_colors,
+                "light": light_colors,
+            },
         }
         if not args.no_system:
             atomic_write(STATE_FILE, json.dumps(result, indent=2) + "\n")
-            apply_gtk_css(colors)
-            apply_gnome_accent(gnome_accent)
+            apply_gtk_css(light_colors, dark_colors)
+            apply_gtk_settings_ini(mode)
+            apply_gnome_settings(gnome_accent, mode)
             apply_wayfire_colors(colors)
         print(json.dumps(result))
         return 0

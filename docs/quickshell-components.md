@@ -32,43 +32,45 @@ Core surface container rendering either the live Qt 6 `liquid_glass.frag.qsb` op
 
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `elevated` | `bool` | `false` | When `surface == ""`, selects `"popover"` preset & `Theme.glassElevated` fallback |
-| `widgetSurface` | `bool` | `false` | When `surface == ""`, selects `"widget"` preset & `Theme.glassWidgetBg` fallback |
+| `elevated` | `bool` | `false` | Selects `Theme.glassElevated` fallback `Rectangle` fill color |
+| `widgetSurface` | `bool` | `false` | Selects `Theme.glassWidgetBg` fallback `Rectangle` fill color |
 | `borderAlpha` | `real` | `0.22` | Border alpha for fallback `Rectangle` only |
 | `showSpecular` | `bool` | `true` | Top 1px specular sheen gradient for fallback `Rectangle` only |
 | `radius` | `real` | `Theme.radiusLg` (`22`) | Corner radius (ignored when `barMode: true`) |
 | `color` | `color` | `widgetSurface ? glassWidgetBg : (elevated ? glassElevated : glassBg)` | Fallback background fill color |
 | `backdrop` | `var` | `null` | `LiquidGlassBackdrop` instance providing `sharpSource`, `blurredSource`, `ready`, `screenW`, `screenH` |
 | `liquidGlass` | `bool` | `ShellState.liquidGlassEnabled` | Master toggle for shader vs fallback |
-| `barMode` | `bool` | `false` | Flat full-width top bar mode (disables SDF rounding, shadow, dark edge, specular line) |
-| `surface` | `string` | `""` | Explicit override key in `liquid-glass.json` `surfaces` (`"bar"`, `"dock"`, `"popover"`, `"widget"`) |
+| `barMode` | `bool` | `false` | Flat full-width top bar mode (disables SDF rounding, shadow, dark edge, specular line; passes `backdrop.captureH` to shader when backdrop uses `cropHeight > 0`) |
 | `windowOffsetX` | `real` | `0` | Parent window's left offset on screen (added to `mapToItem(null, 0, 0).x` for UV alignment) |
 | `windowOffsetY` | `real` | `0` | Parent window's top offset on screen (added to `mapToItem(null, 0, 0).y` for UV alignment) |
-| `surfaceName` | `readonly string` | Auto-resolved | `surface` if non-empty, else `barMode ? "bar" : (widgetSurface ? "widget" : (elevated ? "popover" : "dock"))` |
+| `_isRendered` | `readonly bool` | `root.visible && root.opacity > 0.001` | Gates `HoverHandler`, dynamic shadow math, and `updateScreenCoords()` when card is hidden |
 | `useShader` | `readonly bool` | `liquidGlass && backdrop !== null && backdrop.ready` | Switches between shader path and fallback |
 
 ### Visual Stack
-1. **`RectangularShadow` (`z: -2`)** — visible when `useShader && !barMode && _shadowFactor > 0.01`. Uses `radius`, `blur: Math.max(2, _shadowExpand)`, `offset: Qt.vector2d(_effectiveShadowPosition.x, -_effectiveShadowPosition.y)` (negates Y to convert WebGL Y-up to Qt Y-down), `color: rgba(0, 0, 0, clamp(shadowFactor/100 * 0.95, 0, 0.85))`. When `_timeOfDayEnabled && _timeOfDayDynamicShadow && !barMode`, `_effectiveShadowPosition` is computed per-card via `GlassConfig.computeDynamicShadow(...)` from the card's screen center and active celestial lights; otherwise falls back to `_shadowPosition`.
+1. **`RectangularShadow` (`z: -2`)** — visible when `useShader && !barMode && _shadowFactor > 0.01`. Uses `radius`, `blur: Math.max(2, _shadowExpand)`, `offset: Qt.vector2d(_effectiveShadowPosition.x, -_effectiveShadowPosition.y)` (negates Y to convert WebGL Y-up to Qt Y-down), `color: rgba(0, 0, 0, clamp(shadowFactor/100 * 0.95, 0, 0.85))` (using the mode-blended `_shadowFactor`). When `_timeOfDayEnabled && _timeOfDayDynamicShadow && !barMode`, `_effectiveShadowPosition` is computed per-card via `GlassConfig.computeDynamicShadow(...)` from the card's screen center and active celestial lights; otherwise falls back to `_shadowPosition`.
 2. **`ShaderEffect` (`id: glassShader`, `z: -1`)** — visible when `useShader`. `blending: true`, loads `../shaders/liquid_glass.frag.qsb`. Binds every uniform listed in [liquid-glass-pipeline.md](liquid-glass-pipeline.md#2-uniform-buffer--sampler-reference).
-   - **Unit conversions & tint blending performed in `GlassCard`:**
-     - `_tintColor`: blends `30%` of `GlassConfig.tintFor(surfaceName)` RGB with `70%` of `Theme.m3SurfaceContainer` RGB while preserving `GlassConfig`'s alpha, so Liquid Glass cards smoothly reflect the active Material 3 surface hue.
+   - **Dual-mode blending, thin-surface bevel safeguard & unit conversions performed in `GlassCard`:**
+     - Every numeric optical parameter (and `shadowPosition`) smoothly interpolates between global `GlassConfig.valForMode("dark", ...)` and `GlassConfig.valForMode("light", ...)` using `Theme.lightProgress` (`_lp`, `450ms InOutCubic`). Boolean toggles use `GlassConfig.valForMode(Theme.effectiveMode, ...)`.
+     - **Automatic thin-surface bevel clamping:** `_bezelLimitDim = barMode ? max(2, height) : max(2, min(width, height))`, `_effectiveRefThickness = min(_refThickness, max(4.0, _bezelLimitDim * 0.38))`, `_bezelScale = (_refThickness > 0.5) ? (_effectiveRefThickness / _refThickness) : 1.0`, `_effectiveRefDistance = _refDistance * _bezelScale`. Passed to the shader as `refThickness` and `refDistance` so thin surfaces (`34px` `TopBar`, `54px` `OsdOverlay`, `58px` `Dock`) never distort under large global `refThickness` values while larger cards use global values verbatim.
+     - `_tintColor`: interpolates between dark mode (`45% _darkBaseTint + 55% Theme.m3SurfaceContainer`, alpha `_darkBaseTint.a`) and light mode (`45% _lightBaseTint + 55% Theme.m3SurfaceContainer`, alpha `_lightBaseTint.a`) using `Theme.lightProgress` (`_lp`).
+     - **`tintColor` uniform invariant:** Passed to `ShaderEffect` as `readonly property vector4d tintColor` (straight un-premultiplied RGBA), **NOT** `property color` — Qt 6 `ShaderEffect` automatically premultiplies `property color` uniforms by alpha, which would turn translucent light white tints into dark grey and invert `lightTintMix` in `liquid_glass.frag`.
      - `fresnelHardness`, `fresnelFactor`, `glareHardness`, `glareFactor`, `glareConvergence`, `glareOppositeFactor`, `darkEdgeFactor`, `darkEdgeFade`, `darkEdgeRange`, `darkEdgeLighting`, `shadowFactor`: divided by `100.0`.
      - `glareAngleRad`: `_glareAngle * Math.PI / 180.0`.
      - `shadowPosition`: bound to `root._effectiveShadowPosition` so self-refracted inner shadows match the exterior `RectangularShadow`.
      - `lightPos1`, `lightPos2`: bound directly to `GlassConfig.lightPos1` / `GlassConfig.lightPos2`.
-     - `lightColor1`, `lightColor2`: pack `GlassConfig.lightColor1/2.xyz` with per-surface `_timeOfDayColorStrength` (in `lightColor1.w`) and `_timeOfDayEnabled ? 1.0 : 0.0` (in `lightColor2.w`).
+     - `lightColor1`, `lightColor2`: pack `GlassConfig.lightColor1/2.xyz` with global `_timeOfDayColorStrength` (in `lightColor1.w`) and `_timeOfDayEnabled ? 1.0 : 0.0` (in `lightColor2.w`).
      - `envRimParams`: `(_envRimEnabled ? 1 : 0, _envRimStrength, _envRimSampleRadius, _envRimSaturation)`.
      - `hemiParams`: `(_hemiEnabled ? 1 : 0, _hemiSkyStrength, _hemiGroundDarken, _hemiAccentRimStrength)`.
      - `accentColor`: `(Theme.accent.r, Theme.accent.g, Theme.accent.b, _pointerSurfaceBloom)`.
      - `pointerState`: `(_pointerX, _pointerY, _pointerEnabled ? _pointerAlpha * _pointerStrength : 0, _pointerRadius)` driven by a passive `HoverHandler` (`blocking: false`, `_pointerAlpha` animated `220ms OutCubic` while holding the last exit coordinates during fade-out, never intercepting child `MouseArea`s or controls).
      - `blurEdge`: `_blurEdge ? 1.0 : 0.0`.
      - `hasBackdrop`: `(backdrop && backdrop.ready) ? 1.0 : 0.0`.
-     - `barMode`: `barMode ? 1.0 : 0.0`.
+     - `barMode`: `barMode ? ((backdrop && backdrop.cropHeight > 0 && !backdrop.useScreencopy) ? backdrop.captureH : 1.0) : 0.0`.
      - `cornerHorizontal` / `cornerVertical`: precomputed via `GlassConfig.buildSmoothCorners(...)` (zeroed when `barMode: true`).
-3. **Fallback `Rectangle` (`z: -1`)** — visible when `!useShader`. Solid `color`, `radius: barMode ? 0 : radius`, `1px` white border with `borderAlpha`, plus optional horizontal top gradient specular highlight (`0.0 -> 0.22 -> 0.34 -> 0.22 -> 0.0`).
+3. **Fallback `Rectangle` (`z: -1`)** — visible when `!useShader`. Solid `color`, `radius: barMode ? 0 : radius`, `1px` `Theme.glassBorder` border, plus optional horizontal top gradient specular highlight using `Theme.specularTop` (`0.0 -> 0.75a -> 1.0a -> 0.75a -> 0.0`).
 
 ### Screen Coordinate Tracking
-`updateScreenCoords()` calls `root.mapToItem(null, 0, 0)` and adds `windowOffsetX`/`windowOffsetY` to compute `_mappedX`/`_mappedY` -> `uvRect`. Re-runs on changes to `x`, `y`, `width`, `height`, `windowOffsetX`, `windowOffsetY`, `visible` (via `Qt.callLater`), `Component.onCompleted` (via `Qt.callLater`), plus `Connections` watching `parent` (`x`/`y`/`width`/`height`), `parent.parent` (`x`/`y`/`width`/`height`), and `Window.window` (`width`/`height`) so right-anchored columns and Wayland layer surfaces always sync accurate screen UVs after compositor configure.
+`updateScreenCoords()` early-returns when `!root.visible`; otherwise calls `root.mapToItem(null, 0, 0)` and adds `windowOffsetX`/`windowOffsetY` to compute `_mappedX`/`_mappedY` -> `uvRect`. Re-runs on changes to `x`, `y`, `width`, `height`, `windowOffsetX`, `windowOffsetY`, `visible` (via `Qt.callLater`), `Component.onCompleted` (via `Qt.callLater`), plus `Connections` watching `parent` (`x`/`y`/`width`/`height`), `parent.parent` (`x`/`y`/`width`/`height`), and `Window.window` (`width`/`height`) so right-anchored columns and Wayland layer surfaces always sync accurate screen UVs after compositor configure.
 
 > **Pitfall:** Because `uvRect` depends on `mapToItem(null, 0, 0)` + `windowOffsetX/Y`, any `PanelWindow` that is not full-screen (like `Dock.qml` or `DesktopWidgets.qml` with margins) **must** pass `windowOffsetX`/`windowOffsetY` or the refracted wallpaper/screencopy will be misaligned.
 
@@ -84,29 +86,31 @@ Offscreen full-screen texture producer feeding both sharp and pre-blurred `Shade
 |---|---|---|---|---|
 | `targetScreen` | property | `var` | `null` | `ShellScreen` to capture/size against (falls back to `Quickshell.screens[0]`) |
 | `useScreencopy` | property | `bool` | `false` | `false`: static wallpaper `Image` only (used by `TopBar`, `DesktopWidgets`). `true`: live DMABUF `ScreencopyView` layered over wallpaper (used by `Dock`, `OverlayHost`). |
-| `blurStrength` | property | `real` | `clamp(GlassConfig.blurRadius / 20.0, 0, 1)` | Drives `MultiEffect.blur` |
+| `cropHeight` | property | `real` | `0` | Optional top-strip logical crop height for static wallpaper backdrops at full 1:1 native DPR (e.g., `128` for `TopBar`; `0` = full screen) |
+| `blurStrength` | property | `real` | `clamp(_effectiveBlurRadius / 20.0, 0, 1)` | Drives `MultiEffect.blur`; smoothly blends global dark vs light `blurRadius` from `GlassConfig` via `Theme.lightProgress` |
 | `blurMax` | property | `int` | `24` | `MultiEffect.blurMax` |
 | `saturationBoost` | property | `real` | `0.16` | `MultiEffect.saturation` |
 | `effectiveScreen` | readonly | `var` | `targetScreen \|\| screens[0]` | Active screen |
 | `screenW` / `screenH` | readonly | `real` | `1536` / `864` fallback | Logical screen size |
+| `captureH` | readonly | `real` | `(cropHeight > 0 && !useScreencopy) ? clamp(cropHeight, 64, screenH) : screenH` | Logical offscreen FBO height |
 | `screenDpr` | readonly | `real` | `max(1.0, Screen.devicePixelRatio \|\| 1.0)` | Output device pixel ratio (`QtQuick.Window` `Screen`) |
-| `textureW` / `textureH` | readonly | `int` | `max(64, round(screenW/H * screenDpr))` | Native physical pixel FBO dimensions for `sharpSrc` and `blurSrc` |
+| `textureW` / `textureH` | readonly | `int` | `max(64, round(screenW/captureH * screenDpr))` | Native 1:1 physical pixel FBO dimensions for `sharpSrc` and `blurSrc` |
 | `sharpSource` | readonly alias | `ShaderEffectSource` | `sharpSrc` | Unblurred native-resolution backdrop texture (`binding = 1` / `bgTex`) |
 | `blurredSource` | readonly alias | `ShaderEffectSource` | `blurSrc` | `MultiEffect`-blurred native-resolution backdrop texture (`binding = 2` / `blurredBgTex`) |
-| `ready` | readonly | `bool` | `(useScreencopy && scView.hasContent) \|\| (wpImg.status === Image.Ready)` | Enables `GlassCard` shader |
+| `ready` | readonly | `bool` | `(useScreencopy && scView.hasContent) \|\| (wpImgA.status === Image.Ready) \|\| (wpImgB.status === Image.Ready)` | Enables `GlassCard` shader |
 | `captured()` | signal | — | — | Emitted after capture completes (or immediately for static mode) |
 
 ### Offscreen Pipeline
 ```text
-rawBackdrop (screenW x screenH logical)
-  ├─ wpImg (Image: file://ShellState.currentWallpaper, PreserveAspectCrop, async, cached, smooth, mipmap)
+rawBackdrop (screenW x captureH logical; clips wpImgA/wpImgB when captureH < screenH)
+  ├─ wpImgA / wpImgB (dual-slot Image crossfade: 650ms InOutCubic, PreserveAspectCrop, async, cached, smooth, mipmap; visible only when !useScreencopy || !scView.hasContent)
   └─ scView (ScreencopyView: visible when useScreencopy && hasContent, live: false, paintCursor: false)
         │
         ▼
    sharpSrc (ShaderEffectSource, hideSource: true, live: false, textureSize: textureW x textureH)
         │
         ├─► bgTex (binding 1)
-        └─► blurFx (MultiEffect: screenW x screenH, blur, blurMax, saturationBoost, autoPaddingEnabled: false)
+        └─► blurFx (MultiEffect: screenW x captureH, blur, blurMax, saturationBoost, autoPaddingEnabled: false)
               │
               ▼
          blurSrc (ShaderEffectSource, hideSource: true, live: false, textureSize: textureW x textureH)
@@ -114,18 +118,21 @@ rawBackdrop (screenW x screenH logical)
               └─► blurredBgTex (binding 2)
 ```
 
-### `capture()` Handshake & Timers
+### `capture(deferMs)` Handshake & Timers
 - **When `!useScreencopy`:** calls `refreshWallpaperTextures()` and emits `captured()` immediately.
 - **When `useScreencopy`:**
-  1. Sets `sharpSrc.live = true; blurSrc.live = true`.
-  2. Restarts `startCaptureTimer` (`16ms`) -> calls `scView.captureFrame()`.
-  3. Restarts `captureFreezeTimer` (`95ms`) -> calls `sharpSrc.scheduleUpdate(); blurSrc.scheduleUpdate(); sharpSrc.live = false; blurSrc.live = false; root.captured();`.
+  1. Sets `_capturing = true; sharpSrc.live = true; blurSrc.live = true`.
+  2. If `deferMs > 0` (e.g., `16ms` when switching between already-open popovers), starts `startCaptureTimer` (`deferMs`) -> calls `scView.captureFrame()`. Otherwise (`deferMs = 0` from idle) calls `scView.captureFrame()` **immediately**.
+  3. Starts `fastLatchTimer` (`deferMs + 42ms`): if `scView.hasContent`, calls `_finishCapture()` (schedules updates, freezes `live = false`, emits `captured()`).
+  4. Starts `captureFreezeTimer` (`deferMs + 95ms`): hard fallback calling `_finishCapture()`.
 - **Other timers:**
-  - `wpRefreshDelay` (`80ms`): triggered by `ShellState.onCurrentWallpaperChanged`.
+  - `wpFadeAnim` (`650ms InOutCubic`): when `ShellState.currentWallpaper` changes in static wallpaper mode, loads the new image into the inactive `wpImgA`/`wpImgB` slot, enables `sharpSrc.live = true; blurSrc.live = true` (`_wpTransitioning = true`) for the duration of the crossfade, then calls `refreshWallpaperTextures()` (keeping both FBOs live for `60ms` via `postFadeFreezeTimer` so Qt 6 always renders `rawBackdrop -> sharpSrc -> blurFx -> blurSrc` in sequence before freezing) and flushes any queued wallpaper change. Rapid toggles back to `_displayedWp` while decoding cleanly cancel `_loadingWpSlot`.
+  - `wpRefreshDelay` (`80ms`): triggered by `ShellState.onCurrentWallpaperChanged` or `Theme.onEffectiveModeChanged` on static backdrops (skipped on `useScreencopy` backdrops once `scView.hasContent` is true).
+  - `postFadeFreezeTimer` (`60ms`) & `blurFreezeTimer` (`80ms`): freeze `sharpSrc.live` / `blurSrc.live` back to `false` after `refreshWallpaperTextures()`, `onBlurStrengthChanged`, `Theme.onEffectiveModeChanged`, or `GlassConfig.onRevisionChanged` settle.
   - `textureResizeRefresh` (`60ms`): triggered by `onTextureWChanged` / `onTextureHChanged` (e.g., startup DPR negotiation or display scale/mode change); re-runs `capture()` when `useScreencopy && scView.hasContent`, otherwise calls `refreshWallpaperTextures()`.
-  - `blurRefreshTimer` (`24ms`): triggered by `GlassConfig.onBlurRadiusChanged`, wallpaper load, or `scView.onHasContentChanged`.
+  - `blurRefreshTimer` (`24ms`): schedules `blurSrc.scheduleUpdate()` after `sharpSrc` refreshes.
 
-> **Design Note:** `ScreencopyView` stays frozen (`live: false`) except during the ~95ms latch window inside `capture()`, preventing GPU churn and eliminating feedback loops where a popover/dock would refract itself.
+> **Design Note:** `ScreencopyView` stays frozen (`live: false`) except during the brief ~42ms latch window inside `capture()`, preventing GPU churn and eliminating feedback loops where a popover/dock would refract itself.
 
 ---
 
@@ -156,16 +163,17 @@ Interactive capsule slider (used in `ControlCenter.qml` for Sound and Display).
 | `icon` | property | `string` | `"volume_up"` |
 | `label` | property | `string` | `""` (declared, not rendered) |
 | `fillColor` | property | `color` | `Theme.accent` |
-| `muted` | property | `bool` | `false` (dims fill to translucent white `0.22` at `0.55` opacity) |
+| `muted` | property | `bool` | `false` (dims fill to `Theme.switchTrackOff` at `0.55` opacity) |
+| `activeFillFg` | readonly | `color` | `(fillColor === Theme.accent) ? Theme.accentFg : Theme.statusFg` |
 | `moved(real newValue)` | signal | — | Fired on click, drag, or wheel |
 | `iconClicked()` | signal | — | Fired on press when `mouse.x < 34` |
 
 ### Behavior & Layout
 - `implicitWidth: 220`, `implicitHeight: 34`.
-- Rounded track (`rgba(0.03,0.04,0.07,0.22)`, 1px white border `0.14`).
-- Animated fill pill (`90ms OutCubic`) with circular white thumb knob at its right edge.
-- Leading icon switches to dark `#0e1118` when `norm > 0.18 && !muted`.
-- Right percentage label (`Math.round(value * 100) + "%"`) switches to dark `#0e1118` when `norm > 0.84 && !muted`.
+- Rounded track (`Theme.trackBg`, 1px `Theme.trackBorder`).
+- Animated fill pill (`90ms OutCubic`) with circular white thumb knob (`1px Theme.glassBorder` in light mode) at its right edge.
+- Leading icon uses `activeFillFg` when `norm > 0.18 && !muted`, else `Theme.textPrimary`.
+- Right percentage label (`Math.round(value * 100) + "%"`) uses `activeFillFg` when `norm > 0.84 && !muted`, else `Theme.textSecondary`.
 - Mouse wheel steps by `±0.05` clamped to `[minValue, maxValue]`.
 - Drag starts updating only when `mouse.x >= 26` (protects icon click zone `< 34`).
 
@@ -173,7 +181,7 @@ Interactive capsule slider (used in `ControlCenter.qml` for Sound and Display).
 
 ## 5. `CircularGauge` (`quickshell/components/CircularGauge.qml`)
 
-2D `Canvas` ring gauge (used in `DesktopWidgets.qml` for CPU, RAM, Weekly Antigravity Quota, and BAT/CHG).
+GPU vector `QtQuick.Shapes` (`Shape.CurveRenderer`) ring gauge (used in `DesktopWidgets.qml` for CPU, RAM, Antigravity Quota weekly + thin 5h inner ring, and CPU Temperature) — zero CPU 2D `Canvas` rasterization or texture uploads.
 
 ### Properties
 
@@ -187,11 +195,15 @@ Interactive capsule slider (used in `ControlCenter.qml` for Sound and Display).
 | `ringColor` | `color` | `Theme.accent` |
 | `ringSize` | `int` | `58` |
 | `markerValue` | `real` | `-1.0` (optional `0..1` radial pace/target tick mark; `< 0` disables) |
+| `innerValue` | `real` | `-1.0` (optional `0..1` thin concentric inner ring with no extra text; `< 0` disables) |
+| `innerRingColor` | `color` | `ringColor` (active stroke color for the optional inner ring) |
+| `innerStrokeWidth` | `real` | `2.2` (stroke width of the optional inner ring) |
 
 - `implicitWidth: ringSize + 8`, `implicitHeight: (showLabel && label !== "") ? (ringSize + 24) : ringSize`.
-- Smoothly animates `animatedValue` (`480ms OutCubic`), repainting `ringCanvas` on `animatedValue`, `ringColor`, or `markerValue` changes.
-- Starts arc at `-PI/2` (12 o'clock), clamps visual sweep to `[0.02, 1.0]`, `lineWidth: 5`, `lineCap: "round"`.
-- Track color: `rgba(255, 255, 255, 0.10)`. When `markerValue >= 0`, draws a radial white tick (`1.6px`) over a dark backing (`3.2px`) spanning `r ± 3.2px`.
+- Smoothly animates `animatedValue` and `animatedInnerValue` (`480ms OutCubic`), driving reactive `PathAngleArc` sweeps directly on the GPU.
+- Outer ring starts at `-90°` (12 o'clock), clamps visual sweep to `[0.02, 1.0]`, `strokeWidth: 5`, `ShapePath.RoundCap`, track color `m3OnSurface` at alpha `0.14` (light) / `0.10` (dark).
+- When `innerValue >= 0`, enables an inner concentric `Shape` (`CurveRenderer`) at `_innerRadius = max(4, _radius - 5.4)` with track color `m3OnSurface` at alpha `0.10` (light) / `0.08` (dark), `strokeWidth: innerStrokeWidth`, `ShapePath.RoundCap`, and transparent active stroke when `animatedInnerValue <= 0.001` (otherwise clamped to `[0.02, 1.0]`).
+- When `markerValue >= 0`, enables a radial tick `Shape` (`CurveRenderer`) drawing a `Theme.textPrimary` tick (`1.6px`) over a mode-aware backing (`white 0.78` light / `black 0.48` dark, `3.2px`) spanning `_markerInnerR` (`_radius - 2.3` when `innerValue >= 0` to clear the inner ring, else `_radius - 3.2`) to `_radius + 3.2`.
 
 ---
 

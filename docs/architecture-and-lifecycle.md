@@ -25,10 +25,10 @@ GDM / Display Manager
                  ├─ Loads plugins (including ~/.local/share/wayfire/plugins/libmaterial-glass-decor.so)
                  ├─ Configures output eDP-1 (1.25x scale), input, blur, animate, expo, scale, vswipe, vswitch, grid, command
                  └─ Runs [autostart] commands (autostart_wf_shell = false):
-                      ├─ 00_env:        dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP WAYFIRE_SOCKET
+                      ├─ 00_env:        dbus-update-activation-environment (with QT_QPA_PLATFORMTHEME=gtk3) + unset GTK_THEME + start material-glass-session.target
                       ├─ 01_polkit:     /usr/libexec/lxqt-policykit-agent
                       ├─ 02_wallpaper:  /home/lordofthesticks/.local/bin/wf-wallpaper restore
-                      ├─ 03_quickshell: qs -c material-glass
+                      ├─ 03_quickshell: env -u GTK_THEME QT_QPA_PLATFORMTHEME=gtk3 qs -c material-glass
                       ├─ 04_cliphist:   wl-paste --watch cliphist store
                       └─ 05_gestures:   /home/lordofthesticks/.local/bin/wf-touchpad-gestures
 ```
@@ -61,7 +61,7 @@ Installed manually to `/usr/local/bin/material-glass-session` (mode `0755`). Use
 | `XDG_SESSION_DESKTOP` | `Wayfire` | Display-manager desktop identifier |
 | `GDK_BACKEND` | `wayland,x11,*` | Prefer Wayland for GTK, fall back to X11 |
 | `QT_QPA_PLATFORM` | `wayland;xcb` | Prefer Wayland for Qt, fall back to XCB |
-| `QT_QPA_PLATFORMTHEME` | `qt6ct` | Qt 6 platform theming |
+| `QT_QPA_PLATFORMTHEME` | `gtk3` | Qt 5/6 platform theming via `libqgtk3.so` (live `colorSchemeChanged` + live `QPalette` updates when `Material-Glass` / `Material-Glass-dark` and portal `color-scheme` toggle) |
 | `QT_WAYLAND_DISABLE_WINDOWDECORATION` | `1` | Disable Qt client-side decorations (let compositor/app decide) |
 | `SDL_VIDEODRIVER` | `wayland` | Native Wayland for SDL apps |
 | `CLUTTER_BACKEND` | `wayland` | Native Wayland for Clutter apps |
@@ -71,14 +71,19 @@ Installed manually to `/usr/local/bin/material-glass-session` (mode `0755`). Use
 | `_JAVA_AWT_WM_NONREPARENTING` | `1` | Fix Java AWT/Swing rendering under tiling/wlroots compositors |
 | `XCURSOR_THEME` | `Bibata-Modern-Classic` | Matches `wayfire.ini` `[input].cursor_theme` |
 | `XCURSOR_SIZE` | `24` | Matches `wayfire.ini` `[input].cursor_size` |
-| `GTK_THEME` | `Adwaita:dark` | Dark GTK theme |
+| `GTK_THEME` | *(unset)* | Explicitly unset so libadwaita/GTK 3/4 respect live `org.gnome.desktop.interface color-scheme` and `gtk-theme` portal settings (hardcoding `Adwaita:dark` broke dynamic light/dark mode) |
 | `PATH` | `$HOME/.local/bin:$PATH` | Exposes `wf-*` symlinks |
 | `SSH_AUTH_SOCK` | `${SSH_AUTH_SOCK:-}` (from keyring) | Preserves SSH agent socket if started by `gnome-keyring-daemon` |
 
 **Startup hooks:**
-1. If `dbus-update-activation-environment` is available, pushes `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `GDK_BACKEND`, `QT_QPA_PLATFORM`, `QT_WAYLAND_DISABLE_WINDOWDECORATION`, `XCURSOR_THEME`, `XCURSOR_SIZE`, `GTK_THEME`, `ELECTRON_OZONE_PLATFORM_HINT` to systemd/D-Bus (ignoring errors with `|| true`).
+1. If `dbus-update-activation-environment` is available, pushes `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `GDK_BACKEND`, `QT_QPA_PLATFORM`, `QT_QPA_PLATFORMTHEME`, `QT_WAYLAND_DISABLE_WINDOWDECORATION`, `XCURSOR_THEME`, `XCURSOR_SIZE`, `ELECTRON_OZONE_PLATFORM_HINT` to systemd/D-Bus (ignoring errors with `|| true`). `GTK_THEME` is intentionally unset and omitted.
 2. If `gnome-keyring-daemon` is available, runs `eval "$(gnome-keyring-daemon --start --components=pkcs11,secrets 2>/dev/null || true)"`.
-3. Replaces shell process via `exec wayfire -c "$HOME/.config/wayfire.ini"`.
+3. Runs `wayfire -c "$HOME/.config/wayfire.ini"` (non-`exec`), and on exit stops `material-glass-session.target` (`systemctl --user stop material-glass-session.target 2>/dev/null || true`).
+
+### Systemd User Target & Portal Config
+`xdg-desktop-portal.service` requires `graphical-session.target` to be active; without it, libadwaita apps (like GNOME Files / Nautilus) cannot read `org.freedesktop.appearance color-scheme` and fall back to light mode, and portal file choosers fail.
+- **`config/material-glass-session.target`** (symlinked to `~/.config/systemd/user/material-glass-session.target`): `BindsTo=graphical-session.target`, `Wants=graphical-session-pre.target`, `After=graphical-session-pre.target`. Started by `wayfire.ini` `[autostart] 00_env` and stopped on session exit.
+- **`config/wayfire-portals.conf`** (symlinked to `~/.config/xdg-desktop-portal/wayfire-portals.conf`): `[preferred]` with `default=gtk`, `org.freedesktop.impl.portal.Screenshot=wlr`, `org.freedesktop.impl.portal.ScreenCast=wlr`, `org.freedesktop.impl.portal.Settings=gtk`.
 
 > **Note:** `WAYFIRE_SOCKET` does not exist until Wayfire starts, so Wayfire's own `[autostart] 00_env` pushes `WAYFIRE_SOCKET` into systemd/D-Bus after compositor init.
 
@@ -93,11 +98,12 @@ Symlinked via `quickshell/` -> `~/.config/quickshell/material-glass`. Launched b
 - Imports: `QtQuick`, `Quickshell`, `Quickshell.Io`, `./services`, `./modules`.
 
 ### Per-Monitor Mounting
-Uses `Variants { model: Quickshell.screens }` with a `Scope { required property ShellScreen modelData }` instantiating 4 `PanelWindow` modules per screen:
-1. `TopBar { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `34px`)
-2. `Dock { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `0` when auto-hide or `64px` when pinned open)
-3. `DesktopWidgets { targetScreen: modelData }` (`WlrLayer.Bottom`, always mapped)
-4. `OverlayHost { targetScreen: modelData }` (`WlrLayer.Overlay`, always mapped; hosts all 8 modal popovers + `NotificationToasts` + `OsdOverlay`)
+Uses `Variants { model: Quickshell.screens }` with a `Scope { required property ShellScreen modelData }` instantiating 5 `PanelWindow` modules per screen:
+1. `WallpaperLayer { targetScreen: modelData }` (`WlrLayer.Background`, always mapped, empty input mask; smooth dual-slot crossfade)
+2. `TopBar { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `34px`)
+3. `Dock { targetScreen: modelData }` (`WlrLayer.Top`, exclusive zone `0` when auto-hide or `64px` when pinned open)
+4. `DesktopWidgets { targetScreen: modelData }` (`WlrLayer.Bottom`, always mapped)
+5. `OverlayHost { targetScreen: modelData }` (`WlrLayer.Overlay`, always mapped; hosts all 9 modal popovers + `NotificationToasts` + `OsdOverlay`)
 
 ### Quickshell `IpcHandler` (`target: "shell"`)
 Invoked externally via:
@@ -107,7 +113,8 @@ qs -c material-glass ipc call shell <method> [args...]
 
 | Method | Signature | Behavior | Triggered By |
 |---|---|---|---|
-| `toggleSpotlight` | `toggleSpotlight(): void` | `ShellState.togglePopover("spotlight")` | `Super+Space`, `Alt+Space`, tap `Super` alone |
+| `toggleSpotlight` | `toggleSpotlight(): void` | `ShellState.togglePopover("spotlight")` | `Super+R` |
+| `toggleClipboard` | `toggleClipboard(): void` | `ShellState.togglePopover("clipboard")` | `Super+V` |
 | `toggleControlCenter` | `toggleControlCenter(): void` | `ShellState.togglePopover("control")` | `Super+C` |
 | `toggleCalendar` | `toggleCalendar(): void` | `ShellState.togglePopover("calendar")` | `Super+N`, bar clock |
 | `toggleNotifications` | `toggleNotifications(): void` | `ShellState.togglePopover("notifications")` | Manual IPC / desktop bell button |
@@ -118,6 +125,9 @@ qs -c material-glass ipc call shell <method> [args...]
 | `showVolumeOsd` | `showVolumeOsd(): void` | `ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted)` | `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`, `KEY_MUTE` |
 | `showBrightnessOsd` | `showBrightnessOsd(): void` | Calls `SystemService.refreshBrightness()` and restarts `brightOsdDelay` | `KEY_BRIGHTNESSUP`, `KEY_BRIGHTNESSDOWN` |
 | `setWallpaper` | `setWallpaper(path: string): void` | `ShellState.setWallpaper(path)` | Manual IPC |
+| `setWallpaperForMode` | `setWallpaperForMode(mode: string, path: string): void` | `ShellState.setWallpaper(path, mode)` | `bin/wf-wallpaper` / manual IPC |
+| `toggleThemeMode` | `toggleThemeMode(): void` | `Theme.toggleMode()` | Manual IPC / Control Center / Settings |
+| `setThemeMode` | `setThemeMode(mode: string): void` | `Theme.setMode(mode)` | Manual IPC |
 
 **Internal timer `brightOsdDelay`:**
 - `interval: 80` ms (gives `brightnessctl -m` async read time to finish after `brightnessctl set` before displaying the OSD).
@@ -147,7 +157,11 @@ Uses `#!/usr/bin/env bash` with `set -euo pipefail`. Resolves `REPO_DIR` from `$
 | `config/hyprlock.conf` | `~/.config/hypr/hyprlock.conf` |
 | `config/liquid-glass.json` | `~/.config/material-glass/liquid-glass.json` |
 | `config/shell.json` | `~/.config/material-glass/shell.json` |
+| `config/material-glass-session.target` | `~/.config/systemd/user/material-glass-session.target` |
+| `config/wayfire-portals.conf` | `~/.config/xdg-desktop-portal/wayfire-portals.conf` |
 | `quickshell/` | `~/.config/quickshell/material-glass` |
+
+Runs `systemctl --user daemon-reload || true` after symlinking when `systemctl` is available, and when `flatpak` is available runs `flatpak override --user --filesystem=xdg-data/themes:ro --filesystem=xdg-config/gtk-3.0:ro --filesystem=xdg-config/gtk-4.0:ro || true` so Flatpak apps (such as Zen Browser) can read dynamic Material Glass GTK 3/4 themes.
 | `bin/wf-ipc` | `~/.local/bin/wf-ipc` (also `chmod +x`) |
 | `bin/wf-screenshot` | `~/.local/bin/wf-screenshot` (also `chmod +x`) |
 | `bin/wf-wallpaper` | `~/.local/bin/wf-wallpaper` (also `chmod +x`) |
@@ -204,6 +218,7 @@ Ignored paths/patterns:
 - `decor/.deps/`
 - `decor/build/`
 - `decor/*.so`
+- `message-board/`
 
 ---
 
@@ -229,7 +244,7 @@ Ignored paths/patterns:
 | `/usr/libexec/lxqt-policykit-agent` | `config/wayfire.ini` `[autostart]` |
 | `swaybg` | `bin/wf-wallpaper` |
 | `libinput` (`libinput debug-events`) + `input` group membership | `bin/wf-touchpad-gestures` |
-| `wl-paste`, `wl-copy`, `cliphist` | `config/wayfire.ini`, `bin/wf-screenshot`, `SpotlightOverlay.qml` |
+| `wl-paste`, `wl-copy`, `cliphist` | `config/wayfire.ini`, `bin/wf-screenshot`, `SpotlightOverlay.qml`, `ClipboardPopover.qml` |
 | `slurp`, `grim`, `notify-send` | `bin/wf-screenshot` |
 | `wpctl` (PipeWire/WirePlumber) | `config/wayfire.ini`, `SystemService.qml` (fallback) |
 | `brightnessctl` | `config/wayfire.ini`, `SystemService.qml` |

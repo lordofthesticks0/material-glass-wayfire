@@ -16,7 +16,7 @@ Related docs:
 config/liquid-glass.json (symlinked to ~/.config/material-glass/liquid-glass.json)
   │  (FileView watchChanges + 60ms debounce)
   ▼
-GlassConfig.qml (singleton; resolves surface overrides + Apple G2 corner cubics)
+GlassConfig.qml (singleton; resolves global Dark/Light profiles + Apple G2 corner cubics)
   │
   ▼
 GlassCard.qml (computes uvRect from mapToItem + windowOffset, normalizes %/deg units)
@@ -43,12 +43,12 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
 | 1 | `qt_Matrix` | `mat4` | (Qt built-in) | — | Model-view-projection matrix |
 | 2 | `qt_Opacity` | `float` | (Qt built-in) | `0..1` | Item opacity multiplier |
 | 3 | `cornerRadius` | `float` | `root.radius` | px | Base corner radius (clamped `<= min(halfSize.x, halfSize.y)`) |
-| 4 | `refThickness` | `float` | `root._refThickness` | px (`1..80`) | Curved bevel thickness (floored at `0.5`) |
-| 5 | `refDistance` | `float` | `root._refDistance` | UV scale (`0..0.2`) | Refraction UV displacement multiplier |
+| 4 | `refThickness` | `float` | `root._effectiveRefThickness` | px (`1..80`, auto-capped `<= max(4, minDim * 0.38)`) | Curved bevel thickness (floored at `0.5`) |
+| 5 | `refDistance` | `float` | `root._effectiveRefDistance` | UV scale (`0..0.2`, scaled by `_bezelScale`) | Refraction UV displacement multiplier |
 | 6 | `itemSize` | `vec2` | `Qt.size(max(2, w), max(2, h))` | px | Surface logical size |
 | 7 | `screenSize` | `vec2` | `Qt.size(_scrW, _scrH)` | px | Screen logical size (used for `aspectFix` & blur texel step) |
 | 8 | `uvRect` | `vec4` | `(x0/W, y0/H, x1/W, y1/H)` | `0..1` UV | Surface bounding box inside screen backdrop |
-| 9 | `tintColor` | `vec4` | `GlassConfig.tintFor(surfaceName)` | RGBA `0..1` | Glass tint color |
+| 9 | `tintColor` | `vec4` | `Qt.vector4d(_tintColor.r, g, b, a)` (straight RGBA blended between Dark & Light `GlassConfig` profiles — must be `vector4d`, not `property color`, to avoid Qt 6 premultiplication) | RGBA `0..1` | Glass tint color |
 | 10 | `cornerHorizontal` | `vec4` | `_smoothCorners.horizontal` | `(b, c, d, extent)` | Apple G2 top-edge cubic transition parameters |
 | 11 | `cornerVertical` | `vec4` | `_smoothCorners.vertical` | `(b, c, d, extent)` | Apple G2 side-edge cubic transition parameters |
 | 12 | `refFactor` | `float` | `root._refFactor` | IOR (`1..4`) | Index of refraction (floored at `1.001`) |
@@ -71,11 +71,11 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
 | 29 | `darkEdgeRange` | `float` | `_darkEdgeRange / 100.0` | `0..1` | Perimeter coverage fraction |
 | 30 | `darkEdgeLighting` | `float` | `_darkEdgeLighting / 100.0` | `0..1` | Blend: `0` = perimeter arc phase, `1` = physical normal phase |
 | 31 | `adaptiveScrim` | `float` | `root._adaptiveScrim` | `0..1` | Extra darkening over bright background luminance |
-| 32 | `shadowPosition` | `vec2` | `GlassConfig.shadowPosFor(surfaceName)` | px (Y-up) | Self-refracted inner shadow offset |
+| 32 | `shadowPosition` | `vec2` | `root._effectiveShadowPosition` (from `GlassConfig.shadowPosForMode(...)` ± `computeDynamicShadow`) | px (Y-up) | Self-refracted inner shadow offset |
 | 33 | `shadowFactor` | `float` | `_shadowFactor / 100.0` | `0..1` | Self-refracted inner shadow weight |
 | 34 | `shadowExpand` | `float` | `root._shadowExpand` | px (`2..100`) | Exponential shadow falloff width |
 | 35 | `hasBackdrop` | `float` | `(backdrop && backdrop.ready) ? 1 : 0` | `0` or `1` | Enables backdrop sampling vs solid tint fallback |
-| 36 | `barMode` | `float` | `barMode ? 1.0 : 0.0` | `0` or `1` | Flat top-bar SDF (`sdf = -(p.y + halfSize.y)`, `normal = (0, -1)`); skips shadow & dark edge |
+| 36 | `barMode` | `float` | `barMode ? (backdrop.cropHeight > 0 ? captureH : 1.0) : 0.0` | `0`, `1`, or `>= 64` (crop px) | Flat top-bar SDF (`sdf = -(p.y + halfSize.y)`, `normal = (0, -1)`); skips shadow & dark edge; values `> 1.5` encode top-strip cropped backdrop logical height (`texScaleY = screenSize.y / cropH`) |
 | 37 | `stepMode` | `float` | `root._step` | `0..9` | Debug visualization step (`9` = final output) |
 | 38 | `dpr` | `float` | `max(1.0, Screen.devicePixelRatio)` | `>= 1.0` | Device pixel ratio for `darkEdge` AA & minimum softness |
 | 39 | `lightPos1` | `vec4` | `GlassConfig.lightPos1` | `(uvX, uvY, weight, zElev)` | Primary screen-space celestial light (Sun by day, Moon by night; Qt screen UV, intensity weight, virtual Z height in screen-heights) |
@@ -108,45 +108,54 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
    `p = vec2((uv.x - 0.5) * safeSize.x, (0.5 - uv.y) * safeSize.y)`.
    This makes `glareAngle`, `darkEdge`, and `shadowPosition` match `liquid-glass-studio` 1:1.
 
-2. **Apple G2 Continuous Rounded Rectangle SDF (`continuousRoundedRectSDF`):**
-   - Evaluates straight top/side segments, circular corner arc cone (bounded by tangent normals of `sideK`/`topK`), and cubic transition curves (`transitionDistance`: 8-segment coarse search + up to 10 Newton-Raphson iterations with bisection fallback).
-   - `barMode > 0.5` bypasses SDF and uses `sdf = -(p.y + halfSize.y)`, `normal = (0, -1)`.
-   - `shapeAlpha = barMode > 0.5 ? 1.0 : (1.0 - smoothstep(-0.75, 0.75, sdf))`. Early-out if `<= 0.001`.
-   - `getSurfaceNormal`: central finite difference with `eps = 0.5px`.
+2. **Apple G2 Continuous Rounded Rectangle SDF (`continuousRoundedRectSDF`) & Straight-Edge / Interior Fast-Paths:**
+   - Computes exact `maxRimReach` across active bevel/Fresnel/glare/IBL/hemisphere/pointer-rim/dark-edge effects (`0.006 * (1 + hardness) * R^2` for range bands).
+   - **Exact straight-edge fast-path:** When `dxEdge >= 0 && dyEdge >= 0 && (dStraight + 1.0) < dCornerBox && abs(dxEdge - dyEdge) > 1.0`, evaluates `sdf = -dStraight` and analytic axis-aligned `normal` directly without calling `continuousRoundedRectSDF` or finite-difference `getSurfaceNormal`.
+   - Near corners, evaluates `continuousRoundedRectSDF` (8-segment coarse search + up to 10 Newton-Raphson iterations with bisection fallback).
+   - `barMode > 0.5` bypasses SDF and uses `sdf = -(p.y + halfSize.y)`, `normal = (0, -1)`; values `> 1.5` also scale backdrop Y UVs by `safeScreen.y / cropH` for top-cropped `TopBar` backdrops at full native DPR.
+   - `shapeAlpha = isBar ? 1.0 : (1.0 - smoothstep(-0.75, 0.75, sdf))`. Early-out if `<= 0.001` **before** calling `getSurfaceNormal`.
+   - `getSurfaceNormal` (central finite difference `eps = 0.5px`) only runs for corner pixels when `stepInt <= 4 || nmerged < maxRimReach`; deep interior pixels (`nmerged >= maxRimReach`) skip `getSurfaceNormal`, Snell's law, Fresnel, Glare, IBL, Hemisphere, Pointer Rim, and Dark Edge entirely.
 
 3. **Snell's Law Curved Bezel Refraction:**
    - `nmerged = max(-sdf, 0.0)` (distance inside shape edge).
-   - `x_R_ratio = 1.0 - nmerged / effThickness`.
-   - `thetaI = asin(clamp(x_R_ratio^2, -1, 1))`.
-   - `thetaT = asin(clamp(sin(thetaI) / max(refFactor, 1.001), -1, 1))`.
-   - `edgeFactor = (nmerged >= effThickness) ? 0.0 : -tan(thetaT - thetaI)`.
+   - Only evaluated when `nmerged < effThickness` (`edgeFactor = 0.0` in interior):
+     - `x_R_ratio = 1.0 - nmerged / effThickness`.
+     - `thetaI = asin(clamp(x_R_ratio^2, -1, 1))`.
+     - `thetaT = asin(clamp(sin(thetaI) / max(refFactor, 1.001), -1, 1))`.
+     - `edgeFactor = -tan(thetaT - thetaI)`.
    - `uvOffset = -vec2(normal.x, -normal.y) * NORM_SCALE * edgeFactor * refDistance * vec2(H/W, 1.0)`.
 
-4. **Variable-Radius Frosted Blur (`sampleBackdropTex` / `sampleFrosted`) & Chromatic Dispersion (`sampleDispersion`):**
-   - `sampleBackdropTex`: selects pure `bgTex` when `blurTexMix <= 0.001`, pure `blurredBgTex` when `blurTexMix >= 0.999`, or `mix(bgTex, blurredBgTex, blurTexMix)` in between.
-   - `sampleFrosted`: returns `bgTex` directly when `radiusPx <= 0.05`. Otherwise computes `blurTexMix = useBlurTex ? smoothstep(3.0, 12.0, radiusPx) : 0.0` so small radii sample native-resolution `bgTex` directly without `MultiEffect` mip softening and smoothly crossfade into `blurredBgTex` for wider frost. Runs a 17-tap two-ring disk blur (`diskRadius = mix(clamp(r*0.55, 0, 6), clamp(r*0.65, 0, 40), blurTexMix)`, `center` weight `0.16`, 8-tap inner ring at `0.48 * diskRadius` weight `0.065`, 8-tap outer ring at `diskRadius` offset `PI/8` weight `0.04`).
-   - `sampleDispersion`: offsets R/G/B UVs by `1.0 - (N_{R,G,B} - 1.0) * dispFactor`. Computes frosted center green sample plus R/B channel shifts that smoothly blend from `sharpCol` (`bgTex`) into `blurredBgTex` via `smoothstep(3.0, 12.0, radiusPx)`, blending sharp vs blurred by `mixRate` (`1.0` if `blurEdge`, else `clamp(nmerged / effThickness, 0, 1)`).
+4. **Variable-Radius Frosted Blur (`sampleFrosted`) & Chromatic Dispersion (`sampleDispersion`):**
+   - `sampleFrosted`: returns `bgTex` directly when `radiusPx <= 0.05`. Otherwise samples `blurredBgTex` once at `cUV` (`blurTexMix = useBlurTex ? smoothstep(4.0, 12.0, radiusPx) : 0.0`):
+     - When `blurTexMix < 0.999` (small radii, including default `blurRadius = 5`): runs the 17-tap two-ring disk blur on native-resolution **`bgTex` only** (`diskRadius = clamp(r * 0.55, 0, 6.5)`, center `0.16`, 8-tap inner ring at `0.48 * diskRadius` weight `0.065`, 8-tap outer ring at `diskRadius` offset `PI/8` weight `0.04`, sum = `1.0`) and blends with the single `centerBlur.rgb` fetch via `blurTexMix` (never double-fetching both textures inside the 17-tap loop).
+     - When `blurTexMix >= 0.999` and `radiusPx <= 18.0`: returns `centerBlur.rgb` directly (1 fetch).
+     - When `radiusPx > 18.0`: runs a 9-tap single-ring disk on `blurredBgTex` (`extraR = clamp((r - 18.0) * 0.55, 0, 36)`, center `0.24`, 8 taps `0.095`).
+   - `sampleDispersion`: fast-paths when `dispFactor <= 0.001` (no extra R/B taps) and skips `sharpCol` `bgTex` fetches when `blurMixRate >= 0.999 && blurTexMix >= 0.999`. Otherwise offsets R/G/B UVs by `1.0 - (N_{R,G,B} - 1.0) * dispFactor`, computes frosted center green sample plus R/B channel shifts blending `sharpCol` (`bgTex`) into `blurredBgTex` via `smoothstep(4.0, 12.0, radiusPx)`, and blends sharp vs blurred by `mixRate` (`1.0` if `blurEdge`, else `clamp(nmerged / effThickness, 0, 1)`).
 
 5. **Self-Refracted Inner Drop Shadow (`step >= 6`, `!barMode`):**
-   Shifts `p` by `uvOffset * screenSize`, evaluates SDF against `shadowPosition`, attenuates `baseSample` by `exp(-abs(sdfShifted) / max(shadowExpand, 2.0)) * 0.6 * shadowFactor * 0.45`.
+   Shifts `p` by `uvOffset * screenSize - shadowPosition`; early-skips deep interior pixels (`sMin > shadowExpand * 6.5 + cr`) and uses exact straight-edge SDF when away from corners before falling back to `continuousRoundedRectSDF`. Attenuates `baseSample` by `exp(-abs(sdfShifted) / max(shadowExpand, 2.0)) * 0.6 * shadowFactor * 0.45`.
 
-6. **Tint + Adaptive Scrim (`step >= 7`):**
+6. **Tint + Mode-Aware Adaptive Scrim (`step >= 7`):**
    - `bgLuma = dot(baseSample, vec3(0.2126, 0.7152, 0.0722))`
-   - `scrim = smoothstep(0.42, 0.96, bgLuma) * adaptiveScrim`
+   - `tintLuma = dot(tintRGB, vec3(0.2126, 0.7152, 0.0722))`
+   - `lightTintMix = smoothstep(0.45, 0.65, tintLuma)`
+   - `brightBgScrim = smoothstep(0.42, 0.96, bgLuma) * adaptiveScrim` (dark glass over bright wallpaper)
+   - `darkBgScrim = smoothstep(0.62, 0.06, bgLuma) * adaptiveScrim * 1.35` (light glass over dark wallpaper)
+   - `scrim = mix(brightBgScrim, darkBgScrim, lightTintMix)`
    - `effTintA = clamp(tintA * 0.8 + scrim, 0.0, 0.92)`
    - `outCol = mix(baseSample, tintRGB, effTintA)`
 
 7. **Color Space Helpers (sRGB <-> Linear RGB <-> CIE XYZ <-> Lab <-> LCH):**
    Uses D65 white point `(0.95045592705, 1.0, 1.08905775076)` and standard sRGB matrices/companding.
 
-8. **Fresnel Rim (`step >= 7`):**
-   `fTerm = 1.0 + (sdf / 1500.0) * (500.0 / fresnelRange)^2 + fresnelHardness`; `fresnelVal = clamp(fTerm, 0, 2)^5`.
+8. **Fresnel Rim (`step >= 7`, inside `inRimBand`):**
+   `fTerm = 1.0 + (sdf / 1500.0) * (500.0 / fresnelRange)^2 + fresnelHardness`; `fresnelVal = clamp(fTerm, 0, 2)^5`. Guarded by `fresnelVal * fresnelFactor > 0.001` before running LCH conversion.
    When positional lighting (`lightColor2.a > 0.5`) is active, the base Fresnel white is gently tinted toward the weight-averaged `dominantLightCol` by `lightColorStrength * 0.50`.
    - Step 7-8: mixes toward `fresnelWhite`.
    - Step 9: converts `mix(fresnelWhite, tintRGB, tintA * 0.5)` to LCH, boosts lightness `L += 20 * fresnelVal * fresnelFactor`, blends back with weight `fresnelVal * fresnelFactor * 0.7 * NORM_SCALE`.
 
-9. **Dual-Sided Glare (`step >= 8`):**
-   Similar geometry band `glareGeo = clamp(gTerm, 0, 2)^5` and convergence exponent `0.1 + glareConvergence * 2.0`.
+9. **Dual-Sided Glare (`step >= 8`, inside `inRimBand`):**
+   Similar geometry band `glareGeo = clamp(gTerm, 0, 2)^5` and convergence exponent `0.1 + glareConvergence * 2.0`. LCH conversion is guarded by `gAngFactor * glareGeo > 0.001`.
    - **Positional Time-of-Day Mode (`lightColor2.a > 0.5`):** Computes each pixel's Y-up screen position `pixelPosPx = vec2(bgUV.x * W, (1 - bgUV.y) * H)`. For both `lightPos1` and `lightPos2`, derives unit vector `L` toward the light and 3D proximity attenuation `clamp(1.22 / (0.62 + 0.38 * distRatio^2), 0.52, 1.28)` (using virtual Z height `z = lightPos.w * H`). Evaluates seam-free `d = dot(normal, L)`, `farSide = (d < 0)`, `raw = d*d * mix(1.2, 1.2 * glareOppositeFactor, farSide) * glareFactor * weight * atten`, and combines both lights via symmetric soft-screen blend `clamp(angF1 + angF2 - 0.45 * angF1 * angF2, 0, 1)` with intensity-weighted `blendedLightCol`.
    - **Static Studio Mode (`lightColor2.a <= 0.5`):** Exact `liquid-glass-studio` formula `gAng = (vec2ToAngle(normal) - PI/4 + glareAngleRad) * 2.0` with `farSide` scaled by `glareOppositeFactor`.
    - Step 8: mixes toward white (or `blendedLightCol` when positional).
@@ -197,4 +206,4 @@ Every uniform change must touch all 5 places in order:
 2. Run `./scripts/build-shaders.sh` — regenerates tracked `quickshell/shaders/liquid_glass.frag.qsb`.
 3. `quickshell/components/GlassCard.qml` — add/rename matching `readonly property` inside `ShaderEffect { id: glassShader }`.
 4. `quickshell/services/GlassConfig.qml` — add default property + parse line in `applyConfigText()`.
-5. `config/liquid-glass.json` — add key in matching group (and any surface override).
+5. `config/liquid-glass.json` — add key in matching group (and `light` block if mode-specific).

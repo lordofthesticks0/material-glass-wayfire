@@ -33,7 +33,21 @@ link_item "$REPO_DIR/config/wayfire.ini" "$HOME/.config/wayfire.ini"
 link_item "$REPO_DIR/config/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf"
 link_item "$REPO_DIR/config/liquid-glass.json" "$HOME/.config/material-glass/liquid-glass.json"
 link_item "$REPO_DIR/config/shell.json" "$HOME/.config/material-glass/shell.json"
+link_item "$REPO_DIR/config/material-glass-session.target" "$HOME/.config/systemd/user/material-glass-session.target"
+link_item "$REPO_DIR/config/wayfire-portals.conf" "$HOME/.config/xdg-desktop-portal/wayfire-portals.conf"
 link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/material-glass"
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload || true
+fi
+
+# 2b. Expose dynamic Material Glass GTK 3/4 themes read-only to Flatpak apps (e.g. Zen Browser)
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak override --user \
+        --filesystem=xdg-data/themes:ro \
+        --filesystem=xdg-config/gtk-3.0:ro \
+        --filesystem=xdg-config/gtk-4.0:ro || true
+fi
 
 # 3. Symlink helper scripts
 for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures wf-theme; do

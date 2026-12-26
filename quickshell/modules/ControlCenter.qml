@@ -147,7 +147,7 @@ Item {
                                 anchors.centerIn: parent
                                 icon: SystemService.wifiIcon()
                                 size: 17
-                                color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? "#0e1118" : Theme.textPrimary
+                                color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? Theme.accentFg : Theme.textPrimary
                             }
                         }
                         Column {
@@ -195,7 +195,7 @@ Item {
                                 anchors.centerIn: parent
                                 icon: SystemService.btEnabled ? "bluetooth" : "bluetooth_disabled"
                                 size: 17
-                                color: SystemService.btEnabled ? "#0e1118" : Theme.textPrimary
+                                color: SystemService.btEnabled ? Theme.accentFg : Theme.textPrimary
                             }
                         }
                         Column {
@@ -227,7 +227,7 @@ Item {
                     Layout.fillWidth: true
                     height: 54
                     radius: Theme.radiusMd
-                    color: ShellState.dnd ? Qt.rgba(0.78, 0.47, 0.87, 0.25) : Theme.glassTile
+                    color: ShellState.dnd ? Qt.rgba(Theme.purple.r, Theme.purple.g, Theme.purple.b, Theme.isLight ? 0.20 : 0.25) : Theme.glassTile
                     border.width: 1
                     border.color: ShellState.dnd ? Theme.purple : Theme.glassBorder
 
@@ -243,7 +243,7 @@ Item {
                                 anchors.centerIn: parent
                                 icon: ShellState.dnd ? "do_not_disturb_on" : "notifications"
                                 size: 17
-                                color: ShellState.dnd ? "#0e1118" : Theme.textPrimary
+                                color: ShellState.dnd ? Theme.m3OnTertiary : Theme.textPrimary
                             }
                         }
                         Column {
@@ -275,7 +275,7 @@ Item {
                     Layout.fillWidth: true
                     height: 54
                     radius: Theme.radiusMd
-                    color: SystemService.powerProfileName === "Performance" ? Qt.rgba(1.0, 0.61, 0.33, 0.22) : Theme.glassTile
+                    color: SystemService.powerProfileName === "Performance" ? Qt.rgba(Theme.orange.r, Theme.orange.g, Theme.orange.b, Theme.isLight ? 0.18 : 0.22) : Theme.glassTile
                     border.width: 1
                     border.color: SystemService.powerProfileName === "Performance" ? Theme.orange : Theme.glassBorder
 
@@ -293,7 +293,7 @@ Item {
                                 anchors.centerIn: parent
                                 icon: SystemService.powerProfileName === "Performance" ? "bolt" : (SystemService.powerProfileName === "Power Saver" ? "eco" : "speed")
                                 size: 17
-                                color: SystemService.powerProfileName === "Balanced" ? Theme.textPrimary : "#0e1118"
+                                color: SystemService.powerProfileName === "Balanced" ? Theme.textPrimary : Theme.statusFg
                             }
                         }
                         Column {
@@ -330,15 +330,36 @@ Item {
                     Layout.fillWidth: true
                     height: 32
                     radius: Theme.radiusPill
+                    color: Theme.isLight ? Theme.accentSoft : Theme.glassTile
+                    border.width: 1
+                    border.color: Theme.isLight ? Theme.accentBorder : Theme.glassBorder
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 5
+                        MaterialIcon { icon: Theme.isLight ? "light_mode" : "dark_mode"; size: 15; color: Theme.isLight ? Theme.accent : Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: Theme.isLight ? "Light" : "Dark"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Theme.toggleMode()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 32
+                    radius: Theme.radiusPill
                     color: ShellState.widgetsVisible ? Theme.accentSoft : Theme.glassTile
                     border.width: 1
                     border.color: ShellState.widgetsVisible ? Theme.accentBorder : Theme.glassBorder
 
                     Row {
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 5
                         MaterialIcon { icon: "widgets"; size: 15; color: ShellState.widgetsVisible ? Theme.accent : Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: "Desktop Widgets"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: "Widgets"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -357,9 +378,9 @@ Item {
 
                     Row {
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 5
                         MaterialIcon { icon: "water"; size: 15; color: ShellState.wobblyEnabled ? Theme.accent : Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: "Wobbly FX"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: "Wobbly"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
                     }
                     MouseArea {
                         anchors.fill: parent

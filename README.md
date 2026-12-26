@@ -1,6 +1,6 @@
 # Material Glass
 
-A **Wayfire + Quickshell (Qt 6)** desktop theme featuring real optical **Liquid Glass** shaders (Apple G2 continuous-curvature corners, Snell's-law refraction, RGB chromatic dispersion, LCH Fresnel rim, dual-sided LCH specular glare, and directional dark-edge rim) ported from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio), paired with a custom C++ Wayfire server-side window decoration plugin.
+A **Wayfire + Quickshell (Qt 6)** desktop theme featuring adaptive **dark & light Material 3 modes** (with per-mode smooth crossfading wallpapers, scheduled time-of-day auto-switching, and live GTK/libadwaita/portal sync), real optical **Liquid Glass** shaders (Apple G2 continuous-curvature corners, Snell's-law refraction, RGB chromatic dispersion, LCH Fresnel rim, dual-sided LCH specular glare, and directional dark-edge rim) ported from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio), paired with a custom C++ Wayfire server-side window decoration plugin.
 
 > **Documentation:** See [`docs/INDEX.md`](docs/INDEX.md) for the complete architecture, API, config, shader, CLI, and C++ plugin reference.
 > **AI Agents:** See [`AGENTS.md`](AGENTS.md) for the docs-first workflow and mandatory documentation rules.
@@ -15,17 +15,19 @@ material-glass/
 │   ├── wayfire.ini              # Wayfire compositor config (-> ~/.config/wayfire.ini)
 │   ├── hyprlock.conf            # Lock screen config (-> ~/.config/hypr/hyprlock.conf)
 │   ├── liquid-glass.json        # Live-reloading Liquid Glass shader params (-> ~/.config/material-glass/)
-│   └── shell.json               # Live-reloading clock, media & workspace config (-> ~/.config/material-glass/)
+│   ├── shell.json               # Live-reloading clock, media, workspace & theme schedule config (-> ~/.config/material-glass/)
+│   ├── material-glass-session.target # User target bound to graphical-session.target for portals (-> ~/.config/systemd/user/)
+│   └── wayfire-portals.conf     # xdg-desktop-portal backend config (-> ~/.config/xdg-desktop-portal/)
 ├── decor/                       # Custom C++17 Wayfire SSD plugin (-> ~/.local/share/wayfire/plugins/)
 ├── quickshell/                  # Quickshell config (-> ~/.config/quickshell/material-glass)
 │   ├── shell.qml
-│   ├── components/              # GlassCard, LiquidGlassBackdrop, MaterialIcon, PillSlider, CircularGauge, FedoraLogo
-│   ├── modules/                 # TopBar, Dock, OverlayHost, Popovers, DesktopWidgets, Toasts, OSD
+│   ├── components/              # GlassCard, LiquidGlassBackdrop, MaterialIcon, PillSlider, CircularGauge, FedoraLogo, MarqueeText
+│   ├── modules/                 # WallpaperLayer, TopBar, Dock, OverlayHost, Popovers, DesktopWidgets, Toasts, OSD
 │   ├── services/                # Theme, ShellState, GlassConfig, ShellConfig, WayfireService, SystemService, NotifService
 │   └── shaders/                 # liquid_glass.frag + compiled liquid_glass.frag.qsb
 ├── bin/                         # Helper CLIs (-> ~/.local/bin/wf-*)
 │   ├── wf-ipc                   # Wayfire UNIX socket IPC client
-│   ├── wf-wallpaper             # Wallpaper switcher & persistence (swaybg)
+│   ├── wf-wallpaper             # Per-mode wallpaper persistence & smooth IPC/swaybg switcher
 │   ├── wf-screenshot            # Area/full screenshot helper (slurp + grim + wl-copy)
 │   ├── wf-touchpad-gestures     # 3-finger touchpad swipe-up daemon (libinput -> scale-all)
 │   └── wf-theme                 # Material 3 dynamic color scheme engine (matugen -> Quickshell, GTK, GNOME, Wayfire)

@@ -18,6 +18,9 @@ class decoration_theme_t
 
     wf::color_t get_active_color() const;
     wf::color_t get_inactive_color() const;
+    wf::color_t get_font_color() const;
+    bool is_light_surface(bool active) const;
+    void set_color_changed_callback(std::function<void()> cb);
 
     /**
      * Render the Material Glass titlebar background with rounded top corners

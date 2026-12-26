@@ -3,6 +3,7 @@
 #include <wayfire/opengl.hpp>
 #include <wayfire/plugins/common/cairo-util.hpp>
 #include <algorithm>
+#include <cmath>
 
 #define HOVERED  1.0
 #define NORMAL   0.0
@@ -18,8 +19,10 @@ void button_t::set_button_type(button_type_t type)
 {
     this->type = type;
     this->hover.animate(0, 0);
-    update_texture();
-    add_idle_damage();
+    if (update_texture())
+    {
+        add_idle_damage(true);
+    }
 }
 
 button_type_t button_t::get_button_type() const
@@ -29,17 +32,26 @@ button_type_t button_t::get_button_type() const
 
 void button_t::set_hover(bool is_hovered)
 {
+    if (this->is_hovered == is_hovered)
+    {
+        return;
+    }
+
     this->is_hovered = is_hovered;
     if (!this->is_pressed)
     {
         this->hover.animate(is_hovered ? HOVERED : NORMAL);
+        add_idle_damage();
     }
-
-    add_idle_damage();
 }
 
 void button_t::set_pressed(bool is_pressed)
 {
+    if (this->is_pressed == is_pressed)
+    {
+        return;
+    }
+
     this->is_pressed = is_pressed;
     if (is_pressed)
     {
@@ -57,13 +69,16 @@ void button_t::set_active(bool active)
     if (this->is_active != active)
     {
         this->is_active = active;
-        update_texture();
-        add_idle_damage();
+        if (update_texture())
+        {
+            add_idle_damage(true);
+        }
     }
 }
 
 void button_t::render(const wf::scene::render_instruction_t& data, wf::geometry_t geometry)
 {
+    update_texture();
     data.pass->add_texture(button_texture.get_texture(), data.target, geometry, data.damage);
     if (this->hover.running())
     {
@@ -71,28 +86,66 @@ void button_t::render(const wf::scene::render_instruction_t& data, wf::geometry_
     }
 }
 
-void button_t::update_texture()
+bool button_t::update_texture()
 {
     const double btn_size = std::max(18.0, std::min(24.0, theme.get_title_height() * 0.65));
+    const bool is_light   = theme.is_light_surface(is_active);
+    const wf::color_t fc  = theme.get_font_color();
+    const bool fc_changed =
+        (std::fabs(last_font_color.r - fc.r) > 1e-4) ||
+        (std::fabs(last_font_color.g - fc.g) > 1e-4) ||
+        (std::fabs(last_font_color.b - fc.b) > 1e-4) ||
+        (std::fabs(last_font_color.a - fc.a) > 1e-4);
+    // Quantize hover animation to 16 steps per unit (smooth 130ms fade without redundant 144Hz Cairo redraws)
+    const int quant_hover = static_cast<int>(std::lround(static_cast<double>(hover) * 16.0));
+    if (has_texture &&
+        quant_hover == last_quant_hover &&
+        is_active == last_active &&
+        is_light == last_is_light &&
+        !fc_changed &&
+        type == last_type &&
+        std::fabs(btn_size - last_btn_size) < 1e-3)
+    {
+        return false;
+    }
+
     decoration_theme_t::button_state_t state = {
         .width          = btn_size,
         .height         = btn_size,
         .border         = 1.0,
-        .hover_progress = hover,
+        .hover_progress = static_cast<double>(quant_hover) / 16.0,
         .active         = is_active,
     };
 
     auto surface = theme.get_button_surface(type, state);
     this->button_texture = wf::owned_texture_t{surface};
     cairo_surface_destroy(surface);
+
+    has_texture      = true;
+    last_quant_hover = quant_hover;
+    last_active      = is_active;
+    last_is_light    = is_light;
+    last_font_color  = fc;
+    last_btn_size    = btn_size;
+    last_type        = type;
+    return true;
 }
 
-void button_t::add_idle_damage()
+void button_t::add_idle_damage(bool force_damage)
 {
+    if (force_damage)
+    {
+        this->pending_damage = true;
+    }
+
     this->idle_damage.run_once([=] ()
     {
-        this->damage_callback();
-        update_texture();
+        const bool forced = this->pending_damage;
+        this->pending_damage = false;
+        if (update_texture() || forced || this->hover.running())
+        {
+            this->damage_callback();
+        }
     });
 }
 

@@ -1,6 +1,6 @@
 # Wayfire Decoration Plugin (`decor/`)
 
-Custom C++17 server-side window decoration (SSD) plugin implementing the **Material Glass** dark frosted translucent titlebar, rounded top corners, 1px specular sheen, HiDPI Pango title text, 2x-supersampled circular window control buttons, and resize borders.
+Custom C++17 server-side window decoration (SSD) plugin implementing the **Material Glass** adaptive dark/light frosted translucent titlebar, rounded top corners, 1px specular sheen, HiDPI Pango title text, 2x-supersampled circular window control buttons, and resize borders.
 
 Related docs:
 - [INDEX.md](INDEX.md) — Master file map
@@ -71,9 +71,9 @@ Owns `std::shared_ptr<glass_decoration_node_t> deco`, attached to `view->get_sur
 
 **View signal hooks:**
 - `on_view_activated`: calls `deco->layout.set_active(view->activated)` and damages bounding box.
-- `on_view_geometry_changed`: calls `update_decoration_size()` and `resize(dimensions(view->get_geometry()))`.
-- `on_view_fullscreen`: calls `update_decoration_size()`; if exiting fullscreen, also calls `resize(...)`.
-- `on_view_tiled`: calls `update_decoration_size()` and `resize(...)`.
+- `on_view_geometry_changed`: calls `update_decoration_size(false)` (skips redundant layout rebuild) and `resize(dimensions(view->get_geometry()))`.
+- `on_view_fullscreen`: calls `update_decoration_size(is_fs)`; if exiting fullscreen, also calls `resize(...)`.
+- `on_view_tiled`: calls `update_decoration_size(false)` and `resize(...)`.
 
 **`get_margins(const wf::toplevel_state_t& state)`:**
 | Window State | `left` | `right` | `bottom` | `top` | Rounded Top Corners |
@@ -89,8 +89,9 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
 - **Buttons enabled:** If `view->parent` (dialog/child), enables `BUTTON_TOGGLE_MAXIMIZE | BUTTON_CLOSE`; else `BUTTON_MINIMIZE | BUTTON_TOGGLE_MAXIMIZE | BUTTON_CLOSE`.
 - **Offset:** `get_offset()` returns `{-current_thickness, -current_titlebar}` (decoration extends outward above/around client surface).
 - **Texture caches:**
-  - `title_texture` (`tex`, `current_text`, `active`, `right_reserve`): invalidated when pixel size, title string, active state, or button reserve changes.
+  - `title_texture` (`tex`, `current_text`, `active`, `right_reserve`, `font_color`): invalidated when pixel size, title string, active state, button reserve, or `theme.get_font_color()` (tolerance `1e-4`) changes.
   - `bg_texture` (`tex`, `active`, `rounded`, `color`): invalidated when pixel size, active state, rounded flag, or RGBA color changes (tolerance `1e-4`).
+- Registers `theme.set_color_changed_callback(...)` in constructor (guarded via `weak_from_this().lock()`) to damage the full bounding box immediately when `wf-theme` pushes live colors via Wayfire IPC.
 - **Render order (`render()`):**
   1. Titlebar background texture (`bg_texture`).
   2. Side & bottom glass border strips (`theme.render_borders`).
@@ -106,7 +107,7 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
     - `DECORATION_ACTION_CLOSE` -> `view->close()`
     - `DECORATION_ACTION_TOGGLE_MAXIMIZE` -> `default_wm->tile_request(view, pending_tiled_edges() ? 0 : TILED_EDGES_ALL)`
     - `DECORATION_ACTION_MINIMIZE` -> `default_wm->minimize_request(view, true)`
-- Listens to `wf::view_title_changed_signal` to trigger `view->damage()`.
+- Listens to `wf::view_title_changed_signal` to damage only the titlebar box (`wf::scene::damage_node(self, titlebar_rect)` via `weak_from_this().lock()`) when `view->get_title() != title_texture.current_text` (avoids damaging the client surface). Layout button damage callbacks also use `weak_from_this().lock()` to avoid `std::bad_weak_ptr` during construction/teardown.
 
 ---
 
@@ -142,7 +143,10 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
 - Non-copyable, non-movable `button_t`.
 - Hover/press animation: `wf::animation::simple_animation_t hover{wf::create_option(130)}` (`130ms`).
   - Targets: `HOVERED = 1.0`, `NORMAL = 0.0`, `PRESSED = -0.7`.
-- Uses `wf::wl_idle_call idle_damage` to coalesce damage callbacks and regenerate `button_texture` via `theme.get_button_surface(type, state)`.
+  - `set_hover()` and `set_pressed()` early-return on unchanged state so pointer motion within a button never restarts animations or queues spurious redraws.
+- **Quantized texture caching:** `update_texture()` returns `bool changed` and quantizes `hover` to 16 steps/unit (`std::lround(hover * 16.0)`), caching `(last_quant_hover, last_active, last_is_light, last_font_color, last_btn_size, last_type)` so unchanged steps skip `2x` Cairo allocation, rasterization, and GL texture uploads while live dark/light IPC color changes immediately invalidate.
+- Calls `update_texture()` inside `render()` before `add_texture(...)` so live color changes re-rasterize on the very next frame.
+- Uses `wf::wl_idle_call idle_damage` (`add_idle_damage(bool force_damage = false)`) to coalesce damage callbacks asynchronously (never invoking `damage_callback()` synchronously during node construction) and invoke `damage_callback()` only when `update_texture()` changed, `pending_damage` was flagged, or `hover.running()`.
 - Re-queues `idle_damage` inside `render()` while `hover.running()`.
 
 ---
@@ -151,10 +155,13 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
 
 | Method | Rendering Details |
 |---|---|
-| `render_titlebar(w, h, scale, active, rounded)` | HiDPI `CAIRO_FORMAT_ARGB32` (`ceil(w*scale) x ceil(h*scale)`). Corner radius `rounded ? min(12.0, min(w*0.5, h*0.85)) : 0.0`. Draws: (1) vertical gradient with top RGB lift (`+0.036` active / `+0.016` inactive, blue channel `*1.15`), (2) clipped `1px` horizontal specular sheen stroke (`0.07 -> 0.17 -> 0.1955` active; `0.025 -> 0.06 -> 0.069` inactive), (3) `1px` bottom white hairline (`0.08` active / `0.04` inactive). |
-| `render_borders(data, frame_rect, titlebar_h, thickness, active)` | Pure `data.pass->add_rect(...)` (no Cairo surface). Draws left/right/bottom strips below titlebar in `active_color`/`inactive_color` plus `1px` outer rim blended toward white (`0.14` active / `0.05` inactive). |
+| `get_font_color()` | Returns `decoration/font_color` option value. |
+| `is_light_surface(active)` | Returns `true` when `0.2126*r + 0.7152*g + 0.0722*b > 0.55` for `active_color` (or `inactive_color`). |
+| `set_color_changed_callback(cb)` | Binds `cb` to `active_color`, `inactive_color`, and `font_color` option wrappers via `.set_callback(...)`. |
+| `render_titlebar(w, h, scale, active, rounded)` | HiDPI `CAIRO_FORMAT_ARGB32` (`ceil(w*scale) x ceil(h*scale)`). Corner radius `rounded ? min(12.0, min(w*0.5, h*0.85)) : 0.0`. Adapts to `is_light_surface(active)`: (1) vertical gradient with top RGB lift (light: `+0.025`/`+0.012`; dark: `+0.036`/`+0.016`, blue `*1.15`), (2) clipped `1px` white horizontal specular sheen stroke (light: `0.22->0.55->0.6325` active / `0.10->0.25->0.2875` inactive; dark: `0.07->0.17->0.1955` / `0.025->0.06->0.069`), (3) `1px` bottom hairline (light: dark `0.12`/`0.07`; dark: white `0.08`/`0.04`). |
+| `render_borders(data, frame_rect, titlebar_h, thickness, active)` | Pure `data.pass->add_rect(...)` (no Cairo surface). Draws left/right/bottom strips below titlebar in `active_color`/`inactive_color` plus `1px` outer rim blended toward black (`0.16`/`0.08`) in light mode or white (`0.14`/`0.05`) in dark mode. |
 | `render_text(text, w, h, scale, active, right_reserve)` | HiDPI Cairo + Pango (`PANGO_WEIGHT_SEMIBOLD`, `clamp(h * 0.37, 11.0, 13.5)` px, single-line, `PANGO_ELLIPSIZE_END`). If `width - 2 * max(14, right_reserve + 10) >= 120`, optically centers across full titlebar; otherwise left-pads (`14px`). Alpha: `font_color.a * (active ? 0.94 : 0.54)`. |
-| `get_button_surface(button, state)` | `2.0x` supersampled circular glass pill (`bg_a = 0.085` active / `0.04` inactive; `rim_a = 0.09` / `0.035`). Close button tints red on hover `(0.89, 0.30, 0.36, 0.90)` and darker red on press `(0.76, 0.22, 0.28, 0.96)`. Other buttons brighten white fill to `0.19` (hover) / `0.12` (press). Symbolic round-capped white icons: `X` (close, `s*0.175`, `1.45px`), rounded box (maximize, `s*0.36`, `r=1.5`, `1.35px`), horizontal bar (minimize, `s*0.19`, `1.45px`). |
+| `get_button_surface(button, state)` | `2.0x` supersampled circular glass pill. Adapts pill fill & rim channel (`0.0` dark in light mode, `1.0` white in dark mode; light `bg_a = 0.075`/`0.035`, hover `0.15`, press `0.11`, `rim_a = 0.11`/`0.045`; dark `bg_a = 0.085`/`0.04`, hover `0.19`, press `0.12`, `rim_a = 0.09`/`0.035`). Close button tints red on hover `(0.89, 0.30, 0.36, 0.90)` and darker red on press `(0.76, 0.22, 0.28, 0.96)`. Symbolic round-capped icons use `font_color` in light mode or `(0.96, 0.97, 0.99)` in dark mode, interpolating toward crisp white `(0.98, 0.98, 0.99)` on close hover/press: `X` (close, `s*0.175`, `1.45px`), rounded box (maximize, `s*0.36`, `r=1.5`, `1.35px`), horizontal bar (minimize, `s*0.19`, `1.45px`). |
 
 ---
 

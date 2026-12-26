@@ -38,7 +38,15 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
     {
         if (auto view = _view.lock())
         {
-            view->damage();
+            if (current_titlebar > 0 && size.width > 0 && view->get_title() != title_texture.current_text)
+            {
+                if (auto self = weak_from_this().lock())
+                {
+                    auto origin = get_offset();
+                    wf::scene::damage_node(self,
+                        wf::geometry_t{origin.x, origin.y, size.width, current_titlebar});
+                }
+            }
         }
     };
 
@@ -52,16 +60,24 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
             };
 
             const std::string title = view->get_title();
+            const wf::color_t fc    = theme.get_font_color();
+            const bool fc_changed   =
+                (std::fabs(title_texture.font_color.r - fc.r) > 1e-4) ||
+                (std::fabs(title_texture.font_color.g - fc.g) > 1e-4) ||
+                (std::fabs(title_texture.font_color.b - fc.b) > 1e-4) ||
+                (std::fabs(title_texture.font_color.a - fc.a) > 1e-4);
             if ((title_texture.tex.get_size() != target_size) ||
                 (title_texture.current_text != title) ||
                 (title_texture.active != activated) ||
-                (title_texture.right_reserve != right_reserve))
+                (title_texture.right_reserve != right_reserve) ||
+                fc_changed)
             {
                 auto surface = theme.render_text(title, width, height, scale, activated, right_reserve);
                 title_texture.tex           = wf::owned_texture_t{surface};
                 title_texture.current_text  = title;
                 title_texture.active        = activated;
                 title_texture.right_reserve = right_reserve;
+                title_texture.font_color    = fc;
                 cairo_surface_destroy(surface);
             }
         }
@@ -101,6 +117,7 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
         std::string current_text = "";
         bool active              = false;
         int right_reserve        = -1;
+        wf::color_t font_color   = {0, 0, 0, 0};
     } title_texture;
 
     struct
@@ -125,10 +142,23 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
     glass_decoration_node_t(wayfire_toplevel_view view) :
         node_t(false),
         theme{},
-        layout{theme, [=] (wlr_box box) { wf::scene::damage_node(shared_from_this(), box + get_offset()); }}
+        layout{theme, [=] (wlr_box box)
+        {
+            if (auto self = weak_from_this().lock())
+            {
+                wf::scene::damage_node(self, box + get_offset());
+            }
+        }}
     {
         this->_view = view->weak_from_this();
         view->connect(&title_set);
+        theme.set_color_changed_callback([=] ()
+        {
+            if (auto self = weak_from_this().lock())
+            {
+                wf::scene::damage_node(self, self->get_bounding_box());
+            }
+        });
         if (view->parent)
         {
             theme.set_buttons(mg_decor::button_type_t(mg_decor::BUTTON_TOGGLE_MAXIMIZE |
@@ -370,7 +400,7 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
         }
     }
 
-    void update_decoration_size()
+    void update_decoration_size(bool rebuild_layout = true)
     {
         auto view = _view.lock();
         if (!view)
@@ -391,15 +421,21 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
             current_thickness = 0;
             current_titlebar  = theme.get_title_height();
             current_rounded   = false;
-            layout.resize(size.width, size.height, 0);
-            this->cached_region = layout.calculate_region();
+            if (rebuild_layout)
+            {
+                layout.resize(size.width, size.height, 0);
+                this->cached_region = layout.calculate_region();
+            }
         } else
         {
             current_thickness = theme.get_border_size();
             current_titlebar  = theme.get_title_height() + current_thickness;
             current_rounded   = (cur.tiled_edges == 0);
-            layout.resize(size.width, size.height, current_thickness);
-            this->cached_region = layout.calculate_region();
+            if (rebuild_layout)
+            {
+                layout.resize(size.width, size.height, current_thickness);
+                this->cached_region = layout.calculate_region();
+            }
         }
     }
 };
@@ -424,14 +460,15 @@ glass_decorator_t::glass_decorator_t(wayfire_toplevel_view view)
 
     on_view_geometry_changed = [this] (auto)
     {
-        deco->update_decoration_size();
+        deco->update_decoration_size(false);
         deco->resize(wf::dimensions(this->view->get_geometry()));
     };
 
     on_view_fullscreen = [this] (auto)
     {
-        deco->update_decoration_size();
-        if (!this->view->toplevel()->current().fullscreen)
+        const bool is_fs = this->view->toplevel()->current().fullscreen;
+        deco->update_decoration_size(is_fs);
+        if (!is_fs)
         {
             deco->resize(wf::dimensions(this->view->get_geometry()));
         }
@@ -439,7 +476,7 @@ glass_decorator_t::glass_decorator_t(wayfire_toplevel_view view)
 
     on_view_tiled = [this] (auto)
     {
-        deco->update_decoration_size();
+        deco->update_decoration_size(false);
         deco->resize(wf::dimensions(this->view->get_geometry()));
     };
 }

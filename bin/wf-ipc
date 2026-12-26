@@ -3,9 +3,11 @@
 import glob
 import json
 import os
+import select
 import socket
 import struct
 import sys
+import time
 
 
 def find_socket():
@@ -137,6 +139,40 @@ def query_state(client):
     }
 
 
+def dispatch_command(client, parts):
+    """Execute a single IPC command over an already-open WayfireClient.
+    Returns (reply_obj, emit_state_bool)."""
+    if not parts:
+        return None, False
+    cmd = parts[0]
+    if cmd == "ws" and len(parts) >= 2:
+        x = int(parts[1])
+        y = int(parts[2]) if len(parts) > 2 else 0
+        out = client.send("window-rules/get-focused-output") or {}
+        info = out.get("info") if isinstance(out, dict) and "info" in out else out
+        out_id = int((info or {}).get("id", 1))
+        return client.send("vswitch/set-workspace", {"x": x, "y": y, "output-id": out_id}), False
+    if cmd == "vwidth" and len(parts) >= 2:
+        n = max(1, min(12, int(parts[1])))
+        client.send("wayfire/set-config-options", {"core/vwidth": str(n)})
+        return query_state(client), True
+    if cmd == "expo":
+        return client.send("expo/toggle", {}), False
+    if cmd == "scale":
+        return client.send("scale/toggle", {}), False
+    if cmd == "scale-all":
+        return client.send("scale/toggle_all", {}), False
+    if cmd == "focus" and len(parts) >= 2:
+        return client.send("window-rules/focus-view", {"id": int(parts[1])}), False
+    if cmd == "close" and len(parts) >= 2:
+        return client.send("window-rules/close-view", {"id": int(parts[1])}), False
+    if cmd == "set-opt" and len(parts) >= 3:
+        return client.send("wayfire/set-config-options", {parts[1]: parts[2]}), False
+    if cmd == "state":
+        return query_state(client), True
+    return None, False
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -167,9 +203,10 @@ def main():
             print(json.dumps(query_state(c)), flush=True)
             c.close()
         elif cmd == "watch":
-            # Separate query client & event subscriber
+            # Separate query/command client & event subscriber (bidirectional: accepts stdin commands)
             q = WayfireClient(sock_path)
-            print(json.dumps(query_state(q)), flush=True)
+            last_emitted = json.dumps(query_state(q))
+            print(last_emitted, flush=True)
             ev = WayfireClient(sock_path)
             ev.sock.settimeout(None)
             ev.send("window-rules/events/watch", {
@@ -182,53 +219,54 @@ def main():
                     "view-minimized",
                 ]
             })
+            watch_fds = [ev.sock]
+            if not sys.stdin.isatty():
+                watch_fds.append(sys.stdin)
+
             while True:
-                msg = ev.recv()
-                if msg is None:
-                    break
-                print(json.dumps(query_state(q)), flush=True)
-        elif cmd == "ws":
-            x = int(args[1])
-            y = int(args[2]) if len(args) > 2 else 0
+                readable, _, _ = select.select(watch_fds, [], [])
+                need_state = False
+
+                if sys.stdin in readable:
+                    line = sys.stdin.readline()
+                    if line == "":
+                        watch_fds.remove(sys.stdin)
+                    else:
+                        parts = line.strip().split()
+                        if parts:
+                            try:
+                                _, emit_st = dispatch_command(q, parts)
+                                if emit_st:
+                                    need_state = True
+                            except Exception:
+                                pass
+
+                if ev.sock in readable:
+                    msg = ev.recv()
+                    if msg is None:
+                        break
+                    need_state = True
+                    # Coalesce rapid event bursts (e.g. title/focus floods) over 18ms (capped at 45ms)
+                    deadline = time.monotonic() + 0.045
+                    while time.monotonic() < deadline:
+                        r2, _, _ = select.select([ev.sock], [], [], 0.018)
+                        if not r2:
+                            break
+                        if ev.recv() is None:
+                            need_state = False
+                            ev.close()
+                            q.close()
+                            return
+
+                if need_state:
+                    payload = json.dumps(query_state(q))
+                    if payload != last_emitted:
+                        last_emitted = payload
+                        print(payload, flush=True)
+        elif cmd in ("ws", "vwidth", "expo", "scale", "scale-all", "focus", "close", "set-opt"):
             c = WayfireClient(sock_path)
-            out = c.send("window-rules/get-focused-output") or {}
-            info = out.get("info") if isinstance(out, dict) and "info" in out else out
-            out_id = int((info or {}).get("id", 1))
-            print(json.dumps(c.send("vswitch/set-workspace", {"x": x, "y": y, "output-id": out_id})))
-            c.close()
-        elif cmd == "vwidth":
-            n = max(1, min(12, int(args[1])))
-            c = WayfireClient(sock_path)
-            c.send("wayfire/set-config-options", {"core/vwidth": str(n)})
-            print(json.dumps(query_state(c)), flush=True)
-            c.close()
-        elif cmd == "expo":
-            c = WayfireClient(sock_path)
-            print(json.dumps(c.send("expo/toggle", {})))
-            c.close()
-        elif cmd == "scale":
-            c = WayfireClient(sock_path)
-            print(json.dumps(c.send("scale/toggle", {})))
-            c.close()
-        elif cmd == "scale-all":
-            c = WayfireClient(sock_path)
-            print(json.dumps(c.send("scale/toggle_all", {})))
-            c.close()
-        elif cmd == "focus":
-            vid = int(args[1])
-            c = WayfireClient(sock_path)
-            print(json.dumps(c.send("window-rules/focus-view", {"id": vid})))
-            c.close()
-        elif cmd == "close":
-            vid = int(args[1])
-            c = WayfireClient(sock_path)
-            print(json.dumps(c.send("window-rules/close-view", {"id": vid})))
-            c.close()
-        elif cmd == "set-opt":
-            opt = args[1]
-            val = args[2]
-            c = WayfireClient(sock_path)
-            print(json.dumps(c.send("wayfire/set-config-options", {opt: val})))
+            res, _ = dispatch_command(c, args)
+            print(json.dumps(res), flush=True)
             c.close()
         else:
             print(f"unknown command: {cmd}", file=sys.stderr)

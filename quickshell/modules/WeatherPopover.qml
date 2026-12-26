@@ -390,7 +390,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 76
                 radius: Theme.radiusSm
-                color: Qt.rgba(0, 0, 0, 0.22)
+                color: Theme.inputBg
                 border.width: 1
                 border.color: Theme.glassBorder
 

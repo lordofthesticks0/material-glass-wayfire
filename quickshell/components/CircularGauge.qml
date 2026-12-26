@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import "../services"
 
 Item {
@@ -12,6 +13,9 @@ Item {
     property color ringColor: Theme.accent
     property int ringSize: 58
     property real markerValue: -1.0 // optional radial tick mark (0..1); < 0 disables
+    property real innerValue: -1.0 // optional thin concentric inner ring (0..1); < 0 disables
+    property color innerRingColor: ringColor
+    property real innerStrokeWidth: 2.2
 
     implicitWidth: ringSize + 8
     implicitHeight: (showLabel && label !== "") ? (ringSize + 24) : ringSize
@@ -20,9 +24,24 @@ Item {
     Behavior on animatedValue {
         NumberAnimation { duration: 480; easing.type: Easing.OutCubic }
     }
-    onAnimatedValueChanged: ringCanvas.requestPaint()
-    onRingColorChanged: ringCanvas.requestPaint()
-    onMarkerValueChanged: ringCanvas.requestPaint()
+
+    readonly property bool _hasInnerRing: innerValue >= 0
+    property real animatedInnerValue: Math.max(0.0, innerValue)
+    Behavior on animatedInnerValue {
+        NumberAnimation { duration: 480; easing.type: Easing.OutCubic }
+    }
+
+    readonly property real _cx: ringSize * 0.5
+    readonly property real _cy: ringSize * 0.5
+    readonly property real _radius: Math.max(4, ringSize * 0.5 - 4)
+    readonly property real _innerRadius: Math.max(4, _radius - 5.4)
+    readonly property real _clampedValue: Math.max(0.02, Math.min(1.0, animatedValue))
+    readonly property real _innerClampedValue: animatedInnerValue <= 0.001 ? 0.0 : Math.max(0.02, Math.min(1.0, animatedInnerValue))
+    readonly property real _markerRad: -Math.PI * 0.5 + Math.max(0.0, Math.min(1.0, markerValue)) * Math.PI * 2.0
+    readonly property real _markerCos: Math.cos(_markerRad)
+    readonly property real _markerSin: Math.sin(_markerRad)
+    readonly property real _markerInnerR: _hasInnerRing ? (_radius - 2.3) : (_radius - 3.2)
+    readonly property real _markerOuterR: _radius + 3.2
 
     Item {
         id: ringWrap
@@ -31,58 +50,120 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
 
-        Canvas {
-            id: ringCanvas
+        // GPU vector ring track + active arc (replaces CPU 2D Canvas)
+        Shape {
+            id: ringShape
             anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
             antialiasing: true
-            onPaint: {
-                const ctx = getContext("2d");
-                ctx.reset();
-                const cx = width / 2;
-                const cy = height / 2;
-                const r = (Math.min(width, height) / 2) - 4;
-                const start = -Math.PI / 2;
-                const clamped = Math.max(0.02, Math.min(1.0, root.animatedValue));
 
-                // Background ring track
-                ctx.beginPath();
-                ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
-                ctx.lineWidth = 5;
-                ctx.lineCap = "round";
-                ctx.stroke();
+            // Background ring track
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, Theme.isLight ? 0.14 : 0.10)
+                strokeWidth: 5
+                capStyle: ShapePath.RoundCap
 
-                // Active arc
-                ctx.beginPath();
-                ctx.arc(cx, cy, r, start, start + Math.PI * 2 * clamped);
-                ctx.strokeStyle = root.ringColor.toString();
-                ctx.lineWidth = 5;
-                ctx.lineCap = "round";
-                ctx.stroke();
+                PathAngleArc {
+                    centerX: root._cx
+                    centerY: root._cy
+                    radiusX: root._radius
+                    radiusY: root._radius
+                    startAngle: -90
+                    sweepAngle: 360
+                }
+            }
 
-                // Optional pace/target radial tick mark
-                if (root.markerValue >= 0) {
-                    const pa = start + Math.max(0, Math.min(1, root.markerValue)) * Math.PI * 2;
-                    const r0 = r - 3.2;
-                    const r1 = r + 3.2;
-                    const cosA = Math.cos(pa);
-                    const sinA = Math.sin(pa);
+            // Active progress arc
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.ringColor
+                strokeWidth: 5
+                capStyle: ShapePath.RoundCap
 
-                    ctx.beginPath();
-                    ctx.moveTo(cx + cosA * r0, cy + sinA * r0);
-                    ctx.lineTo(cx + cosA * r1, cy + sinA * r1);
-                    ctx.strokeStyle = "rgba(0, 0, 0, 0.48)";
-                    ctx.lineWidth = 3.2;
-                    ctx.lineCap = "round";
-                    ctx.stroke();
+                PathAngleArc {
+                    centerX: root._cx
+                    centerY: root._cy
+                    radiusX: root._radius
+                    radiusY: root._radius
+                    startAngle: -90
+                    sweepAngle: 360 * root._clampedValue
+                }
+            }
+        }
 
-                    ctx.beginPath();
-                    ctx.moveTo(cx + cosA * r0, cy + sinA * r0);
-                    ctx.lineTo(cx + cosA * r1, cy + sinA * r1);
-                    ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
-                    ctx.lineWidth = 1.6;
-                    ctx.lineCap = "round";
-                    ctx.stroke();
+        // Optional thin concentric inner ring (e.g. 5h quota limit)
+        Shape {
+            visible: root._hasInnerRing
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+
+            // Inner background track
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, Theme.isLight ? 0.10 : 0.08)
+                strokeWidth: root.innerStrokeWidth
+                capStyle: ShapePath.RoundCap
+
+                PathAngleArc {
+                    centerX: root._cx
+                    centerY: root._cy
+                    radiusX: root._innerRadius
+                    radiusY: root._innerRadius
+                    startAngle: -90
+                    sweepAngle: 360
+                }
+            }
+
+            // Inner active progress arc
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root._innerClampedValue > 0 ? root.innerRingColor : "transparent"
+                strokeWidth: root.innerStrokeWidth
+                capStyle: ShapePath.RoundCap
+
+                PathAngleArc {
+                    centerX: root._cx
+                    centerY: root._cy
+                    radiusX: root._innerRadius
+                    radiusY: root._innerRadius
+                    startAngle: -90
+                    sweepAngle: 360 * root._innerClampedValue
+                }
+            }
+        }
+
+        // Optional pace/target radial tick mark
+        Shape {
+            visible: root.markerValue >= 0
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: Theme.isLight ? Qt.rgba(1, 1, 1, 0.78) : Qt.rgba(0, 0, 0, 0.48)
+                strokeWidth: 3.2
+                capStyle: ShapePath.RoundCap
+                startX: root._cx + root._markerCos * root._markerInnerR
+                startY: root._cy + root._markerSin * root._markerInnerR
+                PathLine {
+                    x: root._cx + root._markerCos * root._markerOuterR
+                    y: root._cy + root._markerSin * root._markerOuterR
+                }
+            }
+
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: Theme.textPrimary
+                strokeWidth: 1.6
+                capStyle: ShapePath.RoundCap
+                startX: root._cx + root._markerCos * root._markerInnerR
+                startY: root._cy + root._markerSin * root._markerInnerR
+                PathLine {
+                    x: root._cx + root._markerCos * root._markerOuterR
+                    y: root._cy + root._markerSin * root._markerOuterR
                 }
             }
         }

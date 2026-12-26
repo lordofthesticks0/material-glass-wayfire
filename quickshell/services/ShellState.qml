@@ -6,7 +6,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Mutually exclusive popover state: "", "system", "weather", "calendar", "notifications", "control", "spotlight", "dockmenu", "settings"
+    // Mutually exclusive popover state: "", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings"
     property string activePopover: ""
     property var dockMenuData: null
     property real dockMenuAnchorX: 0
@@ -23,7 +23,10 @@ Singleton {
     // Persistent Dock pinned applications (persisted in pinned-apps.json)
     property var pinnedApps: defaultPinnedApps()
 
-    // Wallpapers
+    // Wallpapers (per theme mode; activeThemeMode is synced by Theme.qml to avoid circular imports)
+    property string activeThemeMode: "dark"
+    property string darkWallpaper: ""
+    property string lightWallpaper: ""
     property string currentWallpaper: ""
     property var wallpapers: []
 
@@ -38,6 +41,9 @@ Singleton {
     readonly property string stateDir: homeDir + "/.local/state/material-glass"
     readonly property string pinnedPath: stateDir + "/pinned-apps.json"
     readonly property string settingsPath: stateDir + "/settings.json"
+    readonly property string wallpaperStatePath: stateDir + "/wallpaper"
+    readonly property string darkWallpaperStatePath: stateDir + "/wallpaper-dark"
+    readonly property string lightWallpaperStatePath: stateDir + "/wallpaper-light"
 
     function defaultPinnedApps() {
         const h = Quickshell.env("HOME") || "/home/lordofthesticks";
@@ -167,12 +173,41 @@ Singleton {
         osdHideTimer.restart();
     }
 
-    function setWallpaper(path) {
-        if (!path || path === "") return;
-        currentWallpaper = path;
-        wpSetter.command = [homeDir + "/.local/bin/wf-wallpaper", path];
+    function _syncCurrentWallpaper() {
+        const next = (activeThemeMode === "light")
+            ? (lightWallpaper !== "" ? lightWallpaper : darkWallpaper)
+            : (darkWallpaper !== "" ? darkWallpaper : lightWallpaper);
+        if (next !== currentWallpaper) {
+            currentWallpaper = next;
+        }
+    }
+
+    function syncActiveWallpaperState() {
+        if (currentWallpaper === "") return;
+        wpSetter.command = [homeDir + "/.local/bin/wf-wallpaper", "set", "--mode", activeThemeMode, "--state-only", currentWallpaper];
         wpSetter.running = true;
     }
+
+    function setWallpaper(path, mode) {
+        if (!path || path === "") return;
+        const targetMode = (mode === "light" || mode === "dark") ? mode : activeThemeMode;
+        if (targetMode === "light") {
+            lightWallpaper = path;
+        } else {
+            darkWallpaper = path;
+        }
+        _syncCurrentWallpaper();
+        wpSetter.command = [homeDir + "/.local/bin/wf-wallpaper", "set", "--mode", targetMode, "--state-only", path];
+        wpSetter.running = true;
+    }
+
+    onActiveThemeModeChanged: {
+        _syncCurrentWallpaper();
+        wpActiveMirror.command = ["sh", "-c", "mkdir -p \"$1\" && printf '%s' \"$3\" > \"$1/wallpaper-$2\" && printf '%s' \"$3\" > \"$1/wallpaper\"", "_", stateDir, activeThemeMode, currentWallpaper];
+        if (currentWallpaper !== "") wpActiveMirror.running = true;
+    }
+    onDarkWallpaperChanged: _syncCurrentWallpaper()
+    onLightWallpaperChanged: _syncCurrentWallpaper()
 
     function refreshWallpapers() {
         wpScanner.running = true;
@@ -192,51 +227,93 @@ Singleton {
         wobblyToggleProc.running = true;
     }
 
+    onActivePopoverChanged: {
+        if (activePopover === "settings" && wallpapers.length === 0) {
+            refreshWallpapers();
+        }
+    }
+
     Timer {
         id: osdHideTimer
         interval: 1700
         onTriggered: root.osdVisible = false
     }
 
-    Process {
-        id: pinnedLoader
-        command: ["python3", "-c",
-            "import os, sys; p=sys.argv[1]\n" +
-            "if os.path.isfile(p): print(open(p).read(), end='')",
-            root.pinnedPath]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = text.trim();
-                if (raw.length > 0) {
-                    try {
-                        const arr = JSON.parse(raw);
-                        if (Array.isArray(arr)) root.pinnedApps = arr;
-                    } catch (e) {}
-                }
+    // Native FileView startup hydration (zero startup python3/bash forks)
+    FileView {
+        id: pinnedFile
+        path: root.pinnedPath
+        preload: true
+        onLoaded: {
+            const raw = text().trim();
+            if (raw.length > 0) {
+                try {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr)) root.pinnedApps = arr;
+                } catch (e) {}
             }
         }
     }
 
-    Process {
-        id: settingsLoader
-        command: ["python3", "-c",
-            "import os, sys; p=sys.argv[1]\n" +
-            "if os.path.isfile(p): print(open(p).read(), end='')",
-            root.settingsPath]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = text.trim();
-                if (raw.length > 0) {
-                    try {
-                        const obj = JSON.parse(raw);
-                        if (typeof obj.liquidGlassEnabled === "boolean") root.liquidGlassEnabled = obj.liquidGlassEnabled;
-                        if (typeof obj.dockAutoHide === "boolean") root.dockAutoHide = obj.dockAutoHide;
-                    } catch (e) {}
-                }
+    FileView {
+        id: settingsFile
+        path: root.settingsPath
+        preload: true
+        onLoaded: {
+            const raw = text().trim();
+            if (raw.length > 0) {
+                try {
+                    const obj = JSON.parse(raw);
+                    if (typeof obj.liquidGlassEnabled === "boolean") root.liquidGlassEnabled = obj.liquidGlassEnabled;
+                    if (typeof obj.dockAutoHide === "boolean") root.dockAutoHide = obj.dockAutoHide;
+                } catch (e) {}
             }
         }
+    }
+
+    FileView {
+        id: darkWpStateFile
+        path: root.darkWallpaperStatePath
+        preload: true
+        onLoaded: {
+            const p = text().trim();
+            if (p.length > 0) {
+                root.darkWallpaper = p;
+            } else {
+                legacyWpStateFile.reload();
+            }
+        }
+        onLoadFailed: legacyWpStateFile.reload()
+    }
+
+    FileView {
+        id: legacyWpStateFile
+        path: root.wallpaperStatePath
+        preload: false
+        onLoaded: {
+            const p = text().trim();
+            if (p.length > 0) {
+                root.darkWallpaper = p;
+            } else {
+                darkWpCurrentProc.running = true;
+            }
+        }
+        onLoadFailed: darkWpCurrentProc.running = true
+    }
+
+    FileView {
+        id: lightWpStateFile
+        path: root.lightWallpaperStatePath
+        preload: true
+        onLoaded: {
+            const p = text().trim();
+            if (p.length > 0) {
+                root.lightWallpaper = p;
+            } else {
+                lightWpCurrentProc.running = true;
+            }
+        }
+        onLoadFailed: lightWpCurrentProc.running = true
     }
 
     Process {
@@ -247,22 +324,36 @@ Singleton {
         id: settingsSaver
     }
 
+    // Fallback only if per-mode wallpaper state files are absent or empty
     Process {
-        id: wpCurrentProc
-        command: [root.homeDir + "/.local/bin/wf-wallpaper", "current"]
-        running: true
+        id: darkWpCurrentProc
+        command: [root.homeDir + "/.local/bin/wf-wallpaper", "current", "dark"]
+        running: false
         stdout: StdioCollector {
             onStreamFinished: {
                 const p = text.trim();
-                if (p.length > 0) root.currentWallpaper = p;
+                if (p.length > 0) root.darkWallpaper = p;
             }
         }
     }
 
     Process {
+        id: lightWpCurrentProc
+        command: [root.homeDir + "/.local/bin/wf-wallpaper", "current", "light"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim();
+                if (p.length > 0) root.lightWallpaper = p;
+            }
+        }
+    }
+
+    // Lazy-scanned on first Settings open or explicit refreshWallpapers()
+    Process {
         id: wpScanner
         command: ["python3", "-c",
-            "import os, glob, json\n" +
+            "import os, json\n" +
             "dirs = [os.path.expanduser('~/Pictures/Wallpapers'), os.path.expanduser('~/.local/share/backgrounds'), '/usr/share/backgrounds/gnome']\n" +
             "exts = ('.png', '.jpg', '.jpeg', '.webp')\n" +
             "out = []\n" +
@@ -274,7 +365,7 @@ Singleton {
             "      if os.path.isfile(full) and full not in out: out.append(full)\n" +
             "print(json.dumps(out[:16]))"
         ]
-        running: true
+        running: false
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -287,6 +378,10 @@ Singleton {
 
     Process {
         id: wpSetter
+    }
+
+    Process {
+        id: wpActiveMirror
     }
 
     Process {

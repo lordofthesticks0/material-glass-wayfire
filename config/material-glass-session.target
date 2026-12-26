@@ -1,0 +1,5 @@
+[Unit]
+Description=Material Glass Wayfire Graphical Session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

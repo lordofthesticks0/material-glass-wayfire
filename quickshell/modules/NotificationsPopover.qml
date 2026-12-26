@@ -61,7 +61,7 @@ Item {
                     implicitWidth: dndRow.implicitWidth + 14
                     Layout.preferredHeight: 24
                     radius: Theme.radiusPill
-                    color: ShellState.dnd ? Qt.rgba(0.78, 0.47, 0.87, 0.25) : Theme.glassTile
+                    color: ShellState.dnd ? Qt.rgba(Theme.purple.r, Theme.purple.g, Theme.purple.b, Theme.isLight ? 0.20 : 0.25) : Theme.glassTile
                     border.width: 1
                     border.color: ShellState.dnd ? Theme.purple : Theme.glassBorder
 
