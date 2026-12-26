@@ -21,7 +21,7 @@
     "maxCount": 9
   },
   "theme": {
-    "mode": "light",
+    "mode": "dark",
     "autoSchedule": {
       "enabled": false,
       "lightStart": "07:00",
