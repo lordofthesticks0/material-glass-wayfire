@@ -112,26 +112,38 @@ vec4 sample_clamped(vec2 uv) {
 
 void main() {
     float r = max(0.0, u_blur);
-    vec4 sum = sample_clamped(uvpos) * 0.16;
+    vec4 sum = sample_clamped(uvpos) * 0.12;
 
     if (r > 0.25) {
-        vec2 o1 = u_texel * r * 0.55;
-        vec2 o2 = u_texel * r * 1.15;
+        vec2 o1 = u_texel * r * 0.35;
+        vec2 o2 = u_texel * r * 0.72;
+        vec2 o3 = u_texel * r * 1.12;
 
-        sum += sample_clamped(uvpos + vec2( o1.x,  0.0)) * 0.08;
-        sum += sample_clamped(uvpos + vec2(-o1.x,  0.0)) * 0.08;
-        sum += sample_clamped(uvpos + vec2( 0.0,  o1.y)) * 0.08;
-        sum += sample_clamped(uvpos + vec2( 0.0, -o1.y)) * 0.08;
+        // Inner ring (4 taps, weight 0.30)
+        sum += sample_clamped(uvpos + vec2( o1.x,  0.0)) * 0.075;
+        sum += sample_clamped(uvpos + vec2(-o1.x,  0.0)) * 0.075;
+        sum += sample_clamped(uvpos + vec2( 0.0,  o1.y)) * 0.075;
+        sum += sample_clamped(uvpos + vec2( 0.0, -o1.y)) * 0.075;
 
-        sum += sample_clamped(uvpos + vec2( o2.x * 0.866,  o2.y * 0.5)) * 0.065;
-        sum += sample_clamped(uvpos + vec2(-o2.x * 0.866,  o2.y * 0.5)) * 0.065;
-        sum += sample_clamped(uvpos + vec2( o2.x * 0.866, -o2.y * 0.5)) * 0.065;
-        sum += sample_clamped(uvpos + vec2(-o2.x * 0.866, -o2.y * 0.5)) * 0.065;
+        // Mid ring (8 taps at 0/45 deg, weight 0.36)
+        sum += sample_clamped(uvpos + vec2( o2.x,  0.0)) * 0.045;
+        sum += sample_clamped(uvpos + vec2(-o2.x,  0.0)) * 0.045;
+        sum += sample_clamped(uvpos + vec2( 0.0,  o2.y)) * 0.045;
+        sum += sample_clamped(uvpos + vec2( 0.0, -o2.y)) * 0.045;
+        sum += sample_clamped(uvpos + vec2( o2.x * 0.7071,  o2.y * 0.7071)) * 0.045;
+        sum += sample_clamped(uvpos + vec2(-o2.x * 0.7071,  o2.y * 0.7071)) * 0.045;
+        sum += sample_clamped(uvpos + vec2( o2.x * 0.7071, -o2.y * 0.7071)) * 0.045;
+        sum += sample_clamped(uvpos + vec2(-o2.x * 0.7071, -o2.y * 0.7071)) * 0.045;
 
-        sum += sample_clamped(uvpos + vec2( o2.x * 0.5,  o2.y * 0.866)) * 0.065;
-        sum += sample_clamped(uvpos + vec2(-o2.x * 0.5,  o2.y * 0.866)) * 0.065;
-        sum += sample_clamped(uvpos + vec2( o2.x * 0.5, -o2.y * 0.866)) * 0.065;
-        sum += sample_clamped(uvpos + vec2(-o2.x * 0.5, -o2.y * 0.866)) * 0.065;
+        // Outer ring (8 taps interleaved at 22.5/67.5 deg, weight 0.22)
+        sum += sample_clamped(uvpos + vec2( o3.x * 0.9239,  o3.y * 0.3827)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2(-o3.x * 0.9239,  o3.y * 0.3827)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2( o3.x * 0.9239, -o3.y * 0.3827)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2(-o3.x * 0.9239, -o3.y * 0.3827)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2( o3.x * 0.3827,  o3.y * 0.9239)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2(-o3.x * 0.3827,  o3.y * 0.9239)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2( o3.x * 0.3827, -o3.y * 0.9239)) * 0.0275;
+        sum += sample_clamped(uvpos + vec2(-o3.x * 0.3827, -o3.y * 0.9239)) * 0.0275;
     } else {
         sum = sample_clamped(uvpos);
     }

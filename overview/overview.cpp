@@ -1243,12 +1243,12 @@ class overview_output_t
         if (state == state_t::INACTIVE) return;
         ensure_ui_textures();
 
-        // 1. Background wallpaper capture
+        // 1. Background wallpaper capture at full native output_scale
         if (bg_dirty && bg_instance_mgr)
         {
             int bw = std::max(1, static_cast<int>(std::round(screen_w)));
             int bh = std::max(1, static_cast<int>(std::round(screen_h)));
-            float bg_scale = 1.0f; // crisp & fast for blurred wallpaper backdrop
+            float bg_scale = output_scale;
             bg_buf.allocate({bw, bh}, bg_scale);
 
             wf::render_target_t bg_target{bg_buf};
@@ -1289,8 +1289,8 @@ class overview_output_t
                 continue;
             }
 
-            // Cap buffer scale slightly on huge windows so memory & fillrate stay silky smooth
-            float cap_scale = std::min(output_scale, 1.25f);
+            // Capture live windows at full native output_scale
+            float cap_scale = output_scale;
             c->aux_buf.allocate({geom.width, geom.height}, cap_scale);
             c->capture_w = geom.width;
             c->capture_h = geom.height;

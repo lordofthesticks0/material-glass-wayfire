@@ -1161,12 +1161,12 @@ class switcher_output_t
         if (state != state_t::VISIBLE && state != state_t::CLOSING) return;
         ensure_theme_fresh();
 
-        // 1. Capture live desktop snapshot once for frosted glass blur inside the floating panel
+        // 1. Capture live desktop snapshot at full native output_scale for crisp frosted glass blur
         if (backdrop_dirty && backdrop_mgr)
         {
             int bw = std::max(1, static_cast<int>(std::round(screen_w)));
             int bh = std::max(1, static_cast<int>(std::round(screen_h)));
-            float cap_scale = 0.5f;
+            float cap_scale = output_scale;
             backdrop_buf.allocate({bw, bh}, cap_scale);
 
             wf::render_target_t bg_target{backdrop_buf};
@@ -1207,7 +1207,7 @@ class switcher_output_t
                 continue;
             }
 
-            float cap_scale = std::min(output_scale, 1.25f);
+            float cap_scale = output_scale;
             c->aux_buf.allocate({geom.width, geom.height}, cap_scale);
 
             wf::render_target_t v_target{c->aux_buf};
@@ -1323,7 +1323,7 @@ class switcher_output_t
                     data.target, data.damage, bg_tex, anim_panel,
                     static_cast<float>(screen_w), static_cast<float>(screen_h),
                     static_cast<float>(PANEL_CORNER_RADIUS_PX * overlay_scale.value),
-                    20.0f, oa, panel_fill, panel_bdr, 1.2f, 0.95f, 28.0f);
+                    15.0f, oa, panel_fill, panel_bdr, 1.2f, 0.95f, 28.0f);
             }
             else
             {

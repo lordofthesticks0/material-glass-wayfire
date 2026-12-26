@@ -25,7 +25,7 @@ Related docs:
 |---|---|
 | `overview/overview.cpp` | `wf::per_output_plugin_t<overview_output_t>`, IPC registration (`mg-overview/{toggle,open,close,status}`), `overview_render_node_t` on `wf::scene::layer::OVERLAY`, offscreen live capture of `BACKGROUND` & toplevel views in `schedule_instructions()`, pointer/touch/keyboard/3-finger-swipe handling, drag-and-drop between workspaces, and window closing. |
 | `overview/spring.hpp` | Closed-form analytical damped harmonic oscillator (`spring_t`, `spring_rect_t`) matching `GlassPhysics.qml`, plus curated bouncy presets (`open_pos`, `open_size`, `ws_slide`, `strip_open`, `card_hover`, `hover_bounce`, `drag_scale`). |
-| `overview/shader.hpp` / `overview/shader.cpp` | GLSL ES 1.00 (`#version 100` + Wayfire `@builtin_ext@`/`@builtin@`) shaders via `OpenGL::program_t`: SDF anti-aliased rounded window cards with drop shadow & glass border, 13-tap disc blurred wallpaper backdrop scrim, and procedural rounded glass panels. |
+| `overview/shader.hpp` / `overview/shader.cpp` | GLSL ES 1.00 (`#version 100` + Wayfire `@builtin_ext@`/`@builtin@`) shaders via `OpenGL::program_t`: SDF anti-aliased rounded window cards with drop shadow & glass border, 21-tap Gaussian disc blurred full-res wallpaper backdrop scrim, and procedural rounded glass panels. |
 | `overview/layout.hpp` / `overview/layout.cpp` | Computes top frosted workspace strip geometry (thumbnails + `+` new-workspace card) and balanced aspect-ratio-preserving multi-row window spreads per workspace. |
 | `overview/theme.hpp` / `overview/theme.cpp` | Watches `~/.local/state/material-glass/theme.json` (`mtime`) for live Material 3 Light/Dark palette tokens and renders HiDPI Cairo/Pango title pills, circular `×` close buttons, and `+` icons. |
 

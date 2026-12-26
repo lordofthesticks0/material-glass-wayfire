@@ -25,7 +25,7 @@ Related docs:
 |---|---|
 | `switcher/switcher.cpp` | `wf::per_output_plugin_t<switcher_output_t>`, native `<alt> KEY_TAB` / `<alt> <shift> KEY_TAB` bindings, IPC (`mg-switcher/{next,prev,commit,cancel,status}`), hot-reloading `[mg-switcher]` INI reader, `PENDING_DELAY` / `VISIBLE` / `CLOSING` state machine, one-shot live desktop backdrop + lazy window offscreen captures, rapid-Tab adaptive spring stepping, and zero-animation immediate `focus_raise_view` / direct `set_minimized(false)`. |
 | `switcher/spring.hpp` | Closed-form analytical damped harmonic oscillator (`spring_t`, `spring_rect_t`) with snappy presets (`overlay_open_scale`, `overlay_open_alpha`, `overlay_close`, `select_normal`, `select_rapid`, `card_focus_normal`, `card_focus_rapid`, `strip_scroll`, `strip_scroll_rapid`). |
-| `switcher/shader.hpp` / `switcher/shader.cpp` | GLSL ES 1.00 (`#version 100` + Wayfire `@builtin_ext@`/`@builtin@`) shaders: SDF rounded window cards with horizontal viewport soft-edge clipping, single-pass 13-tap disc blurred frosted floating panel over the live desktop, and procedural SDF rounded selection highlight plate. |
+| `switcher/shader.hpp` / `switcher/shader.cpp` | GLSL ES 1.00 (`#version 100` + Wayfire `@builtin_ext@`/`@builtin@`) shaders: SDF rounded window cards with horizontal viewport soft-edge clipping, single-pass 21-tap Gaussian disc blurred frosted floating panel over the full-res live desktop, and procedural SDF rounded selection highlight plate. |
 | `switcher/theme.hpp` / `switcher/theme.cpp` | Watches `~/.local/state/material-glass/theme.json` (`mtime`) for live Material 3 Light/Dark palette tokens and renders HiDPI Cairo/Pango capsule title pills and compact per-card captions. |
 
 ---

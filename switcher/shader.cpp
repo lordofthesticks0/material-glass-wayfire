@@ -164,25 +164,37 @@ void main() {
         vec2 texel = 1.0 / max(u_screen_size, vec2(1.0));
         float br = max(0.0, u_blur);
 
-        vec4 blurred = sample_bg(bg_uv) * 0.16;
+        vec4 blurred = sample_bg(bg_uv) * 0.12;
         if (br > 0.25) {
-            vec2 o1 = texel * br * 0.55;
-            vec2 o2 = texel * br * 1.15;
+            vec2 o1 = texel * br * 0.35;
+            vec2 o2 = texel * br * 0.72;
+            vec2 o3 = texel * br * 1.12;
 
-            blurred += sample_bg(bg_uv + vec2( o1.x,  0.0)) * 0.08;
-            blurred += sample_bg(bg_uv + vec2(-o1.x,  0.0)) * 0.08;
-            blurred += sample_bg(bg_uv + vec2( 0.0,  o1.y)) * 0.08;
-            blurred += sample_bg(bg_uv + vec2( 0.0, -o1.y)) * 0.08;
+            // Inner ring (4 taps, weight 0.30)
+            blurred += sample_bg(bg_uv + vec2( o1.x,  0.0)) * 0.075;
+            blurred += sample_bg(bg_uv + vec2(-o1.x,  0.0)) * 0.075;
+            blurred += sample_bg(bg_uv + vec2( 0.0,  o1.y)) * 0.075;
+            blurred += sample_bg(bg_uv + vec2( 0.0, -o1.y)) * 0.075;
 
-            blurred += sample_bg(bg_uv + vec2( o2.x * 0.866,  o2.y * 0.5)) * 0.065;
-            blurred += sample_bg(bg_uv + vec2(-o2.x * 0.866,  o2.y * 0.5)) * 0.065;
-            blurred += sample_bg(bg_uv + vec2( o2.x * 0.866, -o2.y * 0.5)) * 0.065;
-            blurred += sample_bg(bg_uv + vec2(-o2.x * 0.866, -o2.y * 0.5)) * 0.065;
+            // Mid ring (8 taps at 0/45 deg, weight 0.36)
+            blurred += sample_bg(bg_uv + vec2( o2.x,  0.0)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2(-o2.x,  0.0)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2( 0.0,  o2.y)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2( 0.0, -o2.y)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2( o2.x * 0.7071,  o2.y * 0.7071)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2(-o2.x * 0.7071,  o2.y * 0.7071)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2( o2.x * 0.7071, -o2.y * 0.7071)) * 0.045;
+            blurred += sample_bg(bg_uv + vec2(-o2.x * 0.7071, -o2.y * 0.7071)) * 0.045;
 
-            blurred += sample_bg(bg_uv + vec2( o2.x * 0.5,  o2.y * 0.866)) * 0.065;
-            blurred += sample_bg(bg_uv + vec2(-o2.x * 0.5,  o2.y * 0.866)) * 0.065;
-            blurred += sample_bg(bg_uv + vec2( o2.x * 0.5, -o2.y * 0.866)) * 0.065;
-            blurred += sample_bg(bg_uv + vec2(-o2.x * 0.5, -o2.y * 0.866)) * 0.065;
+            // Outer ring (8 taps interleaved at 22.5/67.5 deg, weight 0.22)
+            blurred += sample_bg(bg_uv + vec2( o3.x * 0.9239,  o3.y * 0.3827)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2(-o3.x * 0.9239,  o3.y * 0.3827)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2( o3.x * 0.9239, -o3.y * 0.3827)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2(-o3.x * 0.9239, -o3.y * 0.3827)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2( o3.x * 0.3827,  o3.y * 0.9239)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2(-o3.x * 0.3827,  o3.y * 0.9239)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2( o3.x * 0.3827, -o3.y * 0.9239)) * 0.0275;
+            blurred += sample_bg(bg_uv + vec2(-o3.x * 0.3827, -o3.y * 0.9239)) * 0.0275;
         } else {
             blurred = sample_bg(bg_uv);
         }
