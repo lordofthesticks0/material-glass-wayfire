@@ -321,10 +321,16 @@ PanelWindow {
             backdrop: dockBackdrop
             windowOffsetX: (dockBackdrop.screenW - dockWin.width) * 0.5
             windowOffsetY: dockBackdrop.screenH - dockWin.height
-            slideY: dockWin.dockShown ? 0 : 96
+            slideY: 96
 
-            property var _dockSpring: ({ x: dockWin.dockShown ? 0 : 96, v: 0 })
+            property var _dockSpring: ({ x: 96, v: 0 })
             property bool _dockSliding: false
+
+            Component.onCompleted: {
+                const startY = dockWin.dockShown ? 0 : 96;
+                _dockSpring = { x: startY, v: 0 };
+                slideY = startY;
+            }
 
             Connections {
                 target: dockWin
@@ -389,6 +395,16 @@ PanelWindow {
                     readonly property bool isRunning: matches.length > 0
                     readonly property bool isActive: isRunning && matches.some(t => t.activated)
                     readonly property bool isHovered: slotMouse.containsMouse
+                    property bool _countedHover: false
+                    function _setCountedHover(on) {
+                        if (_countedHover === on) return;
+                        _countedHover = on;
+                        dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers + (on ? 1 : -1));
+                    }
+                    Component.onDestruction: {
+                        _setCountedHover(false);
+                        if (dockWin.hoveredIndex === index) dockWin.hoveredIndex = -1;
+                    }
                     readonly property real magScale: {
                         if (isHovered) return 1.22;
                         if (dockWin.hoveredIndex >= 0 && Math.abs(dockWin.hoveredIndex - index) === 1) return 1.08;
@@ -497,13 +513,13 @@ PanelWindow {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
 
-                        onEntered: {
-                            dockWin.hoveredIndex = appSlot.index;
-                            dockWin.activeSlotHovers += 1;
-                        }
-                        onExited: {
-                            if (dockWin.hoveredIndex === appSlot.index) dockWin.hoveredIndex = -1;
-                            dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1);
+                        onContainsMouseChanged: {
+                            appSlot._setCountedHover(containsMouse);
+                            if (containsMouse) {
+                                dockWin.hoveredIndex = appSlot.index;
+                            } else if (dockWin.hoveredIndex === appSlot.index) {
+                                dockWin.hoveredIndex = -1;
+                            }
                         }
 
                         onClicked: mouse => {
@@ -553,6 +569,13 @@ PanelWindow {
                     id: dynSlot
                     required property var modelData
                     readonly property bool isHovered: dynMouse.containsMouse
+                    property bool _countedHover: false
+                    function _setCountedHover(on) {
+                        if (_countedHover === on) return;
+                        _countedHover = on;
+                        dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers + (on ? 1 : -1));
+                    }
+                    Component.onDestruction: _setCountedHover(false)
 
                     width: 44
                     height: 46
@@ -644,8 +667,7 @@ PanelWindow {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: dockWin.activeSlotHovers += 1
-                        onExited: dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1)
+                        onContainsMouseChanged: dynSlot._setCountedHover(containsMouse)
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) {
                                 dockWin.openContextMenu(dynSlot, {
@@ -734,8 +756,12 @@ PanelWindow {
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: dockWin.activeSlotHovers += 1
-                    onExited: dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1)
+                    property bool _countedHover: false
+                    onContainsMouseChanged: {
+                        if (_countedHover === containsMouse) return;
+                        _countedHover = containsMouse;
+                        dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers + (containsMouse ? 1 : -1));
+                    }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton) {
                             dockWin.openContextMenu(expoSlot, { mode: "dock" });
@@ -804,8 +830,12 @@ PanelWindow {
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: dockWin.activeSlotHovers += 1
-                    onExited: dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers - 1)
+                    property bool _countedHover: false
+                    onContainsMouseChanged: {
+                        if (_countedHover === containsMouse) return;
+                        _countedHover = containsMouse;
+                        dockWin.activeSlotHovers = Math.max(0, dockWin.activeSlotHovers + (containsMouse ? 1 : -1));
+                    }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton) {
                             dockWin.openContextMenu(appsSlot, { mode: "dock" });

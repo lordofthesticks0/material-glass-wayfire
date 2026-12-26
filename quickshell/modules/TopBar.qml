@@ -279,16 +279,27 @@ PanelWindow {
                     font.family: Theme.fontSans
                     font.pixelSize: 12
                     font.weight: Font.Medium
+                    font.features: ({ "tnum": 1 })
                     color: Theme.textSecondary
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
+                TextMetrics {
+                    id: clockTimeMetrics
+                    font: clockTimeText.font
+                    text: clockTimeText.text.replace(/[0-9]/g, "8")
+                }
+
                 Text {
+                    id: clockTimeText
                     text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
                     font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
                     font.pixelSize: ShellConfig.clockFontSize
                     font.weight: Font.DemiBold
                     font.letterSpacing: ShellConfig.clockLetterSpacing
+                    font.features: ({ "tnum": 1 })
+                    width: Math.ceil(Math.max(implicitWidth, clockTimeMetrics.advanceWidth))
+                    horizontalAlignment: Text.AlignHCenter
                     color: Theme.textPrimary
                     anchors.verticalCenter: parent.verticalCenter
                 }

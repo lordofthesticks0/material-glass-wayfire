@@ -500,56 +500,69 @@ Item {
         }
     }
 
-    // Passive top-z pointer observer (NEVER steals clicks/drags/wheels from child controls!)
-    Item {
-        anchors.fill: parent
-        z: 999
-        visible: root._isRendered && root.useShader
-
-        HoverHandler {
-            id: pointerHover
-            blocking: false
-            onHoveredChanged: {
-                root._hovered = hovered;
-                if (hovered) {
-                    root._pointerX = point.position.x;
-                    root._pointerY = point.position.y;
-                }
+    // Passive ancestor pointer observers attached directly to GlassCard (never a higher-z sibling
+    // overlay, which would block hover delivery and stick child MouseArea.containsMouse after clicks).
+    HoverHandler {
+        id: pointerHover
+        enabled: root._isRendered && root.useShader
+        blocking: false
+        onEnabledChanged: {
+            if (!enabled) {
+                root._hovered = false;
                 root._wakeSprings();
-            }
-            onPointChanged: {
-                if (hovered) {
-                    root._pointerX = point.position.x;
-                    root._pointerY = point.position.y;
-                }
             }
         }
+        onHoveredChanged: {
+            root._hovered = hovered;
+            if (hovered) {
+                root._pointerX = point.position.x;
+                root._pointerY = point.position.y;
+            }
+            root._wakeSprings();
+        }
+        onPointChanged: {
+            if (hovered) {
+                root._pointerX = point.position.x;
+                root._pointerY = point.position.y;
+            }
+        }
+    }
 
-        PointHandler {
-            id: passivePress
-            acceptedButtons: Qt.LeftButton
-            grabPermissions: PointerHandler.TakeOverForbidden
-            onActiveChanged: {
-                root._pressed = active;
-                if (active) {
-                    root._pressStartX = point.position.x;
-                    root._pressStartY = point.position.y;
-                    root._dragNowX = point.position.x;
-                    root._dragNowY = point.position.y;
-                    root._lightLocalX = point.position.x - root.width * 0.5;
-                    root._lightLocalY = point.position.y - root.height * 0.5;
-                    if (root.pressGlow && root._pressGlowEnabled) {
-                        root.triggerGlow(point.position.x, point.position.y, root.interactive ? 1.0 : 0.45);
-                    }
-                }
+    PointHandler {
+        id: passivePress
+        enabled: root._isRendered && root.useShader
+        acceptedButtons: Qt.LeftButton
+        grabPermissions: PointerHandler.TakeOverForbidden
+        onEnabledChanged: {
+            if (!enabled) {
+                root._pressed = false;
                 root._wakeSprings();
             }
-            onPointChanged: {
-                if (active && root.pullable && root._pullEnabled) {
-                    root._dragNowX = point.position.x;
-                    root._dragNowY = point.position.y;
-                    root._wakeSprings();
+        }
+        onCanceled: {
+            root._pressed = false;
+            root._wakeSprings();
+        }
+        onActiveChanged: {
+            root._pressed = active;
+            if (active) {
+                root._pressStartX = point.position.x;
+                root._pressStartY = point.position.y;
+                root._dragNowX = point.position.x;
+                root._dragNowY = point.position.y;
+                root._lightLocalX = point.position.x - root.width * 0.5;
+                root._lightLocalY = point.position.y - root.height * 0.5;
+                if (root.pressGlow && root._pressGlowEnabled) {
+                    root.triggerGlow(point.position.x, point.position.y, root.interactive ? 1.0 : 0.45);
                 }
+            }
+            root._wakeSprings();
+        }
+        onPointChanged: {
+            if (active && root.pullable && root._pullEnabled) {
+                root._dragNowX = point.position.x;
+                root._dragNowY = point.position.y;
+                root._wakeSprings();
             }
         }
     }

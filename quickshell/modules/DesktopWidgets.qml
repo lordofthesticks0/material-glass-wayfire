@@ -101,9 +101,7 @@ PanelWindow {
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
-                color: ShellState.activePopover === "calendar"
-                    ? Theme.accentSoft
-                    : (dateHeroMouse.containsMouse ? Theme.glassTileHover : "transparent")
+                color: dateHeroMouse.containsMouse ? Theme.glassTileHover : "transparent"
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
             }
 
