@@ -576,21 +576,23 @@ void main() {
             baseSample = sampleDispersion(bgUV, mixRate, uvOffset, refDispersion, blurRadius, texScaleY, texPx);
         }
 
-        // Self-refracted drop shadow (emulates liquid-glass-studio's shadow baked into bgPass)
-        if (!isBar && shadowFactor > 0.001 && stepInt >= 6) {
+        // Self-refracted drop shadow (emulates liquid-glass-studio's shadow refracted along the curved bezel;
+        // multiplicative and bevel-gated so thin pills never black-crush dark backgrounds into opaque slabs)
+        if (!isBar && shadowFactor > 0.001 && edgeFactor > 0.001 && stepInt >= 6) {
             vec2 pShifted = p + vec2(uvOffset.x * safeScreen.x, -uvOffset.y * safeScreen.y) - shadowPosition;
             vec2 aps = abs(pShifted);
             float sDx = halfSize.x - aps.x;
             float sDy = halfSize.y - aps.y;
             float sMin = min(sDx, sDy);
-            float sExp = max(shadowExpand, 2.0);
+            float sExp = max(min(shadowExpand, min(halfSize.x, halfSize.y) * 0.55), 2.0);
             if (!(sDx >= 0.0 && sDy >= 0.0 && sMin > (sExp * 6.5 + cr))) {
                 float dShadowCorner = length(max(vec2(sx, sy) - aps, vec2(0.0)));
                 float sdfShifted = (sDx >= 0.0 && sDy >= 0.0 && sMin <= dShadowCorner)
                     ? -sMin
                     : continuousRoundedRectSDF(pShifted, halfSize, cr, cornerHorizontal, cornerVertical);
-                float selfShadow = exp(-abs(sdfShifted) / sExp) * 0.6 * shadowFactor;
-                baseSample = max(baseSample - vec3(selfShadow * 0.45), vec3(0.0));
+                float bevelMask = clamp(edgeFactor * 1.4, 0.0, 1.0);
+                float selfShadow = exp(-abs(sdfShifted) / sExp) * 0.6 * shadowFactor * bevelMask;
+                baseSample *= (1.0 - clamp(selfShadow * 0.40, 0.0, 0.40));
             }
         }
 
@@ -602,7 +604,7 @@ void main() {
             float tintLuma = dot(tintRGB, vec3(0.2126, 0.7152, 0.0722));
             float lightTintMix = smoothstep(0.45, 0.65, tintLuma);
             float brightBgScrim = smoothstep(0.42, 0.96, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0);
-            float darkBgScrim = smoothstep(0.36, 0.04, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0) * 0.45;
+            float darkBgScrim = smoothstep(0.32, 0.04, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0) * 0.28;
             float scrim = mix(brightBgScrim, darkBgScrim, lightTintMix);
             float effTintA = clamp(tintA * 0.8 + scrim, 0.0, 0.92);
             outCol = mix(baseSample, tintRGB, effTintA);

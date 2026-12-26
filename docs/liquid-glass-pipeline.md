@@ -132,15 +132,15 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
      - When `radiusPx > 18.0`: runs a 9-tap single-ring disk on `blurredBgTex` (`extraR = clamp((r - 18.0) * 0.55, 0, 36)`, center `0.24`, 8 taps `0.095`).
    - `sampleDispersion`: fast-paths when `dispFactor <= 0.001` (no extra R/B taps) and skips `sharpCol` `bgTex` fetches when `blurMixRate >= 0.999 && blurTexMix >= 0.999`. Otherwise offsets R/G/B UVs by `1.0 - (N_{R,G,B} - 1.0) * dispFactor`, computes frosted center green sample plus R/B channel shifts blending `sharpCol` (`bgTex`) into `blurredBgTex` via `smoothstep(4.0, 12.0, radiusPx)`, and blends sharp vs blurred by `mixRate` (`1.0` if `blurEdge`, else `clamp(nmerged / effThickness, 0, 1)`).
 
-5. **Self-Refracted Inner Drop Shadow (`step >= 6`, `!barMode`):**
-   Shifts `p` by `uvOffset * screenSize - shadowPosition`; early-skips deep interior pixels (`sMin > shadowExpand * 6.5 + cr`) and uses exact straight-edge SDF when away from corners before falling back to `continuousRoundedRectSDF`. Attenuates `baseSample` by `exp(-abs(sdfShifted) / max(shadowExpand, 2.0)) * 0.6 * shadowFactor * 0.45`.
+5. **Self-Refracted Inner Drop Shadow (`step >= 6`, `!barMode`, `edgeFactor > 0.001`):**
+   Shifts `p` by `uvOffset * screenSize - shadowPosition`; clamps `sExp = max(min(shadowExpand, min(halfSize.x, halfSize.y) * 0.55), 2.0)` and gates by `clamp(edgeFactor * 1.4, 0.0, 1.0)` so only the curved lens bevel refracts the drop shadow while flat pill interiors stay crystal-clear. Attenuates `baseSample` **multiplicatively** (`baseSample *= 1.0 - clamp(selfShadow * 0.40, 0.0, 0.40)`) so dark backgrounds never crush to pitch black.
 
 6. **Tint + Mode-Aware Adaptive Scrim (`step >= 7`):**
    - `bgLuma = dot(baseSample, vec3(0.2126, 0.7152, 0.0722))`
    - `tintLuma = dot(tintRGB, vec3(0.2126, 0.7152, 0.0722))`
    - `lightTintMix = smoothstep(0.45, 0.65, tintLuma)`
    - `brightBgScrim = smoothstep(0.42, 0.96, bgLuma) * adaptiveScrim` (dark glass over bright wallpaper)
-   - `darkBgScrim = smoothstep(0.36, 0.04, bgLuma) * adaptiveScrim * 0.45` (light glass over dark wallpaper/apps, kept restrained so light-mode pills over dark content stay glassy rather than chalky white)
+   - `darkBgScrim = smoothstep(0.32, 0.04, bgLuma) * adaptiveScrim * 0.28` (light glass over dark wallpaper/apps, kept restrained so light-mode pills over dark content stay glassy rather than chalky white)
    - `scrim = mix(brightBgScrim, darkBgScrim, lightTintMix)`
    - `effTintA = clamp(tintA * 0.8 + scrim, 0.0, 0.92)`
    - `outCol = mix(baseSample, tintRGB, effTintA)`

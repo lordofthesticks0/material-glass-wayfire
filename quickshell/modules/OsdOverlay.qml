@@ -51,7 +51,9 @@ Item {
                 Layout.fillWidth: true
                 height: 8
                 radius: 4
-                color: Theme.trackBg
+                color: Theme.isLight ? Theme.trackBg : Qt.rgba(1.0, 1.0, 1.0, 0.16)
+                border.width: 1
+                border.color: Theme.trackBorder
                 clip: true
 
                 Rectangle {
