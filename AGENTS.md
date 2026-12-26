@@ -13,6 +13,7 @@ This repo keeps architecture, API, shader, config, and plugin docs in [`docs/`](
 - **Wayfire decor plugin:** After changing `decor/`, run `./scripts/build-decor.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so`.
 - **Wayfire overview plugin:** After changing `overview/`, run `./scripts/build-overview.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-overview.so`.
 - **Wayfire animation plugin:** After changing `animate/`, run `./scripts/build-animate.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-animate.so`.
+- **Wayfire Alt+Tab switcher plugin:** After changing `switcher/`, run `./scripts/build-switcher.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-switcher.so`.
 - **Qt 6.11.3 Wayland workaround:** Prefer keeping `visible: true` permanently on `OverlayHost.qml` and `DesktopWidgets.qml`—toggling layer surface visibility can crash Wayland, so gate interaction with `mask: Region { ... }` and child visibility instead.
 - **Refraction UV alignment:** A `GlassCard` inside a non-fullscreen or offset `PanelWindow` (e.g., `Dock.qml`, `DesktopWidgets.qml`) needs accurate `windowOffsetX` and `windowOffsetY` so refraction lines up.
 - **Live config symlinks:** `./install.sh` symlinks configs and `bin/` scripts into `$HOME`. Notably, `config/wayfire.ini` is symlinked to `~/.config/wayfire.ini`, so runtime actions (`ShellState.toggleWobbly()`, `wf-ipc vwidth`) can modify the tracked file in place.

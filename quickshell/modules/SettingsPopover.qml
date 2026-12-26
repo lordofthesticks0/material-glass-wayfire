@@ -54,6 +54,9 @@ Item {
         "scale.include_minimized": true,
         "vswitch.gap": 24,
         "vswitch.wraparound": false,
+        "mg-switcher.overlay_delay_ms": 150,
+        "mg-switcher.include_minimized": true,
+        "mg-switcher.all_workspaces": false,
         "idle.screensaver_timeout": 300,
         "idle.dpms_timeout": 600,
         "input.tap_to_click": true,
@@ -239,6 +242,9 @@ Item {
                     nextWf["scale.include_minimized"] = boolv(wf["scale.include_minimized"], nextWf["scale.include_minimized"]);
                     nextWf["vswitch.gap"] = intv(wf["vswitch.gap"], nextWf["vswitch.gap"]);
                     nextWf["vswitch.wraparound"] = boolv(wf["vswitch.wraparound"], nextWf["vswitch.wraparound"]);
+                    nextWf["mg-switcher.overlay_delay_ms"] = intv(wf["mg-switcher.overlay_delay_ms"], nextWf["mg-switcher.overlay_delay_ms"]);
+                    nextWf["mg-switcher.include_minimized"] = boolv(wf["mg-switcher.include_minimized"], nextWf["mg-switcher.include_minimized"]);
+                    nextWf["mg-switcher.all_workspaces"] = boolv(wf["mg-switcher.all_workspaces"], nextWf["mg-switcher.all_workspaces"]);
                     nextWf["idle.screensaver_timeout"] = intv(wf["idle.screensaver_timeout"], nextWf["idle.screensaver_timeout"]);
                     nextWf["idle.dpms_timeout"] = intv(wf["idle.dpms_timeout"], nextWf["idle.dpms_timeout"]);
 
@@ -1995,6 +2001,28 @@ Item {
                                 value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["animate.fade_duration_ms"] : 180
                                 minValue: 60; maxValue: 400; stepSize: 10; decimals: 0; suffix: " ms"
                                 onValueEdited: v => settingsWin.setWf("animate", "fade_duration", Math.round(v) + "ms sigmoid", "animate.fade_duration_ms", Math.round(v))
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Alt+Tab Switcher ([mg-switcher])"
+                            icon: "view_carousel"
+
+                            SliderRow {
+                                label: "Overlay Reveal Delay"
+                                value: settingsWin.externalRev >= 0 ? settingsWin.wfConfig["mg-switcher.overlay_delay_ms"] : 150
+                                minValue: 0; maxValue: 500; stepSize: 10; decimals: 0; suffix: " ms"
+                                onValueEdited: v => settingsWin.setWf("mg-switcher", "overlay_delay_ms", Math.round(v), "mg-switcher.overlay_delay_ms", Math.round(v))
+                            }
+                            ToggleRow {
+                                label: "Include Minimized Windows"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["mg-switcher.include_minimized"] : true
+                                onToggled: v => settingsWin.setWf("mg-switcher", "include_minimized", v ? "true" : "false", "mg-switcher.include_minimized", v)
+                            }
+                            ToggleRow {
+                                label: "Switch Across All Workspaces"
+                                checked: settingsWin.externalRev >= 0 ? !!settingsWin.wfConfig["mg-switcher.all_workspaces"] : false
+                                onToggled: v => settingsWin.setWf("mg-switcher", "all_workspaces", v ? "true" : "false", "mg-switcher.all_workspaces", v)
                             }
                         }
 

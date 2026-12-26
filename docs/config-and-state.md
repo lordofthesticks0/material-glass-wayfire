@@ -117,7 +117,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 
 ### `[core]`
 - **Active plugins (33):**
-  `alpha`, `animate`, `autostart`, `blur`, `command`, `material-glass-decor`, `mg-animate`, `mg-overview`, `expo`, `extra-gestures`, `fast-switcher`, `foreign-toplevel`, `grid`, `gtk-shell`, `idle`, `ipc`, `ipc-rules`, `move`, `oswitch`, `place`, `preserve-output`, `resize`, `scale`, `scale-title-filter`, `session-lock`, `shortcuts-inhibit`, `switcher`, `vswipe`, `vswitch`, `window-rules`, `wm-actions`, `xdg-activation`, `zoom` (plus optional runtime-toggled `wobbly`)
+  `alpha`, `animate`, `autostart`, `blur`, `command`, `material-glass-decor`, `mg-animate`, `mg-overview`, `mg-switcher`, `expo`, `extra-gestures`, `fast-switcher`, `foreign-toplevel`, `grid`, `gtk-shell`, `idle`, `ipc`, `ipc-rules`, `move`, `oswitch`, `place`, `preserve-output`, `resize`, `scale`, `scale-title-filter`, `session-lock`, `shortcuts-inhibit`, `vswipe`, `vswitch`, `window-rules`, `wm-actions`, `xdg-activation`, `zoom` (plus optional runtime-toggled `wobbly`)
   - **Mutated at runtime:** `ShellState.toggleWobbly()` edits `~/.config/wayfire.ini` directly using Python regex to add/remove `wobbly` from `plugins = ...`.
 - `vwidth = 2`, `vheight = 1` (dynamically mutated at runtime via `wf-ipc vwidth <n>` -> `wayfire/set-config-options`).
 - `preferred_decoration_mode = client`, `xwayland = true`, `background_color = \#0b0d14ff`.
@@ -176,12 +176,12 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 - `[vswipe]`: `enable_horizontal = true`, `enable_vertical = false`, `enable_smooth_transition = true`, `fingers = 3`, `duration = 240ms sigmoid`, `gap = 28.0`, `threshold = 0.30`, `delta_threshold = 20.0`, `background = \#0b0d14ff`
 - `[vswitch]`: `duration = 260ms sigmoid`, `gap = 24`, `background = \#0b0d14ff`, `wraparound = false`
 
-### `[place]`, `[move]`, `[resize]`, `[grid]`, `[wm-actions]`, `[switcher]`, `[fast-switcher]`, `[zoom]`, `[idle]`, `[workarounds]`
+### `[place]`, `[move]`, `[resize]`, `[grid]`, `[wm-actions]`, `[mg-switcher]`, `[fast-switcher]`, `[zoom]`, `[idle]`, `[workarounds]`
 - `[place]`: `mode = center`
 - `[move]`: `activate = <super> BTN_LEFT`, `enable_snap = true`, `enable_snap_off = true`, `snap_threshold = 12`, `quarter_snap_threshold = 45`, `workspace_switch_after = 400`
 - `[resize]`: `activate = <super> BTN_RIGHT`
-- `[grid]`: `duration = 240ms sigmoid`, `type = crossfade`
-- `[switcher]`: `speed = 260ms sigmoid`, `view_thumbnail_scale = 0.85`, `view_thumbnail_rotation = 26`
+- `[grid]`: `duration = 240ms sigmoid`, `type = none` (spring morph driven by `mg-animate`)
+- `[mg-switcher]` (read by custom `libmg-switcher.so`, hot-reloaded on activation): `overlay_delay_ms = 150`, `include_minimized = true`, `all_workspaces = false`
 - `[fast-switcher]`: `inactive_alpha = 0.72`
 - `[zoom]`: `modifier = <super> <alt>`, `speed = 0.01`, `smoothing_duration = 240`
 - `[idle]`: `dpms_timeout = 600`, `screensaver_timeout = 300`, `toggle = none`
@@ -211,7 +211,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `Super+Shift+P` | `[wm-actions]` | Toggle sticky |
 | `Super+Shift+T` | `[wm-actions]` | Toggle always-on-top |
 | `Super+D` | `mg-animate` (`[wm-actions]` disabled) | Toggle show desktop (staggered sweep down & spring restore; IPC `mg-animate/show-desktop`) |
-| `Alt+Tab` / `Alt+Shift+Tab` | `[switcher]` | Next/prev window (thumbnail switcher) |
+| `Alt+Tab` / `Alt+Shift+Tab` | `mg-switcher` (`[mg-switcher]`) | Next/prev window (Material Glass floating overlay after `overlay_delay_ms`, instant zero-animation focus) |
 | `Alt+\`` / `Alt+Shift+\`` | `[fast-switcher]` | Fast window switcher |
 | `Super+Alt` + scroll | `[zoom]` | Screen zoom |
 | `Super+R` | `[command]` | `qs -c material-glass ipc call shell toggleSpotlight` |
