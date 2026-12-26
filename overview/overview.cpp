@@ -157,6 +157,7 @@ class overview_output_t
     int orig_ws_x = 0;
     int viewed_ws_x = 0;
     int closing_target_ws_x = 0;
+    uint64_t closing_focus_card_id = 0;
     std::weak_ptr<wf::toplevel_view_interface_t> closing_focus_view;
     double closing_elapsed = 0.0;
 
@@ -578,6 +579,7 @@ class overview_output_t
         hovered_card_id = 0;
         hovered_close_id = 0;
         selected_card_id = 0;
+        closing_focus_card_id = 0;
         hovered_ws_idx = -1;
         hovered_add_btn = false;
         pressed_card_id = 0;
@@ -586,6 +588,7 @@ class overview_output_t
         pressed_add_btn = false;
         dragging = false;
         dragged_card_id = 0;
+        closing_focus_card_id = 0;
         drop_target_ws = -1;
         drop_target_add = false;
         edge_dwell_dir = 0;
@@ -650,11 +653,13 @@ class overview_output_t
 
         dragging = false;
         dragged_card_id = 0;
+        closing_focus_card_id = 0;
         drop_target_ws = -1;
         drop_target_add = false;
         wf::get_core().set_cursor("default");
 
         closing_target_ws_x = std::clamp(target_ws_x, 0, ws_count - 1);
+        closing_focus_card_id = 0;
         closing_focus_view = focus_view ? focus_view->weak_from_this() : std::weak_ptr<wf::toplevel_view_interface_t>{};
         closing_elapsed = 0.0;
 
@@ -667,9 +672,19 @@ class overview_output_t
         for (auto& c : cards)
         {
             if (c->closing || c->unmapped) continue;
+            c->hover_scale.set_target(1.0);
+            c->close_hover_scale.set_target(1.0);
+
+            bool is_focus = (focus_view && c->view.lock().get() == focus_view.get());
+            if (is_focus)
+            {
+                closing_focus_card_id = c->id;
+                c->alpha.set_target(1.0);
+            }
+
             if (c->ws_x == closing_target_ws_x || c->sticky)
             {
-                if (!c->minimized || (focus_view && c->view.lock().get() == focus_view.get()))
+                if (!c->minimized || is_focus)
                 {
                     c->rect_spring.set_target(c->ws_local_geom);
                 }
@@ -742,6 +757,7 @@ class overview_output_t
 
         dragging = false;
         dragged_card_id = 0;
+        closing_focus_card_id = 0;
         wf::get_core().set_cursor("default");
 
         output->deactivate_plugin(&grab_interface);
@@ -1039,13 +1055,11 @@ class overview_output_t
             }
         }
 
-        // 2. If not dragging and not over the strip, check cards in viewed workspace
+        // 2. If not dragging and not over the strip, check cards in viewed workspace (topmost first)
         if (!dragging && hovered_ws_idx < 0 && !hovered_add_btn)
         {
-            // Iterate in reverse draw order (topmost first)
-            for (auto it = cards.rbegin(); it != cards.rend(); ++it)
+            for (auto& c : cards)
             {
-                auto& c = *it;
                 if (c->closing || c->unmapped) continue;
                 if (!c->sticky && c->ws_x != viewed_ws_x) continue;
 
@@ -1429,21 +1443,38 @@ class overview_output_t
                     glm::vec4(0.0f), 0.0f, 0.0f, 0.0f);
             }
 
-            // Draw all non-dragged window cards across visible workspaces
-            for (auto& c : cards)
+            // Draw all non-dragged window cards in bottom-to-top stacking order
+            // so the topmost/active window stays in front during open/close animations.
+            // If closing onto a selected window, draw that window strictly LAST (on top of all others).
+            view_card_t *closing_top_card = nullptr;
+            for (auto it = cards.rbegin(); it != cards.rend(); ++it)
             {
+                auto& c = *it;
                 if (dragging && c->id == dragged_card_id) continue;
+                if (state == state_t::CLOSING && closing_focus_card_id != 0 && c->id == closing_focus_card_id)
+                {
+                    closing_top_card = c.get();
+                    continue;
+                }
                 frect_t r = card_screen_rect(*c);
                 // Frustum-cull workspaces completely off-screen
                 if (r.x + r.w < -60.0 || r.x > screen_w + 60.0) continue;
 
-                bool is_hi = (!dragging && (c->id == hovered_card_id || c->id == selected_card_id));
+                bool is_hi = (!dragging && state != state_t::CLOSING &&
+                    (c->id == hovered_card_id || c->id == selected_card_id));
                 float a = static_cast<float>(c->alpha.value);
                 if (state == state_t::CLOSING && c->ws_x != closing_target_ws_x && !c->sticky)
                 {
                     a *= open_t;
                 }
                 render_card_body(data, *c, r, card_radius, a, is_hi, false);
+            }
+
+            if (closing_top_card)
+            {
+                frect_t r = card_screen_rect(*closing_top_card);
+                render_card_body(data, *closing_top_card, r, card_radius,
+                    static_cast<float>(closing_top_card->alpha.value), false, false);
             }
         });
 
