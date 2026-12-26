@@ -4,6 +4,7 @@
 Requires read access to /dev/input/event* (user in the `input` group):
     sudo usermod -aG input "$USER"   # then log out & back in
 """
+import fcntl
 import glob
 import json
 import os
@@ -89,6 +90,14 @@ def trigger_overview():
 
 
 def main():
+    # Single-instance guard so two daemons never double-toggle the overview on one swipe
+    lock_path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "wf-touchpad-gestures.lock")
+    lock_file = open(lock_path, "w")
+    try:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+
     libinput = shutil.which("libinput")
     if not libinput:
         sys.stderr.write("wf-touchpad-gestures: libinput not found\n")
