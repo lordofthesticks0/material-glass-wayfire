@@ -16,13 +16,14 @@ material-glass/
 ├── config/
 │   ├── wayfire.ini              # Wayfire compositor config (-> ~/.config/wayfire.ini)
 │   ├── hyprlock.conf            # Lock screen config (-> ~/.config/hypr/hyprlock.conf)
-│   ├── liquid-glass.json        # Live-reloading Liquid Glass shader params (-> ~/.config/material-glass/)
-│   ├── shell.json               # Live-reloading clock, media, workspace & theme schedule config (-> ~/.config/material-glass/)
+│   ├── liquid-glass.json.example # Template for live-reloading Liquid Glass shader params (copied/fallback -> liquid-glass.json)
+│   ├── shell.json.example        # Template for clock, media, workspace & theme schedule config (copied/fallback -> shell.json)
 │   ├── material-glass-session.target # User target bound to graphical-session.target for portals (-> ~/.config/systemd/user/)
 │   └── wayfire-portals.conf     # xdg-desktop-portal backend config (-> ~/.config/xdg-desktop-portal/)
 ├── decor/                       # Custom C++17 Wayfire SSD plugin (-> ~/.local/share/wayfire/plugins/)
 ├── overview/                    # Custom C++17 Wayfire workspace overview plugin (`mg-overview`)
 ├── animate/                     # Custom C++17 Wayfire spring animation plugin (`mg-animate`)
+├── switcher/                    # Custom C++17 Wayfire Material Glass Alt+Tab overlay plugin (`mg-switcher`)
 ├── quickshell/                  # Quickshell config (-> ~/.config/quickshell/material-glass)
 │   ├── shell.qml
 │   ├── components/              # GlassCard, LiquidGlassBackdrop, MaterialIcon, PillSlider, CircularGauge, FedoraLogo, MarqueeText

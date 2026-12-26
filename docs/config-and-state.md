@@ -13,7 +13,7 @@ Related docs:
 
 ## 1. `config/liquid-glass.json`
 
-Symlinked to `~/.config/material-glass/liquid-glass.json`. **Hot-reloads live on save** via `GlassConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce) and can also be edited live via the GUI in `SettingsPopover.qml` (debounced symlink-safe atomic writes via `GlassConfig.saveConfig()`). Supports JS-style `//` and `/* */` comments (stripped by `GlassConfig._stripJsonComments`), grouped keys, flat JSON, or presets exported directly from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio) (`{ "controls": { ... } }`).
+Symlinked to `~/.config/material-glass/liquid-glass.json` (gitignored locally; tracked template is `config/liquid-glass.json.example`, which `install.sh` seeds from if absent and `GlassConfig.qml` falls back to automatically if `liquid-glass.json` is missing). **Hot-reloads live on save** via `GlassConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce) and can also be edited live via the GUI in `SettingsPopover.qml` (debounced symlink-safe atomic writes via `GlassConfig.saveConfig()`). Supports JS-style `//` and `/* */` comments (stripped by `GlassConfig._stripJsonComments`), grouped keys, flat JSON, or presets exported directly from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio) (`{ "controls": { ... } }`).
 
 > **Note:** Several values in `config/liquid-glass.json` override the fallback defaults coded inside `GlassConfig.qml` (both are listed below).
 
@@ -85,7 +85,7 @@ Top-level keys configure **Dark Mode** Liquid Glass. An independent top-level `l
 
 ## 2. `config/shell.json`
 
-Symlinked to `~/.config/material-glass/shell.json`. **Hot-reloads live on save** via `ShellConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce) and can also be edited live via `SettingsPopover.qml` (`ShellConfig.setSetting()` / `saveConfig()`). Supports `//` and `/* */` comments.
+Symlinked to `~/.config/material-glass/shell.json` (gitignored locally; tracked template is `config/shell.json.example`, which `install.sh` seeds from if absent and `ShellConfig.qml` / `bin/wf-wallpaper` fall back to automatically if `shell.json` is missing). **Hot-reloads live on save** via `ShellConfig.qml` (`FileView` with `watchChanges: true` + `60ms` debounce) and can also be edited live via `SettingsPopover.qml` (`ShellConfig.setSetting()` / `saveConfig()`). Supports `//` and `/* */` comments.
 
 | Path | Type | File Value | `ShellConfig.qml` Default | Constraints | Consumer(s) |
 |---|---|---|---|---|---|

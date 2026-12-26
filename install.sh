@@ -31,11 +31,20 @@ if command -v g++ >/dev/null 2>&1; then
     "$REPO_DIR/scripts/build-switcher.sh"
 fi
 
-# 2. Symlink user configs
+# 2. Seed local JSON configs from .json.example templates if missing, then symlink user configs
+for cfg in liquid-glass.json shell.json; do
+    if [ ! -f "$REPO_DIR/config/$cfg" ] && [ -f "$REPO_DIR/config/$cfg.example" ]; then
+        cp "$REPO_DIR/config/$cfg.example" "$REPO_DIR/config/$cfg"
+        echo "Initialized config/$cfg from config/$cfg.example"
+    fi
+done
+
 link_item "$REPO_DIR/config/wayfire.ini" "$HOME/.config/wayfire.ini"
 link_item "$REPO_DIR/config/hyprlock.conf" "$HOME/.config/hypr/hyprlock.conf"
 link_item "$REPO_DIR/config/liquid-glass.json" "$HOME/.config/material-glass/liquid-glass.json"
+link_item "$REPO_DIR/config/liquid-glass.json.example" "$HOME/.config/material-glass/liquid-glass.json.example"
 link_item "$REPO_DIR/config/shell.json" "$HOME/.config/material-glass/shell.json"
+link_item "$REPO_DIR/config/shell.json.example" "$HOME/.config/material-glass/shell.json.example"
 link_item "$REPO_DIR/config/material-glass-session.target" "$HOME/.config/systemd/user/material-glass-session.target"
 link_item "$REPO_DIR/config/wayfire-portals.conf" "$HOME/.config/xdg-desktop-portal/wayfire-portals.conf"
 link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/material-glass"

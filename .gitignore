@@ -7,6 +7,8 @@
 __pycache__/
 *.pyc
 decor/.deps/
+config/liquid-glass.json
+config/shell.json
 build/
 *.so
 *.o

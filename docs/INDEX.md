@@ -47,10 +47,10 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `session/material-glass-session` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glass-session) | Env vars, D-Bus, keyring, `exec wayfire` |
 | `config/wayfire.ini` | [config-and-state.md](config-and-state.md#3-configwayfireini) | Wayfire plugins, rules, autostart, keybinds |
 | `config/hyprlock.conf` | [config-and-state.md](config-and-state.md#4-confighyprlockconf) | Lock screen layout & blurred screenshot bg |
-| `config/liquid-glass.json` | [config-and-state.md](config-and-state.md#1-configliquid-glassjson) | Hot-reloading global Dark & Light Liquid Glass shader params |
+| `config/liquid-glass.json.example` | [config-and-state.md](config-and-state.md#1-configliquid-glassjson) | Template/fallback for gitignored local `config/liquid-glass.json` (Dark & Light Liquid Glass shader params) |
 | `config/material-glass-session.target` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | User target bound to `graphical-session.target` so `xdg-desktop-portal` activates |
 | `config/wayfire-portals.conf` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | `xdg-desktop-portal` backend config (`gtk` default/Settings, `wlr` Screenshot/ScreenCast) |
-| `config/shell.json` | [config-and-state.md](config-and-state.md#2-configshelljson) | Hot-reloading clock, media, workspace, theme mode & auto-schedule config |
+| `config/shell.json.example` | [config-and-state.md](config-and-state.md#2-configshelljson) | Template/fallback for gitignored local `config/shell.json` (clock, media, workspace, theme mode & auto-schedule) |
 | `bin/wf-ipc` | [cli-tools.md](cli-tools.md#1-binwf-ipc) | Wayfire UNIX socket IPC client |
 | `bin/wf-wallpaper` | [cli-tools.md](cli-tools.md#2-binwf-wallpaper) | Wallpaper persistence & smooth `swaybg` swap |
 | `bin/wf-screenshot` | [cli-tools.md](cli-tools.md#3-binwf-screenshot) | Area/full screenshot (`slurp` + `grim` + `wl-copy`) |
@@ -158,8 +158,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 **Symlinks created by `./install.sh`:**
 - `config/wayfire.ini` -> `~/.config/wayfire.ini`
 - `config/hyprlock.conf` -> `~/.config/hypr/hyprlock.conf`
-- `config/liquid-glass.json` -> `~/.config/material-glass/liquid-glass.json`
-- `config/shell.json` -> `~/.config/material-glass/shell.json`
+- `config/liquid-glass.json` (gitignored; seeded from `config/liquid-glass.json.example`) -> `~/.config/material-glass/liquid-glass.json` (plus `.json.example` fallback link)
+- `config/shell.json` (gitignored; seeded from `config/shell.json.example`) -> `~/.config/material-glass/shell.json` (plus `.json.example` fallback link)
 - `config/material-glass-session.target` -> `~/.config/systemd/user/material-glass-session.target`
 - `config/wayfire-portals.conf` -> `~/.config/xdg-desktop-portal/wayfire-portals.conf`
 - `quickshell/` -> `~/.config/quickshell/material-glass`

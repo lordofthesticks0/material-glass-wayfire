@@ -6,6 +6,8 @@ LEGACY_FILE="$STATE_DIR/wallpaper"
 DARK_FILE="$STATE_DIR/wallpaper-dark"
 LIGHT_FILE="$STATE_DIR/wallpaper-light"
 SHELL_CFG="$HOME/.config/material-glass/shell.json"
+SHELL_CFG_EXAMPLE="$HOME/.config/material-glass/shell.json.example"
+REPO_SHELL_CFG_EXAMPLE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../config/shell.json.example"
 mkdir -p "$STATE_DIR"
 
 first_image() {
@@ -34,11 +36,19 @@ resolve_default_light() {
 }
 
 active_mode_from_config() {
-    if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$SHELL_CFG" ]; then
+    local cfg=""
+    if [ -f "$SHELL_CFG" ]; then
+        cfg="$SHELL_CFG"
+    elif [ -f "$SHELL_CFG_EXAMPLE" ]; then
+        cfg="$SHELL_CFG_EXAMPLE"
+    elif [ -f "$REPO_SHELL_CFG_EXAMPLE" ]; then
+        cfg="$REPO_SHELL_CFG_EXAMPLE"
+    fi
+    if ! command -v python3 >/dev/null 2>&1 || [ -z "$cfg" ]; then
         printf 'dark'
         return
     fi
-    python3 - "$SHELL_CFG" <<'PY' 2>/dev/null || printf 'dark'
+    python3 - "$cfg" <<'PY' 2>/dev/null || printf 'dark'
 import datetime, json, re, sys
 
 def parse_min(s, fallback):

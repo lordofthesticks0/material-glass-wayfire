@@ -219,6 +219,7 @@ Ignored paths/patterns:
 - `*.bak*`, `*.log`, `*.swp`, `*.tmp`, `*~`, `.DS_Store`
 - `__pycache__/`, `*.pyc`
 - `decor/.deps/`, `build/`, `*.so`, `*.o`
+- `config/liquid-glass.json`, `config/shell.json` (seeded from / falling back to `*.json.example`)
 - `.cache/`, `compile_commands.json`
 - `message-board/`
 

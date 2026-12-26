@@ -10,6 +10,8 @@ Singleton {
 
     readonly property string homeDir: Quickshell.env("HOME") || "/home/lordofthesticks"
     readonly property string configPath: homeDir + "/.config/material-glass/shell.json"
+    readonly property string exampleConfigPath: homeDir + "/.config/material-glass/shell.json.example"
+    readonly property string repoExampleConfigPath: Qt.resolvedUrl("../../config/shell.json.example").toString().replace(/^file:\/\//, "")
 
     property int revision: 0
 
@@ -216,10 +218,34 @@ Singleton {
         path: root.configPath
         watchChanges: true
         preload: true
-        onLoaded: root.applyConfigText(text())
+        onLoaded: {
+            const raw = text();
+            if (raw && raw.trim().length > 0) root.applyConfigText(raw);
+            else exampleConfigFile.reload();
+        }
+        onLoadFailed: exampleConfigFile.reload()
         onFileChanged: {
             if (!root._suppressReload) reloadTimer.restart();
         }
+    }
+
+    FileView {
+        id: exampleConfigFile
+        path: root.exampleConfigPath
+        preload: false
+        onLoaded: {
+            const raw = text();
+            if (raw && raw.trim().length > 0) root.applyConfigText(raw);
+            else repoExampleConfigFile.reload();
+        }
+        onLoadFailed: repoExampleConfigFile.reload()
+    }
+
+    FileView {
+        id: repoExampleConfigFile
+        path: root.repoExampleConfigPath
+        preload: false
+        onLoaded: root.applyConfigText(text())
     }
 
     Timer {
