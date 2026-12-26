@@ -718,6 +718,12 @@ class overview_output_t
 
         if (focus_v && focus_v->is_mapped())
         {
+            if (focus_v->minimized)
+            {
+                // Unminimize directly (skipping minimize_request/animate) because
+                // overview already animated the card into its resting screen geometry.
+                focus_v->set_minimized(false);
+            }
             wf::get_core().default_wm->focus_raise_view(focus_v, true);
         }
     }
