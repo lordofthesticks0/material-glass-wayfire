@@ -92,9 +92,9 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |
 | `quickshell/modules/ClipboardPopover.qml` | [quickshell-modules.md](quickshell-modules.md#16-clipboardpopoverqml) | Searchable `cliphist` clipboard history popup with image previews |
 | `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
-| `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero clock, bell & gear icon buttons, compact telemetry/quota rings, media |
+| `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero day & date card, bell & gear icon buttons, compact telemetry/quota rings, media |
 | `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |
-| `quickshell/modules/OsdOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#11-osdoverlayqml) | Volume/brightness HUD pill |
+| `quickshell/modules/OsdOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#11-osdoverlayqml) | Volume, brightness, keyboard backlight & microphone HUD pill |
 | `quickshell/modules/WeatherPopover.qml` | [quickshell-modules.md](quickshell-modules.md#12-weatherpopoverqml) | Detailed weather, sun times & 3-day forecast popover |
 | `quickshell/modules/SettingsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#13-settingspopoverqml) | Live GUI editor for `shell.json`, `liquid-glass.json`, `wayfire.ini`, `hyprlock.conf` & wallpapers |
 

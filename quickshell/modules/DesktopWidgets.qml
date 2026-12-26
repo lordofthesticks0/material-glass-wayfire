@@ -74,7 +74,7 @@ PanelWindow {
         Region { item: ShellState.widgetsVisible ? rightCol : zeroMask }
     }
 
-    // LEFT WIDGET STACK: Centered Hero Clock + Notifications & Settings Icon Buttons
+    // LEFT WIDGET STACK: Centered Hero Day & Date + Notifications & Settings Icon Buttons
     Column {
         id: leftCol
         visible: ShellState.widgetsVisible
@@ -85,50 +85,64 @@ PanelWindow {
         width: 296
         spacing: 14
 
-        // 1. HERO CLOCK WIDGET (centered, large display numerals)
+        // 1. HERO DAY & DATE WIDGET (click opens Calendar popover)
         GlassCard {
+            id: dateHeroCard
+            readonly property date currentDayDate: new Date(SystemService.nowMinuteMs)
+
             width: parent.width
-            height: 124
+            height: 112
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
 
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: ShellState.activePopover === "calendar"
+                    ? Theme.accentSoft
+                    : (dateHeroMouse.containsMouse ? Theme.glassTileHover : "transparent")
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+            }
+
             Column {
-                anchors.centerIn: parent
-                spacing: 2
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                spacing: 4
 
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 4
-
-                    Text {
-                        id: heroClockTime
-                        text: Qt.formatDateTime(SystemService.now, "HH:mm")
-                        font.family: Theme.fontSans
-                        font.pixelSize: 54
-                        font.weight: Font.Bold
-                        font.variableAxes: ({ "opsz": 32 })
-                        color: Theme.textPrimary
-                    }
-
-                    Text {
-                        text: Qt.formatDateTime(SystemService.now, "ss")
-                        font.family: Theme.fontMono
-                        font.pixelSize: 17
-                        font.weight: Font.Medium
-                        color: Theme.textMuted
-                        anchors.baseline: heroClockTime.baseline
-                    }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: Qt.formatDateTime(dateHeroCard.currentDayDate, "dddd")
+                    font.family: Theme.fontSans
+                    font.pixelSize: 34
+                    font.weight: Font.Bold
+                    font.variableAxes: ({ "opsz": 32 })
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 24
+                    color: Theme.textPrimary
                 }
 
                 Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatDateTime(SystemService.now, "dddd, MMMM d")
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: Qt.formatDateTime(dateHeroCard.currentDayDate, "MMMM d, yyyy")
                     font.family: Theme.fontSans
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     font.weight: Font.Medium
                     color: Theme.textSecondary
                 }
+            }
+
+            MouseArea {
+                id: dateHeroMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.togglePopover("calendar")
             }
         }
 

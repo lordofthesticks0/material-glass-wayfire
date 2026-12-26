@@ -31,6 +31,7 @@ PanelWindow {
     property bool toastsRevealed: false
     property bool osdRevealed: false
     property bool _recapturing: false
+    property double _lastOsdHideMs: 0
 
     readonly property bool hasVisibleOverlay: revealedPopover !== "" || toastsRevealed || osdRevealed
 
@@ -120,12 +121,14 @@ PanelWindow {
 
         function onOsdVisibleChanged() {
             if (!ShellState.osdVisible) {
+                if (host.osdRevealed) host._lastOsdHideMs = Date.now();
                 host.osdRevealed = false;
             } else if (!host.osdRevealed) {
                 if (host.hasModalPopover || host.toastsRevealed) {
                     host.osdRevealed = true;
                 } else {
-                    overlayBackdrop.capture(0);
+                    const recentlyHid = (Date.now() - host._lastOsdHideMs) < 120;
+                    overlayBackdrop.capture(recentlyHid ? 16 : 0);
                     revealFallback.restart();
                 }
             }

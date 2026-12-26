@@ -123,16 +123,19 @@ qs -c material-glass ipc call shell <method> [args...]
 | `toggleSettings` | `toggleSettings(): void` | `ShellState.togglePopover("settings")` | Manual IPC only (GUI trigger is desktop gear button) |
 | `toggleWidgets` | `toggleWidgets(): void` | `ShellState.widgetsVisible = !ShellState.widgetsVisible` | `Super+W` |
 | `showVolumeOsd` | `showVolumeOsd(): void` | `ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted)` | `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`, `KEY_MUTE` |
+| `showMicOsd` | `showMicOsd(): void` | Calls `SystemService.refreshMicForOsd()` (`wpctl get-volume @DEFAULT_AUDIO_SOURCE@`) and displays compact mic on/off OSD via `onMicOsdReady` | `KEY_MICMUTE`, `KEY_F20` (`Fn+F4`) |
+| `toggleMicMute` | `toggleMicMute(): void` | Calls `SystemService.toggleMicMute()` and restarts `micOsdDelay` (`50ms`) to show the mic OSD | Manual IPC |
 | `showBrightnessOsd` | `showBrightnessOsd(): void` | Calls `SystemService.refreshBrightness()` and restarts `brightOsdDelay` | `KEY_BRIGHTNESSUP`, `KEY_BRIGHTNESSDOWN` |
+| `showKbdBrightnessOsd` | `showKbdBrightnessOsd(): void` | Calls `SystemService.refreshKbdBrightness(true)` (EC `Fn+Space` changes also auto-trigger via `SystemService.kbdBacklightEvent`) | `KEY_KBDILLUMUP`, `KEY_KBDILLUMDOWN`, `KEY_KBDILLUMTOGGLE` |
 | `setWallpaper` | `setWallpaper(path: string): void` | `ShellState.setWallpaper(path)` | Manual IPC |
 | `setWallpaperForMode` | `setWallpaperForMode(mode: string, path: string): void` | `ShellState.setWallpaper(path, mode)` | `bin/wf-wallpaper` / manual IPC |
 | `toggleThemeMode` | `toggleThemeMode(): void` | `Theme.toggleMode()` | Manual IPC / Control Center / Settings |
 | `setThemeMode` | `setThemeMode(mode: string): void` | `Theme.setMode(mode)` | Manual IPC |
 
-**Internal timer `brightOsdDelay`:**
-- `interval: 80` ms (gives `brightnessctl -m` async read time to finish after `brightnessctl set` before displaying the OSD).
-- Icon threshold logic: `> 0.6` -> `"brightness_high"`, `> 0.3` -> `"brightness_medium"`, else `"brightness_low"`.
-- Calls `ShellState.showOsd(ic, "Brightness", SystemService.brightness, false)`.
+**Internal timers & `SystemService` OSD connections:**
+- `brightOsdDelay` (`80ms`): gives `brightnessctl -m` async read time to finish after `brightnessctl set`, then maps `> 0.6` -> `"brightness_high"`, `> 0.3` -> `"brightness_medium"`, else `"brightness_low"` and calls `ShellState.showOsd(ic, "Brightness", SystemService.brightness, false)`.
+- `micOsdDelay` (`50ms`): refreshes default audio source state via `SystemService.refreshMicForOsd()` after `toggleMicMute()`.
+- `Connections { target: SystemService }`: `onKbdBacklightEvent(level, maxLevel)` shows the keyboard backlight meter OSD (`"Off"` or `"XX%"`), and `onMicOsdReady(muted, volume)` shows the compact microphone toggle OSD (`"Microphone Off"` / `"Microphone On"`).
 
 ---
 

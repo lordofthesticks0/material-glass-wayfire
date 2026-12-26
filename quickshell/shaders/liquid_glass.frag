@@ -602,7 +602,7 @@ void main() {
             float tintLuma = dot(tintRGB, vec3(0.2126, 0.7152, 0.0722));
             float lightTintMix = smoothstep(0.45, 0.65, tintLuma);
             float brightBgScrim = smoothstep(0.42, 0.96, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0);
-            float darkBgScrim = smoothstep(0.62, 0.06, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0) * 1.35;
+            float darkBgScrim = smoothstep(0.36, 0.04, bgLuma) * clamp(adaptiveScrim, 0.0, 1.0) * 0.45;
             float scrim = mix(brightBgScrim, darkBgScrim, lightTintMix);
             float effTintA = clamp(tintA * 0.8 + scrim, 0.0, 0.92);
             outCol = mix(baseSample, tintRGB, effTintA);

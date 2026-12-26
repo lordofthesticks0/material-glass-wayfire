@@ -140,7 +140,7 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
    - `tintLuma = dot(tintRGB, vec3(0.2126, 0.7152, 0.0722))`
    - `lightTintMix = smoothstep(0.45, 0.65, tintLuma)`
    - `brightBgScrim = smoothstep(0.42, 0.96, bgLuma) * adaptiveScrim` (dark glass over bright wallpaper)
-   - `darkBgScrim = smoothstep(0.62, 0.06, bgLuma) * adaptiveScrim * 1.35` (light glass over dark wallpaper)
+   - `darkBgScrim = smoothstep(0.36, 0.04, bgLuma) * adaptiveScrim * 0.45` (light glass over dark wallpaper/apps, kept restrained so light-mode pills over dark content stay glassy rather than chalky white)
    - `scrim = mix(brightBgScrim, darkBgScrim, lightTintMix)`
    - `effTintA = clamp(tintA * 0.8 + scrim, 0.0, 0.92)`
    - `outCol = mix(baseSample, tintRGB, effTintA)`

@@ -27,7 +27,7 @@ Related docs:
 | `ClipboardPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=14% height`), `w<=540, h<=540` | — | `Exclusive` (via host) | (via host) | Global glass (`elevated: true` fallback) + `Theme.scrimBg` scrim | `Super+V` / `toggleClipboard` |
 | `DockContextMenu.qml` | Inside `OverlayHost` | (Overlay) | — | Bottom clamped above dock (`y=h-height-76`), `w=242` | — | (via host) | (via host) | Global glass (`elevated: true` fallback) | Right-click dock item/bg |
 | `NotificationToasts.qml` | Inside `OverlayHost` | (Overlay) | — | Top-right (`t=46, r=14`), `w=344` | — | (via host) | `hitRegionItem` (`358px` strip) | Global glass (`elevated: true` fallback) | `NotifService.toasts` |
-| `OsdOverlay.qml` | Inside `OverlayHost` | (Overlay) | — | Bottom-center (`b=92`), `256x54` | — | (via host) | (pass-through) | Global glass (`elevated: true` fallback) | Volume/brightness keys & wheel |
+| `OsdOverlay.qml` | Inside `OverlayHost` | (Overlay) | — | Bottom-center (`b=92`), `256x54` (meter) or `>=192x54` (toggle) | — | (via host) | (pass-through) | Global glass (`elevated: true` fallback) | Volume, mic mute (`Fn+F4`), screen & keyboard brightness keys/EC events |
 | `WeatherPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-left below weather pill (`y=44, x=clamped weatherAnchorX`), `w=318` | — | (via host) | (via host) | Global glass (`elevated: true` fallback) | Bar weather pill / `toggleWeather` |
 | `SettingsPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=48`), `max 720x640` | — | `OnDemand` (via host) | (via host) | Global glass (`elevated: true` fallback) | Desktop gear button / `toggleSettings` |
 
@@ -167,7 +167,7 @@ Adapts to `ShellState.dockMenuData.mode`:
 Full-screen `WlrLayer.Bottom` layer (`always mapped` `visible: true` — same Qt 6.11.3 crash workaround as `OverlayHost`). Uses static wallpaper backdrop (`useScreencopy: false`). Keeps zero `PanelWindow` margins (positioning `leftCol` and `rightCol` via internal anchor margins `left/right: 20`, `top: Theme.barHeight + 16`) so global exterior drop shadows on widget cards are never clipped at window edges. Input mask covers **only** `leftCol` and `rightCol` (or `0x0` when hidden).
 
 - **Left Column (`w: 296`, `spacing: 14`):**
-  1. **Hero Clock (`h: 124`):** Centered layout without greeting; large `54px` bold `HH:mm` (`font.variableAxes: ({ "opsz": 32 })`) + baseline-aligned `17px` mono `ss`, above centered `dddd, MMMM d` date.
+  1. **Hero Day & Date (`h: 112`):** Centered layout bound to minute-quantized `SystemService.nowMinuteMs` (since `TopBar` already shows the live clock); large `34px` bold weekday (`dddd`, `HorizontalFit` down to `24px`, `font.variableAxes: ({ "opsz": 32 })`) above centered `14px` medium current date (`MMMM d, yyyy`). Hoverable/clickable to toggle `"calendar"` (`CalendarNotifPopover.qml`).
   2. **Icon Action Row (`h: 74`, `spacing: 14`):** Two equal-width (`141x74`) icon-only `GlassCard` buttons with no text:
      - **Notifications Center button (left):** Large `30px` bell icon (`notifications` / `notifications_active` / `notifications_off`) + subtle `8px` accent/purple dot badge when unread or DND. Click toggles `"notifications"` (`NotificationsPopover.qml`).
      - **Settings button (right):** Large `30px` `settings` gear icon. Click toggles `"settings"` (`SettingsPopover.qml`).
@@ -187,7 +187,9 @@ Stacked toast cards (`w: 344`, `t: Theme.barHeight + 12`, `r: 14`, `spacing: 10`
 
 ## 11. `OsdOverlay.qml`
 
-Centered bottom pill (`256x54`, `bottomMargin: 92`, `radius: Theme.radiusPill`), controlled by `property bool revealed` (`visible: revealed && ShellState.osdVisible`) from `OverlayHost`'s two-phase capture with `opacity` (`140ms OutCubic`) and `scale` (`0.96 -> 1.0`, `180ms OutBack`, `transformOrigin: Bottom`). Displays `ShellState.osdIcon`, animated `8px` progress bar (`100ms OutCubic`), and `"Mute"` or `Math.round(osdValue * 100) + "%"`.
+Centered bottom pill (`height: 54`, `bottomMargin: 92`, `radius: Theme.radiusPill`), controlled by `property bool revealed` (`visible: revealed && ShellState.osdVisible`) from `OverlayHost`'s two-phase capture (with a `16ms` recapture guard if an OSD hid within `120ms` to prevent self-capture ghosting) with `opacity` (`140ms OutCubic`) and `scale` (`0.96 -> 1.0`, `180ms OutBack`, `transformOrigin: Bottom`). Supports two modes:
+- **Meter mode (`ShellState.osdShowBar === true`, `w: 256`):** Volume, screen brightness, and keyboard backlight — displays `ShellState.osdIcon`, animated `8px` progress bar (`100ms OutCubic`), and `ShellState.osdText` (e.g. `"Off"` / `"50%"` / `"100%"`) or fallback `"Mute"` / `Math.round(osdValue * 100) + "%"`.
+- **Compact toggle mode (`ShellState.osdShowBar === false`, `w: max(192, toggleRow.implicitWidth + 36)`):** Microphone mute toggle (`Fn+F4`) — centered `mic` / `mic_off` icon (`Theme.red` when muted, `Theme.accent` when active) + status label (`"Microphone On"` / `"Microphone Off"`).
 
 ---
 

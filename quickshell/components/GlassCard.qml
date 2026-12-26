@@ -49,6 +49,7 @@ Item {
     readonly property real _effectiveRefThickness: Math.min(_refThickness, Math.max(4.0, _bezelLimitDim * 0.38))
     readonly property real _bezelScale: (_refThickness > 0.5) ? (_effectiveRefThickness / _refThickness) : 1.0
     readonly property real _effectiveRefDistance: _refDistance * _bezelScale
+    readonly property real _rimRangeScale: Math.sqrt(Math.max(0.55, Math.min(1.0, _bezelLimitDim / 110.0)))
 
     readonly property color _darkBaseTint: (_cfgRev >= 0) ? GlassConfig.tintForMode("dark") : Qt.rgba(0.06, 0.08, 0.13, 0.14)
     readonly property color _lightBaseTint: (_cfgRev >= 0) ? GlassConfig.tintForMode("light") : Qt.rgba(0.98, 0.98, 0.99, 0.68)
@@ -140,6 +141,7 @@ Item {
     onYChanged: updateScreenCoords()
     onWidthChanged: updateScreenCoords()
     onHeightChanged: updateScreenCoords()
+    onScaleChanged: updateScreenCoords()
     onWindowOffsetXChanged: updateScreenCoords()
     onWindowOffsetYChanged: updateScreenCoords()
     onVisibleChanged: if (visible) Qt.callLater(updateScreenCoords)
@@ -265,10 +267,10 @@ Item {
         readonly property real blurRadius: root._blurRadius
         readonly property real blurEdge: root._blurEdge ? 1.0 : 0.0
 
-        readonly property real fresnelRange: root._refFresnelRange
+        readonly property real fresnelRange: root._refFresnelRange * root._rimRangeScale
         readonly property real fresnelHardness: root._refFresnelHardness / 100.0
         readonly property real fresnelFactor: root._refFresnelFactor / 100.0
-        readonly property real glareRange: root._glareRange
+        readonly property real glareRange: root._glareRange * root._rimRangeScale
 
         readonly property real glareHardness: root._glareHardness / 100.0
         readonly property real glareFactor: root._glareFactor / 100.0

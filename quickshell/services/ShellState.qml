@@ -36,6 +36,8 @@ Singleton {
     property string osdLabel: "Volume"
     property real osdValue: 0.5
     property bool osdMuted: false
+    property string osdText: ""
+    property bool osdShowBar: true
 
     readonly property string homeDir: Quickshell.env("HOME") || "/home/lordofthesticks"
     readonly property string stateDir: homeDir + "/.local/state/material-glass"
@@ -164,11 +166,13 @@ Singleton {
         activePopover = "";
     }
 
-    function showOsd(icon, label, value, muted) {
+    function showOsd(icon, label, value, muted, textOverride, showBar) {
         osdIcon = icon;
         osdLabel = label;
         osdValue = Math.max(0, Math.min(1, value));
         osdMuted = !!muted;
+        osdText = (typeof textOverride === "string") ? textOverride : "";
+        osdShowBar = (showBar === undefined) ? true : !!showBar;
         osdVisible = true;
         osdHideTimer.restart();
     }

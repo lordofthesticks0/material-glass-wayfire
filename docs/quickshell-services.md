@@ -122,6 +122,8 @@ Central mutable UI state, popover exclusivity, OSD HUD, pinned Dock apps, prefer
 | `osdIcon` / `osdLabel` | `string` | `"volume_up"` / `"Volume"` | Ephemeral |
 | `osdValue` | `real` | `0.5` | Clamped `0..1` |
 | `osdMuted` | `bool` | `false` | Ephemeral |
+| `osdText` | `string` | `""` | Optional right-hand value/status text override (`"Off"`, `"Microphone Off"`, etc.) |
+| `osdShowBar` | `bool` | `true` | `true`: 256px meter pill; `false`: compact icon + label toggle pill |
 | `homeDir` | `readonly string` | `Quickshell.env("HOME") \|\| "/home/lordofthesticks"` | — |
 | `stateDir` | `readonly string` | `homeDir + "/.local/state/material-glass"` | — |
 | `pinnedPath` / `settingsPath` / `wallpaperStatePath` / `darkWallpaperStatePath` / `lightWallpaperStatePath` | `readonly string` | `stateDir + "/pinned-apps.json"` / `"/settings.json"` / `"/wallpaper"` / `"/wallpaper-dark"` / `"/wallpaper-light"` | — |
@@ -150,7 +152,7 @@ Default 8 apps: `org.gnome.Nautilus`, `helium`, `kitty`, `dev.zed.Zed`, `antigra
 | `openWeatherPopover(anchorX)` | Updates `weatherAnchorX` (if finite `> 0`) and calls `togglePopover("weather")` |
 | `openDockMenu(data, anchorX)` | Sets `dockMenuData`, `dockMenuAnchorX`, `activePopover = "dockmenu"` |
 | `closePopovers()` | Sets `activePopover = ""` |
-| `showOsd(icon, label, value, muted)` | Sets OSD props (clamps `value` to `0..1`), sets `osdVisible = true`, restarts `osdHideTimer` (`1700ms`) |
+| `showOsd(icon, label, value, muted, textOverride, showBar)` | Sets OSD props (clamps `value` to `0..1`, optional `textOverride` and `showBar` defaulting to `""` / `true`), sets `osdVisible = true`, restarts `osdHideTimer` (`1700ms`) |
 | `_syncCurrentWallpaper()` | Sets `currentWallpaper` to `lightWallpaper \|\| darkWallpaper` in light mode, else `darkWallpaper \|\| lightWallpaper` |
 | `syncActiveWallpaperState()` | Persists `currentWallpaper` for `activeThemeMode` via `wf-wallpaper set --mode <activeThemeMode> --state-only` |
 | `setWallpaper(path, mode)` | Updates `lightWallpaper` or `darkWallpaper` (defaulting `mode` to `activeThemeMode`), calls `_syncCurrentWallpaper()`, and persists via `wf-wallpaper set --mode <targetMode> --state-only <path>` |
@@ -298,8 +300,9 @@ Hardware, networking, audio, power, MPRIS media, telemetry, clock, weather, and 
 | Subsystem | Source / API | Properties | Functions |
 |---|---|---|---|
 | Clock | `SystemClock` (`precision: Seconds`) | `now` (`readonly date`), `nowMinuteMs` (`readonly real`, minute-quantized epoch ms so minute-level bindings fire 1x/min) | `greeting()` (`<5` Late night focus, `<12` Good morning, `<17` Good afternoon, `<21` Good evening, else Good night) |
-| Audio | `Quickshell.Services.Pipewire` (`PwObjectTracker` on `defaultAudioSink`) | `sink`, `volume` (`0..1.25`, default `0.5`), `muted` (`bool`) | `setVolume(val)` (clamps `0..1.25`, auto-unmutes if `>0`; fallback `wpctl`), `toggleMute()` (fallback `wpctl`), `volumeIcon()` (`volume_off`/`volume_down`/`volume_up`) |
+| Audio | `Quickshell.Services.Pipewire` (`PwObjectTracker` on `defaultAudioSink` + `defaultAudioSource`) + `wpctl get-volume @DEFAULT_AUDIO_SOURCE@` (`micStateProc`) | `sink`, `volume` (`0..1.25`, default `0.5`), `muted` (`bool`), `source`, `micVolume` (`0..1`), `micMuted` (`bool`) | `setVolume(val)` (clamps `0..1.25`, auto-unmutes if `>0`; fallback `wpctl`), `toggleMute()` (fallback `wpctl`), `toggleMicMute()` (fallback `wpctl`), `refreshMicForOsd()` (emits `micOsdReady(muted, volume)`), `volumeIcon()`, `micIcon()` (`mic`/`mic_off`) |
 | Brightness | `brightnessctl -m` / `brightnessctl set <pct>% -q` | `brightness` (`0..1`, default `0.7`), `hasBacklight` (`bool`, default `true`) | `refreshBrightness()`, `setBrightness(val)` (clamps `0.05..1.0`) |
+| Keyboard Backlight | Event-driven persistent `kbdBrightProc` (`select.poll` on `/sys/class/leds/*kbd_backlight*/brightness_hw_changed` `POLLPRI` + `gdbus monitor` on `org.freedesktop.UPower.KbdBacklight` + stdin `refresh`/`osd`, deduplicated within `220ms`) | `hasKbdBacklight` (`bool`), `kbdBrightness` (`int`), `kbdMaxBrightness` (`int`), `kbdBrightnessFraction` (`readonly real`, `0..1`) | `kbdBrightnessIcon()` (`backlight_high_off`/`backlight_low`/`backlight_high`), `refreshKbdBrightness(emitOsd)` (emits `kbdBacklightEvent(level, maxLevel)` on hardware/UPower/IPC changes) |
 | Battery / Power | `Quickshell.Services.UPower` (`UPower.displayDevice`, `PowerProfiles`) | `batteryDevice`, `hasBattery`, `batteryPercent` (`0..100`), `batteryCharging`, `batteryWatts`, `onBattery`, `powerProfileName` (`"Power Saver"` / `"Balanced"` / `"Performance"`) | `batteryIcon()`, `cyclePowerProfile()` (cycles Saver -> Balanced -> Performance if supported -> Saver) |
 | Networking | `Quickshell.Networking` + persistent event-driven `netProc` (`nmcli monitor` + `select.select` 60s signal refresh + `nmcli dev wifi list --rescan no`, `stdinEnabled: true`, auto-restarts after `5000ms` on exit; also refreshes on `ControlCenter` open) | `wifiEnabled` (`readonly bool`), `wifiSsid` (`string`), `wifiSignal` (`int`), `ethernetConnected` (`bool`) | `toggleWifi()` (calls `refreshNetwork()`), `refreshNetwork()` (writes `"refresh\n"` to `netProc`), `wifiIcon()` (`lan`/`wifi_off`/`wifi_find`/`wifi`/`wifi_2_bar`/`wifi_1_bar`) |
 | Bluetooth | `Quickshell.Bluetooth` (`defaultAdapter`) | `btAdapter`, `btEnabled` (`bool`), `btConnectedName` (`string`) | `toggleBluetooth()` (fallback `bluetoothctl power on/off`) |

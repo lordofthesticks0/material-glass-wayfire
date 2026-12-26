@@ -19,9 +19,14 @@ Singleton {
     readonly property date now: sysClock.date
     readonly property real nowMinuteMs: Math.floor(sysClock.date.getTime() / 60000) * 60000
 
-    // PipeWire Audio
+    // PipeWire Audio (Sink + Source)
     PwObjectTracker {
-        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
+        objects: {
+            const list = [];
+            if (Pipewire.defaultAudioSink) list.push(Pipewire.defaultAudioSink);
+            if (Pipewire.defaultAudioSource) list.push(Pipewire.defaultAudioSource);
+            return list;
+        }
     }
 
     readonly property var sink: Pipewire.defaultAudioSink
@@ -29,6 +34,15 @@ Singleton {
         ? Math.max(0, Math.min(1.25, sink.audio.volume))
         : 0.5
     readonly property bool muted: (sink && sink.audio) ? !!sink.audio.muted : false
+
+    readonly property var source: Pipewire.defaultAudioSource
+    property bool _micMutedFallback: false
+    readonly property real micVolume: (source && source.audio && typeof source.audio.volume === "number")
+        ? Math.max(0, Math.min(1.0, source.audio.volume))
+        : 0.5
+    readonly property bool micMuted: (source && source.audio) ? !!source.audio.muted : _micMutedFallback
+
+    signal micOsdReady(bool muted, real volume)
 
     function setVolume(val) {
         const clamped = Math.max(0, Math.min(1.25, val));
@@ -48,10 +62,47 @@ Singleton {
         }
     }
 
+    function toggleMicMute() {
+        if (source && source.audio) {
+            source.audio.muted = !source.audio.muted;
+        } else {
+            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
+        }
+    }
+
+    function refreshMicForOsd() {
+        if (micStateProc.running) micStateProc.running = false;
+        micStateProc.running = true;
+    }
+
     function volumeIcon() {
         if (muted || volume <= 0.005) return "volume_off";
         if (volume < 0.35) return "volume_down";
         return "volume_up";
+    }
+
+    function micIcon() {
+        return micMuted ? "mic_off" : "mic";
+    }
+
+    Process {
+        id: micStateProc
+        command: ["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"]
+        running: false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const line = text.trim();
+                if (!line) {
+                    root.micOsdReady(root.micMuted, root.micVolume);
+                    return;
+                }
+                const isMuted = line.indexOf("[MUTED]") !== -1;
+                const m = line.match(/Volume:\s*([0-9.]+)/);
+                const vol = m ? Math.max(0, Math.min(1, parseFloat(m[1]))) : root.micVolume;
+                root._micMutedFallback = isMuted;
+                root.micOsdReady(isMuted, isNaN(vol) ? root.micVolume : vol);
+            }
+        }
     }
 
     // Screen Brightness
@@ -92,6 +143,167 @@ Singleton {
 
     Process {
         id: brightSetProc
+    }
+
+    // Keyboard Backlight (event-driven sysfs brightness_hw_changed POLLPRI + UPower KbdBacklight D-Bus monitor)
+    property bool hasKbdBacklight: false
+    property int kbdBrightness: 0
+    property int kbdMaxBrightness: 2
+    property bool _kbdMonitorAvailable: true
+    readonly property real kbdBrightnessFraction: kbdMaxBrightness > 0
+        ? Math.max(0, Math.min(1, kbdBrightness / kbdMaxBrightness))
+        : 0.0
+
+    signal kbdBacklightEvent(int level, int maxLevel)
+
+    function kbdBrightnessIcon() {
+        if (kbdBrightness <= 0) return "backlight_high_off";
+        if (kbdMaxBrightness > 1 && kbdBrightness < kbdMaxBrightness) return "backlight_low";
+        return "backlight_high";
+    }
+
+    function refreshKbdBrightness(emitOsd) {
+        if (kbdBrightProc.running) {
+            kbdBrightProc.write(emitOsd ? "osd\n" : "refresh\n");
+        } else if (root._kbdMonitorAvailable) {
+            kbdBrightProc.running = true;
+        }
+    }
+
+    Process {
+        id: kbdBrightProc
+        stdinEnabled: true
+        command: ["python3", "-u", "-c",
+            "import glob, json, os, re, select, subprocess, sys, time\n" +
+            "dirs = sorted(glob.glob('/sys/class/leds/*kbd_backlight*'))\n" +
+            "led_dir = dirs[0] if dirs else ''\n" +
+            "max_b = 0\n" +
+            "def read_sysfs():\n" +
+            "  if not led_dir: return None, None\n" +
+            "  try:\n" +
+            "    cur = int(open(os.path.join(led_dir, 'brightness')).read().strip())\n" +
+            "    mx = int(open(os.path.join(led_dir, 'max_brightness')).read().strip())\n" +
+            "    return cur, mx\n" +
+            "  except Exception:\n" +
+            "    return None, None\n" +
+            "cur, mx = read_sysfs()\n" +
+            "if cur is None or not mx:\n" +
+            "  try:\n" +
+            "    mx = int(subprocess.check_output(['busctl', '--system', 'call', 'org.freedesktop.UPower', '/org/freedesktop/UPower/KbdBacklight', 'org.freedesktop.UPower.KbdBacklight', 'GetMaxBrightness'], text=True, stderr=subprocess.DEVNULL, timeout=2).strip().split()[-1])\n" +
+            "    cur = int(subprocess.check_output(['busctl', '--system', 'call', 'org.freedesktop.UPower', '/org/freedesktop/UPower/KbdBacklight', 'org.freedesktop.UPower.KbdBacklight', 'GetBrightness'], text=True, stderr=subprocess.DEVNULL, timeout=2).strip().split()[-1])\n" +
+            "  except Exception:\n" +
+            "    print(json.dumps({'has': False}), flush=True)\n" +
+            "    sys.exit(127)\n" +
+            "max_b = mx\n" +
+            "print(json.dumps({'has': True, 'cur': cur, 'max': max_b, 'event': False}), flush=True)\n" +
+            "poller = select.poll()\n" +
+            "poller.register(sys.stdin.fileno(), select.POLLIN)\n" +
+            "hw_fd = None\n" +
+            "hw_path = os.path.join(led_dir, 'brightness_hw_changed') if led_dir else ''\n" +
+            "if hw_path and os.path.exists(hw_path):\n" +
+            "  try:\n" +
+            "    hw_fd = os.open(hw_path, os.O_RDONLY)\n" +
+            "    os.read(hw_fd, 32)\n" +
+            "    poller.register(hw_fd, select.POLLPRI | select.POLLERR)\n" +
+            "  except Exception:\n" +
+            "    hw_fd = None\n" +
+            "mon = None\n" +
+            "mon_fd = None\n" +
+            "try:\n" +
+            "  mon = subprocess.Popen(['gdbus', 'monitor', '--system', '--dest', 'org.freedesktop.UPower', '--object-path', '/org/freedesktop/UPower/KbdBacklight'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)\n" +
+            "  if mon.stdout:\n" +
+            "    mon_fd = mon.stdout.fileno()\n" +
+            "    poller.register(mon_fd, select.POLLIN)\n" +
+            "except Exception:\n" +
+            "  mon = None\n" +
+            "last_cur = cur\n" +
+            "last_ts = 0.0\n" +
+            "def emit(val, force=False):\n" +
+            "  global last_cur, last_ts\n" +
+            "  now = time.monotonic()\n" +
+            "  if not force and val == last_cur and (now - last_ts) < 0.22:\n" +
+            "    return\n" +
+            "  last_cur = val\n" +
+            "  last_ts = now\n" +
+            "  print(json.dumps({'has': True, 'cur': val, 'max': max_b, 'event': True}), flush=True)\n" +
+            "try:\n" +
+            "  while True:\n" +
+            "    for fd, ev in poller.poll():\n" +
+            "      if fd == sys.stdin.fileno():\n" +
+            "        line = sys.stdin.readline()\n" +
+            "        if line == '':\n" +
+            "          sys.exit(0)\n" +
+            "        c2, m2 = read_sysfs()\n" +
+            "        if c2 is not None and m2:\n" +
+            "          max_b = m2\n" +
+            "          if line.strip() == 'osd':\n" +
+            "            emit(c2, force=True)\n" +
+            "          else:\n" +
+            "            last_cur = c2\n" +
+            "            print(json.dumps({'has': True, 'cur': c2, 'max': max_b, 'event': False}), flush=True)\n" +
+            "      elif hw_fd is not None and fd == hw_fd:\n" +
+            "        try:\n" +
+            "          os.lseek(hw_fd, 0, os.SEEK_SET)\n" +
+            "          raw = os.read(hw_fd, 32).decode().strip()\n" +
+            "          if raw.isdigit():\n" +
+            "            emit(int(raw))\n" +
+            "          else:\n" +
+            "            c2, _ = read_sysfs()\n" +
+            "            if c2 is not None: emit(c2)\n" +
+            "        except Exception:\n" +
+            "          pass\n" +
+            "      elif mon_fd is not None and fd == mon_fd:\n" +
+            "        line = mon.stdout.readline()\n" +
+            "        if line == '':\n" +
+            "          poller.unregister(mon_fd)\n" +
+            "          mon_fd = None\n" +
+            "        elif 'BrightnessChanged' in line:\n" +
+            "          m = re.search(r'\\((\\d+)[,)]', line)\n" +
+            "          if m:\n" +
+            "            emit(int(m.group(1)))\n" +
+            "          else:\n" +
+            "            c2, _ = read_sysfs()\n" +
+            "            if c2 is not None: emit(c2)\n" +
+            "finally:\n" +
+            "  if hw_fd is not None:\n" +
+            "    try: os.close(hw_fd)\n" +
+            "    except Exception: pass\n" +
+            "  if mon is not None:\n" +
+            "    try: mon.terminate()\n" +
+            "    except Exception: pass\n"
+        ]
+        running: root._kbdMonitorAvailable
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const d = JSON.parse(line.trim());
+                    root.hasKbdBacklight = !!d.has;
+                    if (!d.has) return;
+                    if (typeof d.max === "number" && d.max > 0) root.kbdMaxBrightness = d.max;
+                    if (typeof d.cur === "number") root.kbdBrightness = Math.max(0, Math.min(root.kbdMaxBrightness, d.cur));
+                    if (d.event) {
+                        root.kbdBacklightEvent(root.kbdBrightness, root.kbdMaxBrightness);
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode === 127) {
+                root._kbdMonitorAvailable = false;
+                root.hasKbdBacklight = false;
+                return;
+            }
+            if (root._kbdMonitorAvailable) kbdBrightRestartTimer.restart();
+        }
+    }
+
+    Timer {
+        id: kbdBrightRestartTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            if (root._kbdMonitorAvailable && !kbdBrightProc.running) kbdBrightProc.running = true;
+        }
     }
 
     // Battery & Power Profiles (UPower)

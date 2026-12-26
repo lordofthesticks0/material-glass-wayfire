@@ -81,9 +81,22 @@ ShellRoot {
             ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted);
         }
 
+        function showMicOsd(): void {
+            SystemService.refreshMicForOsd();
+        }
+
+        function toggleMicMute(): void {
+            SystemService.toggleMicMute();
+            micOsdDelay.restart();
+        }
+
         function showBrightnessOsd(): void {
             SystemService.refreshBrightness();
             brightOsdDelay.restart();
+        }
+
+        function showKbdBrightnessOsd(): void {
+            SystemService.refreshKbdBrightness(true);
         }
 
         function setWallpaper(path: string): void {
@@ -103,6 +116,27 @@ ShellRoot {
         }
     }
 
+    Connections {
+        target: SystemService
+
+        function onKbdBacklightEvent(level, maxLevel) {
+            const frac = maxLevel > 0 ? Math.max(0, Math.min(1, level / maxLevel)) : 0;
+            const labelText = level <= 0 ? "Off" : (Math.round(frac * 100) + "%");
+            ShellState.showOsd(SystemService.kbdBrightnessIcon(), "Keyboard", frac, level <= 0, labelText, true);
+        }
+
+        function onMicOsdReady(muted, volume) {
+            ShellState.showOsd(
+                muted ? "mic_off" : "mic",
+                "Microphone",
+                muted ? 0 : volume,
+                muted,
+                muted ? "Microphone Off" : "Microphone On",
+                false
+            );
+        }
+    }
+
     Timer {
         id: brightOsdDelay
         interval: 80
@@ -110,5 +144,11 @@ ShellRoot {
             const ic = SystemService.brightness > 0.6 ? "brightness_high" : (SystemService.brightness > 0.3 ? "brightness_medium" : "brightness_low");
             ShellState.showOsd(ic, "Brightness", SystemService.brightness, false);
         }
+    }
+
+    Timer {
+        id: micOsdDelay
+        interval: 50
+        onTriggered: SystemService.refreshMicForOsd()
     }
 }

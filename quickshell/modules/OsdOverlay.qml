@@ -12,10 +12,11 @@ Item {
     visible: revealed && ShellState.osdVisible
 
     GlassCard {
+        id: osdCard
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 92
-        width: 256
+        width: ShellState.osdShowBar ? 256 : Math.max(192, toggleRow.implicitWidth + 36)
         height: 54
         radius: Theme.radiusPill
         elevated: true
@@ -25,10 +26,16 @@ Item {
         scale: osdWin.revealed ? 1.0 : 0.96
         transformOrigin: Item.Bottom
 
+        readonly property color iconColor: ShellState.osdIcon === "mic_off"
+            ? Theme.red
+            : (ShellState.osdMuted ? Theme.textMuted : Theme.accent)
+
         Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
+        // Meter HUD (Volume, Screen Brightness, Keyboard Backlight)
         RowLayout {
+            visible: ShellState.osdShowBar
             anchors.fill: parent
             anchors.leftMargin: 16
             anchors.rightMargin: 16
@@ -37,7 +44,7 @@ Item {
             MaterialIcon {
                 icon: ShellState.osdIcon
                 size: 20
-                color: ShellState.osdMuted ? Theme.textMuted : Theme.accent
+                color: osdCard.iconColor
             }
 
             Rectangle {
@@ -60,13 +67,39 @@ Item {
             }
 
             Text {
-                text: ShellState.osdMuted ? "Mute" : (Math.round(ShellState.osdValue * 100) + "%")
+                text: ShellState.osdText !== ""
+                    ? ShellState.osdText
+                    : (ShellState.osdMuted ? "Mute" : (Math.round(ShellState.osdValue * 100) + "%"))
                 font.family: Theme.fontMono
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
                 color: Theme.textPrimary
                 Layout.preferredWidth: 38
                 horizontalAlignment: Text.AlignRight
+            }
+        }
+
+        // Compact Toggle HUD (Microphone On / Off)
+        Row {
+            id: toggleRow
+            visible: !ShellState.osdShowBar
+            anchors.centerIn: parent
+            spacing: 10
+
+            MaterialIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                icon: ShellState.osdIcon
+                size: 20
+                color: osdCard.iconColor
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: ShellState.osdText !== "" ? ShellState.osdText : ShellState.osdLabel
+                font.family: Theme.fontSans
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+                color: Theme.textPrimary
             }
         }
     }

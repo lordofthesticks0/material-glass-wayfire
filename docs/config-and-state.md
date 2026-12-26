@@ -72,7 +72,7 @@ Symlinked to `~/.config/material-glass/liquid-glass.json`. **Hot-reloads live on
 ### Global Profile Behavior (All Surfaces)
 All `GlassCard` surfaces across the shell (`TopBar`, `Dock`, `DesktopWidgets`, popovers, `NotificationToasts`, and `OsdOverlay`) adhere directly to these global Dark and Light parameters — there are no per-surface overrides.
 
-- **Automatic thin-surface bevel safeguard (`GlassCard.qml`):** To prevent large global `refThickness` values from overlapping or distorting thin surfaces (`34px` `TopBar`, `54px` `OsdOverlay`, `58px` `Dock`), `GlassCard` automatically caps effective `refThickness` to `max(4, minDim * 0.38)` (using `height` in `barMode`) and scales `refDistance` proportionally (`_effectiveRefThickness / _refThickness`).
+- **Automatic thin-surface bevel safeguard (`GlassCard.qml`):** To prevent large global `refThickness` and rim-range values from overlapping or washing out thin surfaces (`34px` `TopBar`, `54px` `OsdOverlay`, `58px` `Dock`), `GlassCard` automatically caps effective `refThickness` to `max(4, minDim * 0.38)` (using `height` in `barMode`), scales `refDistance` proportionally (`_effectiveRefThickness / _refThickness`), and scales `fresnelRange` / `glareRange` by `sqrt(clamp(minDim / 110, 0.55, 1.0))`.
 - **Structural `barMode` (`TopBar.qml`):** `barMode: true` structurally disables rounded SDF corners, exterior/inner drop shadows, and directional dark edges for the full-width top bar. All other cards (including `DesktopWidgets`) inherit global shadows and edges uniformly.
 
 ### Independent Light Mode Profile (`light`)
@@ -228,8 +228,11 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `XF86AudioRaiseVolume` (repeatable) | `[command]` | `wpctl set-volume -l 1.25 @DEFAULT_AUDIO_SINK@ 5%+ && qs -c material-glass ipc call shell showVolumeOsd` |
 | `XF86AudioLowerVolume` (repeatable) | `[command]` | `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- && qs -c material-glass ipc call shell showVolumeOsd` |
 | `XF86AudioMute` | `[command]` | `wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle && qs -c material-glass ipc call shell showVolumeOsd` |
+| `KEY_MICMUTE` / `KEY_F20` (`Fn+F4`) | `[command]` | `wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && qs -c material-glass ipc call shell showMicOsd` |
 | `XF86MonBrightnessUp` (repeatable) | `[command]` | `brightnessctl set 5%+ -q && qs -c material-glass ipc call shell showBrightnessOsd` |
 | `XF86MonBrightnessDown` (repeatable) | `[command]` | `brightnessctl set 5%- -q && qs -c material-glass ipc call shell showBrightnessOsd` |
+| `KEY_KBDILLUMUP` / `KEY_KBDILLUMDOWN` (repeatable) | `[command]` | `brightnessctl -d '*kbd_backlight*' set 1+/- -q && qs -c material-glass ipc call shell showKbdBrightnessOsd` (EC `Fn+Space` changes are also auto-monitored by `SystemService`) |
+| `KEY_KBDILLUMTOGGLE` | `[command]` | `qs -c material-glass ipc call shell showKbdBrightnessOsd` |
 | `XF86AudioPlay` | `[command]` | `playerctl play-pause` |
 | `XF86AudioNext` | `[command]` | `playerctl next` |
 | `XF86AudioPrev` | `[command]` | `playerctl previous` |
