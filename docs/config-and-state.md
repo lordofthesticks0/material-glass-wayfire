@@ -133,7 +133,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 - `00_env = sh -c 'QT_QPA_PLATFORMTHEME=gtk3 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE WAYFIRE_SOCKET QT_QPA_PLATFORMTHEME; systemctl --user unset-environment GTK_THEME; systemctl --user start material-glass-session.target'`
 - `01_polkit = /usr/libexec/lxqt-policykit-agent`
 - `02_wallpaper = /home/lordofthesticks/.local/bin/wf-wallpaper restore`
-- `03_quickshell = env -u GTK_THEME QT_QPA_PLATFORMTHEME=gtk3 qs -c material-glass`
+- `03_quickshell = env -u GTK_THEME QT_QPA_PLATFORMTHEME=gtk3 LD_PRELOAD=/home/lordofthesticks/.local/share/material-glass/libqs-wloutput-fix.so qs -c material-glass`
 - `04_cliphist = wl-paste --watch cliphist store`
 - `05_gestures = /home/lordofthesticks/.local/bin/wf-touchpad-gestures`
 

@@ -211,6 +211,10 @@ Runs `systemctl --user daemon-reload || true` after symlinking when `systemctl` 
   mv -f "$OUT_SO.tmp" "$OUT_SO"   # atomic replacement
   ```
 
+### `scripts/build-qs-shim.sh`
+- Compiles `shim/qs-wloutput-fix.c` via `gcc -shared -fPIC -O2 -Wall -Wextra -ldl` into `~/.local/share/material-glass/libqs-wloutput-fix.so` (atomic `mv -f`).
+- Preloaded on `qs` in `config/wayfire.ini` (`03_quickshell`) to work around the Quickshell + Qt 6.11.3 Wayland reload `SIGSEGV` where `WlrScreencopyContext::OutputTransformQuery` shares `QtWayland::wl_output::m_wl_output_listener` with `QWaylandScreen`, causing `QWaylandScreen::fromWlOutput()` to mis-cast `OutputTransformQuery* - 0x10` into a bogus `QWaylandScreen*` on `wl_surface.enter`. Chained behind Quickshell's own `safederef` `wl_proxy_get_listener` hook via `RTLD_NEXT`, activates only for `/proc/self/exe` == `quickshell`, and returns `NULL` when `user_data`'s vtable does not reside in `libQt6WaylandClient.so`.
+
 ---
 
 ## 6. `.gitignore`

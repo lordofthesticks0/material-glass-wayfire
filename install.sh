@@ -31,6 +31,11 @@ if command -v g++ >/dev/null 2>&1; then
     "$REPO_DIR/scripts/build-switcher.sh"
 fi
 
+# 1c. Build & install Quickshell Qt 6.11 wl_output reload-crash fix shim
+if command -v gcc >/dev/null 2>&1; then
+    "$REPO_DIR/scripts/build-qs-shim.sh"
+fi
+
 # 2. Seed local JSON configs from .json.example templates if missing, then symlink user configs
 for cfg in liquid-glass.json shell.json; do
     if [ ! -f "$REPO_DIR/config/$cfg" ] && [ -f "$REPO_DIR/config/$cfg.example" ]; then

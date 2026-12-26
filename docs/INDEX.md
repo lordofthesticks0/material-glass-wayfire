@@ -43,6 +43,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `scripts/build-overview.sh` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md#1-build--installation) | Builds & installs `libmg-overview.so` |
 | `scripts/build-animate.sh` | [wayfire-animate-plugin.md](wayfire-animate-plugin.md#1-build--installation) | Builds & installs `libmg-animate.so` |
 | `scripts/build-switcher.sh` | [wayfire-switcher-plugin.md](wayfire-switcher-plugin.md#1-build--installation) | Builds & installs `libmg-switcher.so` |
+| `scripts/build-qs-shim.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-qs-shimsh) | Builds & installs `libqs-wloutput-fix.so` |
+| `shim/qs-wloutput-fix.c` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-qs-shimsh) | `LD_PRELOAD` `wl_proxy_get_listener` shim fixing Qt 6.11.3 + Quickshell `OutputTransformQuery` reload SIGSEGV |
 | `session/material-glass.desktop` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glassdesktop) | GDM Wayland session entry |
 | `session/material-glass-session` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glass-session) | Env vars, D-Bus, keyring, `exec wayfire` |
 | `config/wayfire.ini` | [config-and-state.md](config-and-state.md#3-configwayfireini) | Wayfire plugins, rules, autostart, keybinds |
@@ -121,6 +123,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `~/.local/share/wayfire/plugins/libmg-overview.so` — installed Wayfire workspace overview plugin
 - `~/.local/share/wayfire/plugins/libmg-animate.so` — installed Wayfire spring animation plugin
 - `~/.local/share/wayfire/plugins/libmg-switcher.so` — installed Wayfire Alt+Tab overlay plugin
+- `~/.local/share/material-glass/libqs-wloutput-fix.so` — installed Quickshell `wl_output` reload-crash fix shim
 - `bin/__pycache__/` — Python bytecode cache
 
 ---
@@ -187,6 +190,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | Any file in `overview/` | Rebuild via `./scripts/build-overview.sh` |
 | Any file in `animate/` | Rebuild via `./scripts/build-animate.sh` |
 | Any file in `switcher/` | Rebuild via `./scripts/build-switcher.sh` |
+| `shim/qs-wloutput-fix.c` | Rebuild via `./scripts/build-qs-shim.sh` |
 | New script in `bin/` or file in `config/` | `install.sh` symlink loop/calls |
 | New file in `quickshell/services/` or `quickshell/components/` | Respective `qmldir` |
 | New popover module in `quickshell/modules/` | `OverlayHost.qml`, `ShellState.activePopover` docs, `shell.qml` IPC if keybound |
