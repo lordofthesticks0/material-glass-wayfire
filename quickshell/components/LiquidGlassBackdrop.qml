@@ -13,12 +13,12 @@ Item {
     // Optional top-strip logical crop height (e.g. 128 for TopBar) at full 1:1 native DPR (0 = full screen)
     property real cropHeight: 0
     readonly property int _cfgRev: GlassConfig.revision
-    readonly property real _darkBlurRadius: (_cfgRev >= 0) ? GlassConfig.valForMode("dark", "blurRadius", GlassConfig.blurRadius) : 18
-    readonly property real _lightBlurRadius: (_cfgRev >= 0) ? GlassConfig.valForMode("light", "blurRadius", GlassConfig.blurRadius) : 22
+    readonly property real _darkBlurRadius: (_cfgRev >= 0) ? GlassConfig.valForMode("dark", "blurRadius", GlassConfig.blurRadius) : 10
+    readonly property real _lightBlurRadius: (_cfgRev >= 0) ? GlassConfig.valForMode("light", "blurRadius", GlassConfig.blurRadius) : 10
     readonly property real _effectiveBlurRadius: _darkBlurRadius + (_lightBlurRadius - _darkBlurRadius) * Theme.lightProgress
-    property real blurStrength: Math.max(0.0, Math.min(1.0, _effectiveBlurRadius / 20.0))
-    property int blurMax: 24
-    property real saturationBoost: 0.16
+    property real blurStrength: Math.max(0.0, Math.min(1.0, _effectiveBlurRadius / 18.0))
+    property int blurMax: 32
+    property real saturationBoost: 0.0
 
     readonly property var effectiveScreen: targetScreen || (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
     readonly property real screenW: effectiveScreen ? effectiveScreen.width : 1536
@@ -382,6 +382,7 @@ Item {
         hideSource: true
         live: false
         smooth: true
+        mipmap: true
         textureSize: Qt.size(root.textureW, root.textureH)
     }
 

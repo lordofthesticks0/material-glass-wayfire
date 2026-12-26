@@ -49,8 +49,9 @@ Item {
                 ColorAnimation { duration: Theme.animFast }
             }
 
-            // Subtle thumb highlight on right edge of fill (macOS Control Center feel)
+            // Bouncy liquid-lens thumb highlight on right edge of fill
             Rectangle {
+                id: sliderThumb
                 anchors.right: parent.right
                 anchors.rightMargin: 3
                 anchors.verticalCenter: parent.verticalCenter
@@ -61,6 +62,23 @@ Item {
                 border.width: Theme.isLight ? 1 : 0
                 border.color: Theme.glassBorder
                 opacity: dragArea.pressed ? 1.0 : 0.92
+
+                SpringDriver {
+                    id: thumbSpring
+                    hovered: dragArea.containsMouse
+                    pressed: dragArea.pressed
+                    hoverScaleX: 1.12
+                    hoverScaleY: 1.08
+                    pressScaleX: 1.32
+                    pressScaleY: 1.14
+                }
+
+                transform: Scale {
+                    xScale: thumbSpring.scaleX
+                    yScale: thumbSpring.scaleY
+                    origin.x: sliderThumb.width * 0.5
+                    origin.y: sliderThumb.height * 0.5
+                }
             }
         }
 

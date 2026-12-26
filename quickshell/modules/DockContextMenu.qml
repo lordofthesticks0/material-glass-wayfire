@@ -11,7 +11,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "dockmenu"
+    visible: ShellState.activePopover === "dockmenu" || menuCard.opacity > 0.004
 
     function findDesktopEntry(appId) {
         if (!appId) return null;
@@ -71,13 +71,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: menuLayer.backdrop
-
-        opacity: menuLayer.revealed ? 1.0 : 0.0
-        scale: menuLayer.revealed ? 1.0 : 0.94
-        transformOrigin: Item.Bottom
-
-        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: menuLayer.revealed
+        revealEdge: Item.Bottom
 
         MouseArea { anchors.fill: parent }
 

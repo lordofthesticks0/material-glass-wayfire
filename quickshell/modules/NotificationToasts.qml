@@ -12,7 +12,7 @@ Item {
     property bool revealed: false
     readonly property alias hitRegionItem: toastCol
 
-    visible: revealed && NotifService.toasts.length > 0
+    visible: toastCol.opacity > 0.004 || (revealed && NotifService.toasts.length > 0)
 
     Column {
         id: toastCol
@@ -23,11 +23,8 @@ Item {
         width: 344
         spacing: 10
         opacity: toastWin.revealed ? 1.0 : 0.0
-        scale: toastWin.revealed ? 1.0 : 0.97
-        transformOrigin: Item.TopRight
 
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
         Repeater {
             model: NotifService.toasts
@@ -41,6 +38,10 @@ Item {
                 elevated: true
                 borderAlpha: 0.24
                 backdrop: toastWin.backdrop
+                interactive: true
+                bouncyReveal: true
+                revealed: toastWin.revealed
+                revealEdge: Item.TopRight
 
                 MouseArea {
                     anchors.fill: parent

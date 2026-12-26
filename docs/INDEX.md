@@ -68,7 +68,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/services/qmldir` | [quickshell-services.md](quickshell-services.md#qmldir-registration) | Singleton registration |
 | `quickshell/services/Theme.qml` | [quickshell-services.md](quickshell-services.md#1-theme-quickshellservicesthemeqml) | Material 3 dynamic colors (`wf-theme`/`matugen`), typography, radii |
 | `quickshell/services/ShellState.qml` | [quickshell-services.md](quickshell-services.md#2-shellstate-quickshellservicesshellstateqml) | UI state, popovers, OSD, pinned apps, wobbly |
-| `quickshell/services/GlassConfig.qml` | [quickshell-services.md](quickshell-services.md#3-glassconfig-quickshellservicesglassconfigqml) | Live `liquid-glass.json` store & G2 corners |
+| `quickshell/services/GlassConfig.qml` | [quickshell-services.md](quickshell-services.md#3-glassconfig-quickshellservicesglassconfigqml) | Live `liquid-glass.json` store (`bilalgursen/liquid-glass` optics & motion) |
+| `quickshell/services/GlassPhysics.qml` | [quickshell-services.md](quickshell-services.md#3b-glassphysics-quickshellservicesglassphysicsqml) | Analytical damped spring oscillator & rubber-band gel pull presets |
 | `quickshell/services/ShellConfig.qml` | [quickshell-services.md](quickshell-services.md#4-shellconfig-quickshellservicesshellconfigqml) | Live `shell.json` store |
 | `quickshell/services/WayfireService.qml` | [quickshell-services.md](quickshell-services.md#5-wayfireservice-quickshellserviceswayfireserviceqml) | `wf-ipc` bridge & dynamic workspaces |
 | `quickshell/services/SystemService.qml` | [quickshell-services.md](quickshell-services.md#6-systemservice-quickshellservicessystemserviceqml) | Audio, brightness, battery, Wi-Fi, BT, MPRIS, telemetry, weather, Antigravity quota |
@@ -81,6 +82,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/CircularGauge.qml` | [quickshell-components.md](quickshell-components.md#5-circulargauge-quickshellcomponentscirculargaugeqml) | Animated GPU `QtQuick.Shapes` ring gauge |
 | `quickshell/components/FedoraLogo.qml` | [quickshell-components.md](quickshell-components.md#6-fedoralogo-quickshellcomponentsfedoralogoqml) | Adaptive Material 3 vector Fedora logomark (`QtQuick.Shapes`) |
 | `quickshell/components/MarqueeText.qml` | [quickshell-components.md](quickshell-components.md#7-marqueetext-quickshellcomponentsmarqueetextqml) | Single-line marquee text with `maxChars` threshold & `MultiEffect` edge fades |
+| `quickshell/components/SpringDriver.qml` | [quickshell-components.md](quickshell-components.md#8-springdriver-quickshellcomponentsspringdriverqml) | Zero-idle-CPU analytical spring driver for bouncy pills, tiles, icons & sliders |
 | `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
 | `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, clock, tray, status) |
 | `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |

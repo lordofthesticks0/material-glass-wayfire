@@ -11,7 +11,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "spotlight"
+    visible: ShellState.activePopover === "spotlight" || modal.opacity > 0.004
 
     property string query: ""
     property int selectedIndex: 0
@@ -109,12 +109,9 @@ Item {
         elevated: true
         borderAlpha: 0.26
         backdrop: spotWin.backdrop
-        opacity: spotWin.revealed ? 1.0 : 0.0
-        scale: spotWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.Top
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: spotWin.revealed
+        revealEdge: Item.Top
 
         MouseArea { anchors.fill: parent }
 

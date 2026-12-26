@@ -320,25 +320,40 @@ PanelWindow {
             borderAlpha: 0.24
             backdrop: dockBackdrop
             windowOffsetX: (dockBackdrop.screenW - dockWin.width) * 0.5
-            windowOffsetY: dockBackdrop.screenH - dockWin.height + dockSlide.y
+            windowOffsetY: dockBackdrop.screenH - dockWin.height
+            slideY: dockWin.dockShown ? 0 : 96
 
-            opacity: dockWin.dockShown ? 1.0 : 0.0
-            visible: opacity > 0.01
+            property var _dockSpring: ({ x: dockWin.dockShown ? 0 : 96, v: 0 })
+            property bool _dockSliding: false
 
-            transform: Translate {
-                id: dockSlide
-                y: dockWin.dockShown ? 0 : 96
-                Behavior on y {
-                    NumberAnimation {
-                        duration: 240
-                        easing.type: Easing.OutQuint
+            Connections {
+                target: dockWin
+                function onDockShownChanged() {
+                    dockPill._dockSliding = true;
+                    if (dockWin.dockShown) {
+                        dockPill.pulse(1.4, 2.2);
                     }
                 }
             }
 
+            FrameAnimation {
+                running: dockPill._dockSliding
+                onTriggered: {
+                    const dt = frameTime > 0 ? frameTime : 0.016;
+                    const b = GlassConfig.bouncy ? GlassConfig.bounceIntensity : 0.0;
+                    const sp = dockWin.dockShown ? GlassPhysics.dockOpen(b) : GlassPhysics.dockClose();
+                    const moving = GlassPhysics.stepSpring(dockPill._dockSpring, dockWin.dockShown ? 0 : 96, sp.omega, sp.zeta, dt);
+                    dockPill.slideY = dockPill._dockSpring.x;
+                    if (!moving) dockPill._dockSliding = false;
+                }
+            }
+
+            opacity: dockWin.dockShown ? 1.0 : 0.0
+            visible: opacity > 0.01
+
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 180
+                    duration: 160
                     easing.type: Easing.OutCubic
                 }
             }
@@ -409,18 +424,39 @@ PanelWindow {
                         }
                     }
 
-                    // Icon container with smooth macOS bounce & lift
+                    // Icon container with smooth bouncy spring magnification & lift
                     Item {
                         id: iconHolder
                         width: 40
                         height: 40
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: appSlot.isHovered ? 10 : (appSlot.magScale > 1.0 ? 5 : 4)
-                        scale: appSlot.magScale
+                        anchors.bottomMargin: 4
 
-                        Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
-                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        SpringDriver {
+                            id: iconSpring
+                            hovered: appSlot.isHovered
+                            pressed: slotMouse.pressed
+                            restScaleX: appSlot.magScale
+                            restScaleY: appSlot.magScale
+                            hoverScaleX: 1.22
+                            hoverScaleY: 1.22
+                            pressScaleX: 0.92
+                            pressScaleY: 0.92
+                            targetY: appSlot.isHovered ? -6 : (appSlot.magScale > 1.0 ? -1 : 0)
+                        }
+
+                        transform: [
+                            Scale {
+                                xScale: iconSpring.scaleX
+                                yScale: iconSpring.scaleY
+                                origin.x: iconHolder.width * 0.5
+                                origin.y: iconHolder.height * 0.5
+                            },
+                            Translate {
+                                y: iconSpring.offsetY
+                            }
+                        ]
 
                         Rectangle {
                             anchors.fill: parent
@@ -483,6 +519,9 @@ PanelWindow {
                                 });
                                 return;
                             }
+                            const pt = appSlot.mapToItem(dockPill, appSlot.width * 0.5, appSlot.height * 0.5);
+                            dockPill.triggerGlow(pt.x, dockPill.height * 0.5, 1.0);
+                            iconSpring.kick(2.5, 4.0, -45);
                             if (mouse.button === Qt.MiddleButton || !appSlot.isRunning) {
                                 dockWin.launchApp(appSlot.modelData.id, appSlot.modelData.fallbackCmd);
                             } else {
@@ -549,11 +588,30 @@ PanelWindow {
                         height: 40
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: dynSlot.isHovered ? 10 : 4
-                        scale: dynSlot.isHovered ? 1.18 : 1.0
+                        anchors.bottomMargin: 4
 
-                        Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
-                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        SpringDriver {
+                            id: dynSpring
+                            hovered: dynSlot.isHovered
+                            pressed: dynMouse.pressed
+                            hoverScaleX: 1.18
+                            hoverScaleY: 1.18
+                            pressScaleX: 0.92
+                            pressScaleY: 0.92
+                            targetY: dynSlot.isHovered ? -6 : 0
+                        }
+
+                        transform: [
+                            Scale {
+                                xScale: dynSpring.scaleX
+                                yScale: dynSpring.scaleY
+                                origin.x: dynIcon.width * 0.5
+                                origin.y: dynIcon.height * 0.5
+                            },
+                            Translate {
+                                y: dynSpring.offsetY
+                            }
+                        ]
 
                         Rectangle {
                             anchors.fill: parent

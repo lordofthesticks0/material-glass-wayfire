@@ -76,6 +76,18 @@ PanelWindow {
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
+                SpringDriver {
+                    id: sysSpring
+                    hovered: sysMouse.containsMouse
+                    pressed: sysMouse.pressed
+                    hoverScaleX: 1.06; hoverScaleY: 1.07
+                    pressScaleX: 0.93; pressScaleY: 0.92
+                }
+                transform: Scale {
+                    xScale: sysSpring.scaleX; yScale: sysSpring.scaleY
+                    origin.x: sysBtn.width * 0.5; origin.y: sysBtn.height * 0.5
+                }
+
                 FedoraLogo {
                     anchors.centerIn: parent
                     size: 17
@@ -86,7 +98,11 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.togglePopover("system")
+                    onClicked: {
+                        const pt = sysBtn.mapToItem(barSurface, sysBtn.width * 0.5, sysBtn.height * 0.5);
+                        barSurface.triggerGlow(pt.x, pt.y, 0.85);
+                        ShellState.togglePopover("system");
+                    }
                 }
             }
 
@@ -144,7 +160,11 @@ PanelWindow {
                                 anchors.fill: parent
                                 anchors.margins: -4
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: WayfireService.switchWorkspace(modelData.x, modelData.y)
+                                onClicked: {
+                                    const pt = parent.mapToItem(barSurface, parent.width * 0.5, parent.height * 0.5);
+                                    barSurface.triggerGlow(pt.x, pt.y, 0.7);
+                                    WayfireService.switchWorkspace(modelData.x, modelData.y);
+                                }
                             }
                         }
                     }
@@ -166,6 +186,18 @@ PanelWindow {
 
                 Behavior on implicitWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                SpringDriver {
+                    id: weatherSpring
+                    hovered: weatherMouse.containsMouse
+                    pressed: weatherMouse.pressed
+                    hoverScaleX: 1.05; hoverScaleY: 1.06
+                    pressScaleX: 0.94; pressScaleY: 0.93
+                }
+                transform: Scale {
+                    xScale: weatherSpring.scaleX; yScale: weatherSpring.scaleY
+                    origin.x: weatherPill.width * 0.5; origin.y: weatherPill.height * 0.5
+                }
 
                 Row {
                     id: weatherRow
@@ -199,6 +231,8 @@ PanelWindow {
                         if (mouse.button === Qt.RightButton) {
                             SystemService.refreshWeather();
                         } else {
+                            const pt = weatherPill.mapToItem(barSurface, weatherPill.width * 0.5, weatherPill.height * 0.5);
+                            barSurface.triggerGlow(pt.x, pt.y, 0.85);
                             const pos = weatherPill.mapToItem(null, 0, 0);
                             ShellState.openWeatherPopover(pos.x);
                         }
@@ -221,6 +255,18 @@ PanelWindow {
             border.color: Theme.accentBorder
 
             Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+            SpringDriver {
+                id: clockSpring
+                hovered: clockMouse.containsMouse
+                pressed: clockMouse.pressed
+                hoverScaleX: 1.05; hoverScaleY: 1.06
+                pressScaleX: 0.94; pressScaleY: 0.93
+            }
+            transform: Scale {
+                xScale: clockSpring.scaleX; yScale: clockSpring.scaleY
+                origin.x: clockPill.width * 0.5; origin.y: clockPill.height * 0.5
+            }
 
             Row {
                 id: clockRow
@@ -253,7 +299,11 @@ PanelWindow {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: ShellState.togglePopover("calendar")
+                onClicked: {
+                    const pt = clockPill.mapToItem(barSurface, clockPill.width * 0.5, clockPill.height * 0.5);
+                    barSurface.triggerGlow(pt.x, pt.y, 0.85);
+                    ShellState.togglePopover("calendar");
+                }
             }
         }
 
@@ -324,6 +374,18 @@ PanelWindow {
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
+                SpringDriver {
+                    id: statusSpring
+                    hovered: statusMouse.containsMouse
+                    pressed: statusMouse.pressed
+                    hoverScaleX: 1.04; hoverScaleY: 1.06
+                    pressScaleX: 0.95; pressScaleY: 0.93
+                }
+                transform: Scale {
+                    xScale: statusSpring.scaleX; yScale: statusSpring.scaleY
+                    origin.x: statusPill.width * 0.5; origin.y: statusPill.height * 0.5
+                }
+
                 Row {
                     id: statusRow
                     anchors.centerIn: parent
@@ -380,7 +442,11 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.togglePopover("control")
+                    onClicked: {
+                        const pt = statusPill.mapToItem(barSurface, statusPill.width * 0.5, statusPill.height * 0.5);
+                        barSurface.triggerGlow(pt.x, pt.y, 0.85);
+                        ShellState.togglePopover("control");
+                    }
                     onWheel: wheel => {
                         const delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
                         SystemService.setVolume(SystemService.volume + delta);

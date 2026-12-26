@@ -11,7 +11,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "control"
+    visible: ShellState.activePopover === "control" || card.opacity > 0.004
 
     GlassCard {
         id: card
@@ -25,12 +25,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: ccWin.backdrop
-        opacity: ccWin.revealed ? 1.0 : 0.0
-        scale: ccWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.TopRight
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: ccWin.revealed
+        revealEdge: Item.TopRight
 
         // Absorb clicks inside popover
         MouseArea { anchors.fill: parent }
@@ -128,12 +125,25 @@ Item {
 
                 // Wi-Fi Tile
                 Rectangle {
+                    id: wifiTile
                     Layout.fillWidth: true
                     height: 54
                     radius: Theme.radiusMd
                     color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? Theme.accentSoft : Theme.glassTile
                     border.width: 1
                     border.color: (SystemService.wifiEnabled || SystemService.ethernetConnected) ? Theme.accentBorder : Theme.glassBorder
+
+                    SpringDriver {
+                        id: wifiSpring
+                        hovered: wifiMouse.containsMouse
+                        pressed: wifiMouse.pressed
+                        hoverScaleX: 1.03; hoverScaleY: 1.04
+                        pressScaleX: 0.96; pressScaleY: 0.95
+                    }
+                    transform: Scale {
+                        xScale: wifiSpring.scaleX; yScale: wifiSpring.scaleY
+                        origin.x: wifiTile.width * 0.5; origin.y: wifiTile.height * 0.5
+                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -168,7 +178,9 @@ Item {
                     }
 
                     MouseArea {
+                        id: wifiMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: SystemService.toggleWifi()
                     }

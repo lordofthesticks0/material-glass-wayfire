@@ -10,7 +10,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "calendar"
+    visible: ShellState.activePopover === "calendar" || card.opacity > 0.004
 
     property int monthOffset: 0
 
@@ -44,6 +44,7 @@ Item {
     }
 
     GlassCard {
+        id: card
         anchors.top: parent.top
         anchors.topMargin: Theme.barHeight + 10
         anchors.horizontalCenter: parent.horizontalCenter
@@ -53,12 +54,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: calWin.backdrop
-        opacity: calWin.revealed ? 1.0 : 0.0
-        scale: calWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.Top
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: calWin.revealed
+        revealEdge: Item.Top
 
         MouseArea { anchors.fill: parent }
 

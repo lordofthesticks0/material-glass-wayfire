@@ -10,7 +10,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "system"
+    visible: ShellState.activePopover === "system" || card.opacity > 0.004
 
     property bool logoutRevealed: false
     property real dwellProgress: 0.0
@@ -47,6 +47,7 @@ Item {
     }
 
     GlassCard {
+        id: card
         anchors.top: parent.top
         anchors.topMargin: Theme.barHeight + 10
         anchors.left: parent.left
@@ -57,12 +58,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: sysMenuWin.backdrop
-        opacity: sysMenuWin.revealed ? 1.0 : 0.0
-        scale: sysMenuWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.TopLeft
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: sysMenuWin.revealed
+        revealEdge: Item.TopLeft
 
         MouseArea { anchors.fill: parent }
 

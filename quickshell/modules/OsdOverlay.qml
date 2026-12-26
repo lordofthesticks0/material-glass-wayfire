@@ -9,7 +9,23 @@ Item {
     required property var backdrop
     property bool revealed: false
 
-    visible: revealed && ShellState.osdVisible
+    visible: osdCard.opacity > 0.004 || (revealed && ShellState.osdVisible)
+
+    Connections {
+        target: ShellState
+        function onOsdValueChanged() {
+            if (osdWin.revealed && ShellState.osdVisible) {
+                osdCard.pulse(1.6, 2.2);
+                osdCard.triggerGlow(osdCard.width * Math.max(0.15, Math.min(0.85, ShellState.osdValue)), osdCard.height * 0.5, 0.55);
+            }
+        }
+        function onOsdMutedChanged() {
+            if (osdWin.revealed && ShellState.osdVisible) {
+                osdCard.pulse(1.8, 2.4);
+                osdCard.triggerGlow(osdCard.width * 0.5, osdCard.height * 0.5, 0.65);
+            }
+        }
+    }
 
     GlassCard {
         id: osdCard
@@ -22,16 +38,13 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: osdWin.backdrop
-        opacity: osdWin.revealed ? 1.0 : 0.0
-        scale: osdWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.Bottom
+        bouncyReveal: true
+        revealed: osdWin.revealed
+        revealEdge: Item.Bottom
 
         readonly property color iconColor: ShellState.osdIcon === "mic_off"
             ? Theme.red
             : (ShellState.osdMuted ? Theme.textMuted : Theme.accent)
-
-        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
         // Meter HUD (Volume, Screen Brightness, Keyboard Backlight)
         RowLayout {

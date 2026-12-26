@@ -95,6 +95,8 @@ PanelWindow {
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
+            interactive: true
+            pullable: true
 
             Rectangle {
                 anchors.fill: parent
@@ -158,6 +160,8 @@ PanelWindow {
                 widgetSurface: true
                 radius: Theme.radiusLg
                 backdrop: widgetBackdrop
+                interactive: true
+                pullable: true
 
                 Rectangle {
                     anchors.fill: parent
@@ -212,6 +216,8 @@ PanelWindow {
                 widgetSurface: true
                 radius: Theme.radiusLg
                 backdrop: widgetBackdrop
+                interactive: true
+                pullable: true
 
                 Rectangle {
                     anchors.fill: parent
@@ -332,50 +338,11 @@ PanelWindow {
             widgetSurface: true
             radius: Theme.radiusLg
             backdrop: widgetBackdrop
-            windowOffsetY: mediaSlide.y
-            transformOrigin: Item.Top
-            visible: opacity > 0.001
+            bouncyReveal: true
+            revealed: widgetLayer.mediaShown
+            revealEdge: Item.Top
+            visible: opacity > 0.004 || widgetLayer.mediaShown
             enabled: widgetLayer.mediaShown
-
-            transform: Translate { id: mediaSlide }
-
-            state: widgetLayer.mediaShown ? "shown" : "hidden"
-            states: [
-                State {
-                    name: "hidden"
-                    PropertyChanges {
-                        mediaCard.opacity: 0.0
-                        mediaCard.scale: 0.95
-                        mediaSlide.y: -14
-                    }
-                },
-                State {
-                    name: "shown"
-                    PropertyChanges {
-                        mediaCard.opacity: 1.0
-                        mediaCard.scale: 1.0
-                        mediaSlide.y: 0
-                    }
-                }
-            ]
-            transitions: [
-                Transition {
-                    from: "hidden"; to: "shown"
-                    ParallelAnimation {
-                        NumberAnimation { target: mediaCard; property: "opacity"; duration: 750; easing.type: Easing.OutCubic }
-                        NumberAnimation { target: mediaCard; property: "scale"; duration: 800; easing.type: Easing.OutQuint }
-                        NumberAnimation { target: mediaSlide; property: "y"; duration: 800; easing.type: Easing.OutQuint }
-                    }
-                },
-                Transition {
-                    from: "shown"; to: "hidden"
-                    ParallelAnimation {
-                        NumberAnimation { target: mediaCard; property: "opacity"; duration: 420; easing.type: Easing.InOutCubic }
-                        NumberAnimation { target: mediaCard; property: "scale"; duration: 420; easing.type: Easing.InOutCubic }
-                        NumberAnimation { target: mediaSlide; property: "y"; duration: 420; easing.type: Easing.InOutCubic }
-                    }
-                }
-            ]
 
             RowLayout {
                 anchors.fill: parent

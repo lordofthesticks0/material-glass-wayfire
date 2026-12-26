@@ -1,109 +1,109 @@
 {
-  "_info": "Liquid Glass Studio parameters (hot-reloads live on save). Matches https://github.com/iyinchao/liquid-glass-studio — you can also paste a 'controls' object exported directly from the site.",
-  "shape": {
-    "shapeSmoothing": 100
+  "_info": "Liquid Glass parameters modeled on https://github.com/bilalgursen/liquid-glass (hot-reloads live on save). Independent Dark (top-level) and Light ('light' block) global profiles.",
+  "surface": {
+    "style": "hybrid",
+    "squircleSmoothing": 100,
+    "tintAmount": 0.5
   },
   "material": {
-    "refThickness": 36,
-    "refDistance": 0.064,
-    "refFactor": 1.96,
-    "refDispersion": 14,
-    "tint": {
-      "r": 28,
-      "g": 34,
-      "b": 48,
-      "a": 0.1
-    },
-    "adaptiveScrim": 0.08,
+    "bezelWidth": 20,
+    "refraction": 1.0,
+    "dispersion": 0.16,
     "blurRadius": 10,
-    "blurEdge": true
+    "frostGamma": 0.8,
+    "saturation": 1.3,
+    "tint": {
+      "r": 24,
+      "g": 28,
+      "b": 38,
+      "a": 0.14
+    },
+    "adaptiveScrim": 0.12
+  },
+  "tone": {
+    "lift": 0.118,
+    "gain": 0.62,
+    "curve": 0.34
   },
   "lighting": {
-    "glareAngle": -45,
-    "glareFactor": 42,
-    "glareRange": 32,
-    "glareHardness": 20,
-    "glareConvergence": 50,
-    "glareOppositeFactor": 65,
+    "shine": 0.41,
+    "sheen": 0.085,
+    "hairline": 0.44,
+    "hairlineCap": 0.0,
+    "rimIntensity": 0.55,
+    "innerShading": 0.1,
+    "topReflection": 0.28,
+    "fresnel": 0.04,
+    "caustic": 0.08,
+    "bezelShine": 0.18,
+    "accentRim": 0.16,
+    "pointerFollow": 1.0,
     "timeOfDay": {
       "enabled": true,
       "overrideHour": -1,
       "lightElevation": 0.55,
-      "colorStrength": 0.55,
+      "colorStrength": 0.35,
       "nightIntensity": 0.82,
-      "ambientFill": 0.22,
       "dynamicShadow": true
-    },
-    "environment": {
-      "enabled": true,
-      "strength": 0.45,
-      "sampleRadius": 28,
-      "saturation": 1.35
-    },
-    "hemisphere": {
-      "enabled": true,
-      "skyStrength": 0.34,
-      "groundDarken": 0.18,
-      "accentRimStrength": 0.34
-    },
-    "pointer": {
-      "enabled": true,
-      "strength": 0.65,
-      "radius": 200,
-      "surfaceBloom": 0.14
     }
   },
-  "reflection": {
-    "refFresnelFactor": 18,
-    "refFresnelRange": 32,
-    "refFresnelHardness": 20
+  "mirror": {
+    "enabled": true,
+    "line": 1.0,
+    "band": 0.7,
+    "reach": 56,
+    "gain": 1.8
   },
-  "darkEdge": {
-    "darkEdgeFactor": 18,
-    "darkEdgeWidth": 1.5,
-    "darkEdgeRange": 75,
-    "darkEdgeFade": 67,
-    "darkEdgeSoftness": 0.3,
-    "darkEdgeLighting": 25
+  "motion": {
+    "bouncy": true,
+    "bounceIntensity": 1.0,
+    "pressGlow": true,
+    "pressGlowStrength": 1.0,
+    "pressLightStrength": 0.18,
+    "pullEnabled": true
   },
   "shadow": {
-    "shadowFactor": 35,
-    "shadowExpand": 26,
-    "shadowPosition": {
-      "x": 0,
-      "y": -10
-    }
+    "opacity": 0.22,
+    "blur": 24,
+    "offsetY": 8
   },
   "debug": {
     "step": 9
   },
   "light": {
     "material": {
-      "refThickness": 36,
-      "refDistance": 0.05,
-      "refFactor": 2.75,
+      "frostGamma": 1.4,
+      "saturation": 1.2,
+      "blurRadius": 10,
+      "dispersion": 0.12,
       "tint": {
         "r": 255,
         "g": 255,
         "b": 255,
-        "a": 0.19
+        "a": 0.08
       },
-      "adaptiveScrim": 0.27,
-      "blurRadius": 9
+      "adaptiveScrim": 0.14
+    },
+    "tone": {
+      "lift": 0.502,
+      "gain": 0.55,
+      "curve": 0.06
     },
     "lighting": {
-      "glareFactor": 53,
-      "hemisphere": {
-        "skyStrength": 0.42,
-        "groundDarken": 0.04,
-        "accentRimStrength": 0.22
-      }
+      "shine": 0.297,
+      "sheen": 0.099,
+      "hairline": 0.38,
+      "hairlineCap": 0.3,
+      "bezelShine": 0.14,
+      "accentRim": 0.12
     },
-    "darkEdge": {
-      "darkEdgeFactor": 6
+    "motion": {
+      "pressLightStrength": 0.3
     },
     "shadow": {
-      "shadowFactor": 18
+      "opacity": 0.12,
+      "blur": 24,
+      "offsetY": 8
     }
   }
 }

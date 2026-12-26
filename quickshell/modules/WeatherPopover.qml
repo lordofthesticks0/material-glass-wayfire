@@ -10,7 +10,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "weather"
+    visible: ShellState.activePopover === "weather" || card.opacity > 0.004
 
     GlassCard {
         id: card
@@ -22,12 +22,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: weatherWin.backdrop
-        opacity: weatherWin.revealed ? 1.0 : 0.0
-        scale: weatherWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.TopLeft
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: weatherWin.revealed
+        revealEdge: Item.TopLeft
 
         // Absorb clicks inside popover
         MouseArea { anchors.fill: parent }

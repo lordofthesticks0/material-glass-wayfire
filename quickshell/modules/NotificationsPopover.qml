@@ -10,7 +10,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "notifications"
+    visible: ShellState.activePopover === "notifications" || card.opacity > 0.004
 
     onVisibleChanged: {
         if (visible) card.forceActiveFocus();
@@ -28,12 +28,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: notifWin.backdrop
-        opacity: notifWin.revealed ? 1.0 : 0.0
-        scale: notifWin.revealed ? 1.0 : 0.96
-        transformOrigin: Item.TopLeft
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: notifWin.revealed
+        revealEdge: Item.TopLeft
 
         MouseArea { anchors.fill: parent }
         Keys.onEscapePressed: ShellState.closePopovers()

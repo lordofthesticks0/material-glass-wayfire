@@ -12,7 +12,7 @@ Item {
     required property var backdrop
     required property bool revealed
 
-    visible: ShellState.activePopover === "settings"
+    visible: ShellState.activePopover === "settings" || card.opacity > 0.004
 
     // Active category tab: "general", "glass", "wayfire", "lock"
     property string activeTab: "general"
@@ -136,11 +136,6 @@ Item {
         return GlassConfig.rawTintForMode(glassMode);
     }
 
-    function _glassShadowPos() {
-        const _r = GlassConfig.revision;
-        return GlassConfig.rawShadowPosForMode(glassMode);
-    }
-
     function _glassHasOverride(key) {
         const _r = GlassConfig.revision;
         return GlassConfig.hasOverride(glassMode, key);
@@ -157,10 +152,6 @@ Item {
 
     function _setGlassTint(ch, v) {
         GlassConfig.setTintParam(ch, v, glassMode);
-    }
-
-    function _setGlassShadowPos(axis, v) {
-        GlassConfig.setShadowPosParam(axis, v, glassMode);
     }
 
     function _clearGlassOverride(key) {
@@ -793,12 +784,9 @@ Item {
         elevated: true
         borderAlpha: 0.24
         backdrop: settingsWin.backdrop
-        opacity: settingsWin.revealed ? 1.0 : 0.0
-        scale: settingsWin.revealed ? 1.0 : 0.97
-        transformOrigin: Item.Top
-
-        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 190; easing.type: Easing.OutBack } }
+        bouncyReveal: true
+        revealed: settingsWin.revealed
+        revealEdge: Item.Top
 
         // Absorb clicks inside popover
         MouseArea { anchors.fill: parent }
@@ -1417,77 +1405,122 @@ Item {
                         }
 
                         SectionCard {
-                            title: "Shape & Optical Material"
+                            title: "Glass Surface & Material"
                             icon: "blur_on"
 
+                            ChoiceRow {
+                                label: "Surface Style"
+                                currentValue: settingsWin._glassVal("surfaceStyle", "hybrid")
+                                choices: [
+                                    { label: "Hybrid", value: "hybrid" },
+                                    { label: "Frosted", value: "frosted" },
+                                    { label: "Clear", value: "clear" },
+                                    { label: "Liquid", value: "liquid" }
+                                ]
+                                onSelected: val => GlassConfig.setParam("surfaceStyle", val, settingsWin.glassMode)
+                            }
                             SliderRow {
-                                label: "Corner Smoothing (G2)"
-                                value: settingsWin._glassVal("shapeSmoothing", 100)
+                                label: "Squircle Smoothing"
+                                value: settingsWin._glassVal("squircleSmoothing", 100)
                                 minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("shapeSmoothing")
-                                onValueEdited: v => GlassConfig.setParam("shapeSmoothing", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shapeSmoothing")
+                                overridden: settingsWin._glassHasOverride("squircleSmoothing")
+                                onValueEdited: v => GlassConfig.setParam("squircleSmoothing", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "squircleSmoothing")
                             }
                             SliderRow {
-                                label: "Bezel Thickness"
-                                value: settingsWin._glassVal("refThickness", 24)
-                                minValue: 1; maxValue: 80; stepSize: 1; decimals: 0; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("refThickness")
-                                onValueEdited: v => GlassConfig.setParam("refThickness", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refThickness")
+                                label: "Frost Material Amount"
+                                value: settingsWin._glassVal("tintAmount", 0.5)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("tintAmount")
+                                onValueEdited: v => GlassConfig.setParam("tintAmount", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "tintAmount")
                             }
                             SliderRow {
-                                label: "Refraction Distance"
-                                value: settingsWin._glassVal("refDistance", 0.05)
-                                minValue: 0; maxValue: 0.2; stepSize: 0.002; decimals: 3
-                                overridden: settingsWin._glassHasOverride("refDistance")
-                                onValueEdited: v => GlassConfig.setParam("refDistance", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refDistance")
+                                label: "Bezel Width"
+                                value: settingsWin._glassVal("bezelWidth", 20)
+                                minValue: 4; maxValue: 48; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("bezelWidth")
+                                onValueEdited: v => GlassConfig.setParam("bezelWidth", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "bezelWidth")
                             }
                             SliderRow {
-                                label: "Index of Refraction (IOR)"
-                                value: settingsWin._glassVal("refFactor", 1.45)
-                                minValue: 1.0; maxValue: 4.0; stepSize: 0.01; decimals: 2
-                                overridden: settingsWin._glassHasOverride("refFactor")
-                                onValueEdited: v => GlassConfig.setParam("refFactor", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refFactor")
+                                label: "Refraction Pull"
+                                value: settingsWin._glassVal("refraction", 1.0)
+                                minValue: 0; maxValue: 2.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("refraction")
+                                onValueEdited: v => GlassConfig.setParam("refraction", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refraction")
                             }
                             SliderRow {
-                                label: "Chromatic Dispersion"
-                                value: settingsWin._glassVal("refDispersion", 10)
-                                minValue: 0; maxValue: 50; stepSize: 0.5; decimals: 1
-                                overridden: settingsWin._glassHasOverride("refDispersion")
-                                onValueEdited: v => GlassConfig.setParam("refDispersion", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refDispersion")
-                            }
-                            SliderRow {
-                                label: "Adaptive Scrim"
-                                value: settingsWin._glassVal("adaptiveScrim", 0.12)
-                                minValue: 0; maxValue: 1.0; stepSize: 0.01; decimals: 2
-                                overridden: settingsWin._glassHasOverride("adaptiveScrim")
-                                onValueEdited: v => GlassConfig.setParam("adaptiveScrim", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "adaptiveScrim")
+                                label: "Spectral Dispersion"
+                                value: settingsWin._glassVal("dispersion", 0.16)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("dispersion")
+                                onValueEdited: v => GlassConfig.setParam("dispersion", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "dispersion")
                             }
                             SliderRow {
                                 label: "Blur Radius"
-                                value: settingsWin._glassVal("blurRadius", 5)
-                                minValue: 0; maxValue: 200; stepSize: 1; decimals: 0; suffix: " px"
+                                value: settingsWin._glassVal("blurRadius", 10)
+                                minValue: 0; maxValue: 32; stepSize: 1; decimals: 0; suffix: " px"
                                 overridden: settingsWin._glassHasOverride("blurRadius")
                                 onValueEdited: v => GlassConfig.setParam("blurRadius", v, settingsWin.glassMode)
                                 onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "blurRadius")
                             }
-                            ToggleRow {
-                                label: "Full-Surface Blur (Blur Edge)"
-                                checked: !!settingsWin._glassVal("blurEdge", true)
-                                overridden: settingsWin._glassHasOverride("blurEdge")
-                                onToggled: v => GlassConfig.setParam("blurEdge", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "blurEdge")
+                            SliderRow {
+                                label: "Frost Gamma"
+                                value: settingsWin._glassVal("frostGamma", 0.8)
+                                minValue: 0.4; maxValue: 2.2; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("frostGamma")
+                                onValueEdited: v => GlassConfig.setParam("frostGamma", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "frostGamma")
+                            }
+                            SliderRow {
+                                label: "Color Saturation"
+                                value: settingsWin._glassVal("saturation", 1.3)
+                                minValue: 0.5; maxValue: 2.2; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("saturation")
+                                onValueEdited: v => GlassConfig.setParam("saturation", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "saturation")
+                            }
+                            SliderRow {
+                                label: "Adaptive Scrim"
+                                value: settingsWin._glassVal("adaptiveScrim", 0.12)
+                                minValue: 0; maxValue: 0.8; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("adaptiveScrim")
+                                onValueEdited: v => GlassConfig.setParam("adaptiveScrim", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "adaptiveScrim")
                             }
                         }
 
                         SectionCard {
-                            title: "Glass Tint (RGBA)"
+                            title: "Tone Curve & Tint (RGBA)"
                             icon: "colorize"
+
+                            SliderRow {
+                                label: "Tone Lift"
+                                value: settingsWin._glassVal("toneLift", 0.118)
+                                minValue: 0; maxValue: 0.85; stepSize: 0.01; decimals: 3
+                                overridden: settingsWin._glassHasOverride("toneLift")
+                                onValueEdited: v => GlassConfig.setParam("toneLift", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "toneLift")
+                            }
+                            SliderRow {
+                                label: "Tone Gain"
+                                value: settingsWin._glassVal("toneGain", 0.62)
+                                minValue: 0.1; maxValue: 1.4; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("toneGain")
+                                onValueEdited: v => GlassConfig.setParam("toneGain", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "toneGain")
+                            }
+                            SliderRow {
+                                label: "Tone Curve"
+                                value: settingsWin._glassVal("toneCurve", 0.34)
+                                minValue: 0; maxValue: 0.8; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("toneCurve")
+                                onValueEdited: v => GlassConfig.setParam("toneCurve", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "toneCurve")
+                            }
 
                             RowLayout {
                                 Layout.fillWidth: true
@@ -1545,56 +1578,143 @@ Item {
                         }
 
                         SectionCard {
-                            title: "Specular Glare"
+                            title: "Rim Lighting, Reflections & Mirror"
                             icon: "flare"
 
                             SliderRow {
-                                label: "Static Glare Angle"
-                                value: settingsWin._glassVal("glareAngle", -45)
-                                minValue: -180; maxValue: 180; stepSize: 1; decimals: 0; suffix: "°"
-                                overridden: settingsWin._glassHasOverride("glareAngle")
-                                onValueEdited: v => GlassConfig.setParam("glareAngle", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "glareAngle")
+                                label: "Rim Shine"
+                                value: settingsWin._glassVal("shine", 0.41)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("shine")
+                                onValueEdited: v => GlassConfig.setParam("shine", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shine")
                             }
                             SliderRow {
-                                label: "Glare Factor"
-                                value: settingsWin._glassVal("glareFactor", 42)
-                                minValue: 0; maxValue: 120; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("glareFactor")
-                                onValueEdited: v => GlassConfig.setParam("glareFactor", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "glareFactor")
+                                label: "Inner Rim Sheen"
+                                value: settingsWin._glassVal("sheen", 0.085)
+                                minValue: 0; maxValue: 0.5; stepSize: 0.005; decimals: 3
+                                overridden: settingsWin._glassHasOverride("sheen")
+                                onValueEdited: v => GlassConfig.setParam("sheen", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "sheen")
                             }
                             SliderRow {
-                                label: "Glare Range"
-                                value: settingsWin._glassVal("glareRange", 32)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0
-                                overridden: settingsWin._glassHasOverride("glareRange")
-                                onValueEdited: v => GlassConfig.setParam("glareRange", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "glareRange")
+                                label: "Exterior Hairline"
+                                value: settingsWin._glassVal("hairline", 0.44)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("hairline")
+                                onValueEdited: v => GlassConfig.setParam("hairline", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "hairline")
                             }
                             SliderRow {
-                                label: "Glare Hardness"
-                                value: settingsWin._glassVal("glareHardness", 20)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("glareHardness")
-                                onValueEdited: v => GlassConfig.setParam("glareHardness", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "glareHardness")
+                                label: "Hairline Top/Bottom Cap"
+                                value: settingsWin._glassVal("hairlineCap", 0.0)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("hairlineCap")
+                                onValueEdited: v => GlassConfig.setParam("hairlineCap", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "hairlineCap")
                             }
                             SliderRow {
-                                label: "Glare Convergence"
-                                value: settingsWin._glassVal("glareConvergence", 50)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("glareConvergence")
-                                onValueEdited: v => GlassConfig.setParam("glareConvergence", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "glareConvergence")
+                                label: "Pointer Light Follow"
+                                value: settingsWin._glassVal("pointerFollow", 1.0)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("pointerFollow")
+                                onValueEdited: v => GlassConfig.setParam("pointerFollow", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pointerFollow")
                             }
                             SliderRow {
-                                label: "Opposite Glare Factor"
-                                value: settingsWin._glassVal("glareOppositeFactor", 65)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("glareOppositeFactor")
-                                onValueEdited: v => GlassConfig.setParam("glareOppositeFactor", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "glareOppositeFactor")
+                                label: "Liquid Rim Intensity"
+                                value: settingsWin._glassVal("rimIntensity", 0.55)
+                                minValue: 0; maxValue: 1.5; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("rimIntensity")
+                                onValueEdited: v => GlassConfig.setParam("rimIntensity", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "rimIntensity")
+                            }
+                            SliderRow {
+                                label: "Liquid Inner Shading"
+                                value: settingsWin._glassVal("innerShading", 0.10)
+                                minValue: 0; maxValue: 0.5; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("innerShading")
+                                onValueEdited: v => GlassConfig.setParam("innerShading", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "innerShading")
+                            }
+                            SliderRow {
+                                label: "Liquid Top Reflection"
+                                value: settingsWin._glassVal("topReflection", 0.28)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("topReflection")
+                                onValueEdited: v => GlassConfig.setParam("topReflection", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "topReflection")
+                            }
+                            SliderRow {
+                                label: "Fresnel Rim"
+                                value: settingsWin._glassVal("fresnel", 0.04)
+                                minValue: 0; maxValue: 0.4; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("fresnel")
+                                onValueEdited: v => GlassConfig.setParam("fresnel", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "fresnel")
+                            }
+                            SliderRow {
+                                label: "Bottom Caustic"
+                                value: settingsWin._glassVal("caustic", 0.08)
+                                minValue: 0; maxValue: 0.4; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("caustic")
+                                onValueEdited: v => GlassConfig.setParam("caustic", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "caustic")
+                            }
+                            SliderRow {
+                                label: "Diagonal Bezel Shine"
+                                value: settingsWin._glassVal("bezelShine", 0.18)
+                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
+                                overridden: settingsWin._glassHasOverride("bezelShine")
+                                onValueEdited: v => GlassConfig.setParam("bezelShine", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "bezelShine")
+                            }
+                            SliderRow {
+                                label: "M3 Accent Rim"
+                                value: settingsWin._glassVal("accentRim", 0.16)
+                                minValue: 0; maxValue: 0.5; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("accentRim")
+                                onValueEdited: v => GlassConfig.setParam("accentRim", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "accentRim")
+                            }
+                            ToggleRow {
+                                label: "Curved Rim Mirroring"
+                                checked: !!settingsWin._glassVal("mirrorEnabled", true)
+                                overridden: settingsWin._glassHasOverride("mirrorEnabled")
+                                onToggled: v => GlassConfig.setParam("mirrorEnabled", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "mirrorEnabled")
+                            }
+                            SliderRow {
+                                label: "Mirror Rim Line"
+                                value: settingsWin._glassVal("mirrorLine", 1.0)
+                                minValue: 0; maxValue: 1.5; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("mirrorLine")
+                                onValueEdited: v => GlassConfig.setParam("mirrorLine", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "mirrorLine")
+                            }
+                            SliderRow {
+                                label: "Mirror Band"
+                                value: settingsWin._glassVal("mirrorBand", 0.70)
+                                minValue: 0; maxValue: 1.5; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("mirrorBand")
+                                onValueEdited: v => GlassConfig.setParam("mirrorBand", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "mirrorBand")
+                            }
+                            SliderRow {
+                                label: "Mirror Reach"
+                                value: settingsWin._glassVal("mirrorReach", 56)
+                                minValue: 12; maxValue: 96; stepSize: 2; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("mirrorReach")
+                                onValueEdited: v => GlassConfig.setParam("mirrorReach", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "mirrorReach")
+                            }
+                            SliderRow {
+                                label: "Mirror Gain"
+                                value: settingsWin._glassVal("mirrorGain", 1.8)
+                                minValue: 0; maxValue: 3.0; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("mirrorGain")
+                                onValueEdited: v => GlassConfig.setParam("mirrorGain", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "mirrorGain")
                             }
                         }
 
@@ -1630,7 +1750,7 @@ Item {
                             }
                             SliderRow {
                                 label: "Color Temperature Strength"
-                                value: settingsWin._glassVal("timeOfDayColorStrength", 0.55)
+                                value: settingsWin._glassVal("timeOfDayColorStrength", 0.35)
                                 minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
                                 overridden: settingsWin._glassHasOverride("timeOfDayColorStrength")
                                 onValueEdited: v => GlassConfig.setParam("timeOfDayColorStrength", v, settingsWin.glassMode)
@@ -1642,12 +1762,6 @@ Item {
                                 minValue: 0.2; maxValue: 1.2; stepSize: 0.02; decimals: 2
                                 onValueEdited: v => GlassConfig.setParam("timeOfDayNightIntensity", v, "dark")
                             }
-                            SliderRow {
-                                label: "Ambient Opposing Fill"
-                                value: GlassConfig.timeOfDayAmbientFill
-                                minValue: 0; maxValue: 0.8; stepSize: 0.02; decimals: 2
-                                onValueEdited: v => GlassConfig.setParam("timeOfDayAmbientFill", v, "dark")
-                            }
                             ToggleRow {
                                 label: "Dynamic Shadow Shift"
                                 checked: !!settingsWin._glassVal("timeOfDayDynamicShadow", true)
@@ -1658,215 +1772,83 @@ Item {
                         }
 
                         SectionCard {
-                            title: "Environment IBL, Hemisphere & Pointer"
+                            title: "Bouncy Motion & Press Glow"
                             icon: "auto_awesome"
 
                             ToggleRow {
-                                label: "Environment IBL Rim Bounce"
-                                checked: !!settingsWin._glassVal("envRimEnabled", true)
-                                overridden: settingsWin._glassHasOverride("envRimEnabled")
-                                onToggled: v => GlassConfig.setParam("envRimEnabled", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "envRimEnabled")
+                                label: "Bouncy Spring Physics"
+                                checked: !!settingsWin._glassVal("bouncy", true)
+                                overridden: settingsWin._glassHasOverride("bouncy")
+                                onToggled: v => GlassConfig.setParam("bouncy", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "bouncy")
                             }
                             SliderRow {
-                                label: "Env Rim Strength"
-                                value: settingsWin._glassVal("envRimStrength", 0.45)
-                                minValue: 0; maxValue: 1.5; stepSize: 0.02; decimals: 2
-                                overridden: settingsWin._glassHasOverride("envRimStrength")
-                                onValueEdited: v => GlassConfig.setParam("envRimStrength", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "envRimStrength")
+                                label: "Bounce Intensity"
+                                value: settingsWin._glassVal("bounceIntensity", 1.0)
+                                minValue: 0; maxValue: 1.5; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("bounceIntensity")
+                                onValueEdited: v => GlassConfig.setParam("bounceIntensity", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "bounceIntensity")
                             }
-                            SliderRow {
-                                label: "Env Sample Radius"
-                                value: settingsWin._glassVal("envRimSampleRadius", 28)
-                                minValue: 4; maxValue: 80; stepSize: 1; decimals: 0; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("envRimSampleRadius")
-                                onValueEdited: v => GlassConfig.setParam("envRimSampleRadius", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "envRimSampleRadius")
-                            }
-                            SliderRow {
-                                label: "Env Rim Saturation"
-                                value: settingsWin._glassVal("envRimSaturation", 1.35)
-                                minValue: 0; maxValue: 2.5; stepSize: 0.05; decimals: 2
-                                overridden: settingsWin._glassHasOverride("envRimSaturation")
-                                onValueEdited: v => GlassConfig.setParam("envRimSaturation", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "envRimSaturation")
-                            }
-
                             ToggleRow {
-                                label: "Hemisphere & M3 Accent Rim"
-                                checked: !!settingsWin._glassVal("hemiEnabled", true)
-                                overridden: settingsWin._glassHasOverride("hemiEnabled")
-                                onToggled: v => GlassConfig.setParam("hemiEnabled", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "hemiEnabled")
+                                label: "Press Internal Glow"
+                                checked: !!settingsWin._glassVal("pressGlow", true)
+                                overridden: settingsWin._glassHasOverride("pressGlow")
+                                onToggled: v => GlassConfig.setParam("pressGlow", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pressGlow")
                             }
                             SliderRow {
-                                label: "Sky Sheen Strength"
-                                value: settingsWin._glassVal("hemiSkyStrength", 0.34)
-                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
-                                overridden: settingsWin._glassHasOverride("hemiSkyStrength")
-                                onValueEdited: v => GlassConfig.setParam("hemiSkyStrength", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "hemiSkyStrength")
+                                label: "Press Glow Strength"
+                                value: settingsWin._glassVal("pressGlowStrength", 1.0)
+                                minValue: 0; maxValue: 2.0; stepSize: 0.05; decimals: 2
+                                overridden: settingsWin._glassHasOverride("pressGlowStrength")
+                                onValueEdited: v => GlassConfig.setParam("pressGlowStrength", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pressGlowStrength")
                             }
                             SliderRow {
-                                label: "Ground Darken"
-                                value: settingsWin._glassVal("hemiGroundDarken", 0.18)
-                                minValue: 0; maxValue: 0.6; stepSize: 0.02; decimals: 2
-                                overridden: settingsWin._glassHasOverride("hemiGroundDarken")
-                                onValueEdited: v => GlassConfig.setParam("hemiGroundDarken", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "hemiGroundDarken")
-                            }
-                            SliderRow {
-                                label: "Accent Rim Strength"
-                                value: settingsWin._glassVal("hemiAccentRimStrength", 0.34)
-                                minValue: 0; maxValue: 1.0; stepSize: 0.02; decimals: 2
-                                overridden: settingsWin._glassHasOverride("hemiAccentRimStrength")
-                                onValueEdited: v => GlassConfig.setParam("hemiAccentRimStrength", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "hemiAccentRimStrength")
-                            }
-
-                            ToggleRow {
-                                label: "Pointer Catchlight Sheen"
-                                checked: !!settingsWin._glassVal("pointerEnabled", true)
-                                overridden: settingsWin._glassHasOverride("pointerEnabled")
-                                onToggled: v => GlassConfig.setParam("pointerEnabled", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pointerEnabled")
-                            }
-                            SliderRow {
-                                label: "Pointer Strength"
-                                value: settingsWin._glassVal("pointerStrength", 0.65)
-                                minValue: 0; maxValue: 1.5; stepSize: 0.02; decimals: 2
-                                overridden: settingsWin._glassHasOverride("pointerStrength")
-                                onValueEdited: v => GlassConfig.setParam("pointerStrength", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pointerStrength")
-                            }
-                            SliderRow {
-                                label: "Pointer Radius"
-                                value: settingsWin._glassVal("pointerRadius", 200)
-                                minValue: 40; maxValue: 500; stepSize: 5; decimals: 0; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("pointerRadius")
-                                onValueEdited: v => GlassConfig.setParam("pointerRadius", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pointerRadius")
-                            }
-                            SliderRow {
-                                label: "Pointer Surface Bloom"
-                                value: settingsWin._glassVal("pointerSurfaceBloom", 0.14)
+                                label: "Press Point Light"
+                                value: settingsWin._glassVal("pressLightStrength", 0.18)
                                 minValue: 0; maxValue: 0.5; stepSize: 0.01; decimals: 2
-                                overridden: settingsWin._glassHasOverride("pointerSurfaceBloom")
-                                onValueEdited: v => GlassConfig.setParam("pointerSurfaceBloom", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pointerSurfaceBloom")
+                                overridden: settingsWin._glassHasOverride("pressLightStrength")
+                                onValueEdited: v => GlassConfig.setParam("pressLightStrength", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pressLightStrength")
+                            }
+                            ToggleRow {
+                                label: "Elastic Gel Pull on Interactive Cards"
+                                checked: !!settingsWin._glassVal("pullEnabled", true)
+                                overridden: settingsWin._glassHasOverride("pullEnabled")
+                                onToggled: v => GlassConfig.setParam("pullEnabled", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "pullEnabled")
                             }
                         }
 
                         SectionCard {
-                            title: "Fresnel, Dark Edge, Shadow & Debug"
+                            title: "Drop Shadow & Debug"
                             icon: "contrast"
 
                             SliderRow {
-                                label: "Fresnel Factor"
-                                value: settingsWin._glassVal("refFresnelFactor", 18)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("refFresnelFactor")
-                                onValueEdited: v => GlassConfig.setParam("refFresnelFactor", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refFresnelFactor")
+                                label: "Shadow Opacity"
+                                value: settingsWin._glassVal("shadowOpacity", 0.22)
+                                minValue: 0; maxValue: 0.6; stepSize: 0.01; decimals: 2
+                                overridden: settingsWin._glassHasOverride("shadowOpacity")
+                                onValueEdited: v => GlassConfig.setParam("shadowOpacity", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowOpacity")
                             }
                             SliderRow {
-                                label: "Fresnel Range"
-                                value: settingsWin._glassVal("refFresnelRange", 32)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0
-                                overridden: settingsWin._glassHasOverride("refFresnelRange")
-                                onValueEdited: v => GlassConfig.setParam("refFresnelRange", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refFresnelRange")
+                                label: "Shadow Blur"
+                                value: settingsWin._glassVal("shadowBlur", 24)
+                                minValue: 2; maxValue: 64; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("shadowBlur")
+                                onValueEdited: v => GlassConfig.setParam("shadowBlur", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowBlur")
                             }
                             SliderRow {
-                                label: "Fresnel Hardness"
-                                value: settingsWin._glassVal("refFresnelHardness", 20)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("refFresnelHardness")
-                                onValueEdited: v => GlassConfig.setParam("refFresnelHardness", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "refFresnelHardness")
-                            }
-
-                            SliderRow {
-                                label: "Dark Edge Factor"
-                                value: settingsWin._glassVal("darkEdgeFactor", 18)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("darkEdgeFactor")
-                                onValueEdited: v => GlassConfig.setParam("darkEdgeFactor", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "darkEdgeFactor")
-                            }
-                            SliderRow {
-                                label: "Dark Edge Width"
-                                value: settingsWin._glassVal("darkEdgeWidth", 1.5)
-                                minValue: 0; maxValue: 10; stepSize: 0.1; decimals: 1; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("darkEdgeWidth")
-                                onValueEdited: v => GlassConfig.setParam("darkEdgeWidth", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "darkEdgeWidth")
-                            }
-                            SliderRow {
-                                label: "Dark Edge Range"
-                                value: settingsWin._glassVal("darkEdgeRange", 75)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("darkEdgeRange")
-                                onValueEdited: v => GlassConfig.setParam("darkEdgeRange", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "darkEdgeRange")
-                            }
-                            SliderRow {
-                                label: "Dark Edge Fade"
-                                value: settingsWin._glassVal("darkEdgeFade", 67)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("darkEdgeFade")
-                                onValueEdited: v => GlassConfig.setParam("darkEdgeFade", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "darkEdgeFade")
-                            }
-                            SliderRow {
-                                label: "Dark Edge Softness"
-                                value: settingsWin._glassVal("darkEdgeSoftness", 0.3)
-                                minValue: 0; maxValue: 5; stepSize: 0.1; decimals: 1; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("darkEdgeSoftness")
-                                onValueEdited: v => GlassConfig.setParam("darkEdgeSoftness", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "darkEdgeSoftness")
-                            }
-                            SliderRow {
-                                label: "Dark Edge Lighting Blend"
-                                value: settingsWin._glassVal("darkEdgeLighting", 25)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("darkEdgeLighting")
-                                onValueEdited: v => GlassConfig.setParam("darkEdgeLighting", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "darkEdgeLighting")
-                            }
-
-                            SliderRow {
-                                label: "Shadow Factor"
-                                value: settingsWin._glassVal("shadowFactor", 35)
-                                minValue: 0; maxValue: 100; stepSize: 1; decimals: 0; suffix: "%"
-                                overridden: settingsWin._glassHasOverride("shadowFactor")
-                                onValueEdited: v => GlassConfig.setParam("shadowFactor", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowFactor")
-                            }
-                            SliderRow {
-                                label: "Shadow Expand"
-                                value: settingsWin._glassVal("shadowExpand", 26)
-                                minValue: 2; maxValue: 100; stepSize: 1; decimals: 0; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("shadowExpand")
-                                onValueEdited: v => GlassConfig.setParam("shadowExpand", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowExpand")
-                            }
-                            SliderRow {
-                                label: "Shadow Offset X"
-                                value: settingsWin._glassShadowPos().x
-                                minValue: -60; maxValue: 60; stepSize: 1; decimals: 0; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("shadowPosition")
-                                onValueEdited: v => GlassConfig.setShadowPosParam("x", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowPosition")
-                            }
-                            SliderRow {
-                                label: "Shadow Offset Y (WebGL Y-up)"
-                                value: settingsWin._glassShadowPos().y
-                                minValue: -60; maxValue: 60; stepSize: 1; decimals: 0; suffix: " px"
-                                overridden: settingsWin._glassHasOverride("shadowPosition")
-                                onValueEdited: v => GlassConfig.setShadowPosParam("y", v, settingsWin.glassMode)
-                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowPosition")
+                                label: "Shadow Offset Y"
+                                value: settingsWin._glassVal("shadowOffsetY", 8)
+                                minValue: 0; maxValue: 32; stepSize: 1; decimals: 0; suffix: " px"
+                                overridden: settingsWin._glassHasOverride("shadowOffsetY")
+                                onValueEdited: v => GlassConfig.setParam("shadowOffsetY", v, settingsWin.glassMode)
+                                onResetOverride: GlassConfig.clearOverride(settingsWin.glassMode, "shadowOffsetY")
                             }
                             SliderRow {
                                 label: "Shader Debug Step (9 = Final)"
