@@ -208,6 +208,7 @@ PanelWindow {
 
         anchors.fill: parent
         active: isTarget || isRevealed || keepAlive
+        focus: isTarget
 
         onIsRevealedChanged: {
             if (isRevealed) {

@@ -101,8 +101,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, clock, tray, status) |
 | `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |
 | `quickshell/modules/OverlayHost.qml` | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml) | Always-mapped overlay host + shared `ScreencopyView` |
-| `quickshell/modules/SystemMenuPopover.qml` | [quickshell-modules.md](quickshell-modules.md#4-systemmenupopoverqml) | About card, shell actions, power row |
-| `quickshell/modules/ControlCenter.qml` | [quickshell-modules.md](quickshell-modules.md#5-controlcenterqml) | Quick toggles, sliders, mini media player |
+| `quickshell/modules/SystemMenuPopover.qml` | [quickshell-modules.md](quickshell-modules.md#4-systemmenupopoverqml) | About card & shell actions |
+| `quickshell/modules/ControlCenter.qml` | [quickshell-modules.md](quickshell-modules.md#5-controlcenterqml) | Account card (hover log out), quick toggles, sliders, mini media player, power row |
 | `quickshell/modules/CalendarNotifPopover.qml` | [quickshell-modules.md](quickshell-modules.md#6-calendarnotifpopoverqml) | Interactive monthly calendar popover |
 | `quickshell/modules/NotificationsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#14-notificationspopoverqml) | Standalone Notification Center & DND popover (below desktop bell button) |
 | `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |

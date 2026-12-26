@@ -218,7 +218,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `Super+V` | `[command]` | `qs -c material-glass ipc call shell toggleClipboard` |
 | `Super+W` | `[command]` | `qs -c material-glass ipc call shell toggleWidgets` |
 | `Super+N` | `[command]` | `qs -c material-glass ipc call shell toggleCalendar` |
-| `Super+C` | `[command]` | `qs -c material-glass ipc call shell toggleControlCenter` |
+| `Super` / `Super+C` | `[command]` | `qs -c material-glass ipc call shell toggleControlCenter` |
 | `Super+Enter` / `Super+T` | `[command]` | `kitty` |
 | `Super+E` | `[command]` | `env -u GTK_THEME nautilus` |
 | `Super+B` | `[command]` | `gtk-launch helium.desktop` |
@@ -241,7 +241,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 
 ## 4. `config/hyprlock.conf`
 
-Symlinked to `~/.config/hypr/hyprlock.conf`. Launched by `Super+L`, `ControlCenter.qml`, `SystemMenuPopover.qml`, or `SettingsPopover.qml` (Lock Screen tab, which also edits `general`, `background`, and `input-field` parameters).
+Symlinked to `~/.config/hypr/hyprlock.conf`. Launched by `Super+L`, `ControlCenter.qml`, or `SettingsPopover.qml` (Lock Screen tab, which also edits `general`, `background`, and `input-field` parameters).
 
 | Section | Key Settings |
 |---|---|

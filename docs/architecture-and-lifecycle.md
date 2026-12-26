@@ -115,7 +115,7 @@ qs -c material-glass ipc call shell <method> [args...]
 |---|---|---|---|
 | `toggleSpotlight` | `toggleSpotlight(): void` | `ShellState.togglePopover("spotlight")` | `Super+R` |
 | `toggleClipboard` | `toggleClipboard(): void` | `ShellState.togglePopover("clipboard")` | `Super+V` |
-| `toggleControlCenter` | `toggleControlCenter(): void` | `ShellState.togglePopover("control")` | `Super+C` |
+| `toggleControlCenter` | `toggleControlCenter(): void` | `ShellState.togglePopover("control")` | `Super` / `Super+C` |
 | `toggleCalendar` | `toggleCalendar(): void` | `ShellState.togglePopover("calendar")` | `Super+N`, bar clock |
 | `toggleNotifications` | `toggleNotifications(): void` | `ShellState.togglePopover("notifications")` | Manual IPC / desktop bell button |
 | `toggleSystemMenu` | `toggleSystemMenu(): void` | `ShellState.togglePopover("system")` | Manual IPC only (GUI trigger is top-bar logo) |
@@ -254,8 +254,8 @@ Ignored paths/patterns:
 | `playerctl` | `config/wayfire.ini` |
 | `nmcli` (NetworkManager) | `SystemService.qml` |
 | `bluetoothctl` (BlueZ) | `SystemService.qml` (fallback) |
-| `hyprlock` | `config/wayfire.ini`, `ControlCenter.qml`, `SystemMenuPopover.qml` |
-| `systemctl` (`suspend`, `reboot`), `wayland-logout` | `SystemMenuPopover.qml` |
+| `hyprlock` | `config/wayfire.ini`, `ControlCenter.qml` |
+| `systemctl` (`suspend`, `reboot`, `poweroff`), `wayland-logout` | `ControlCenter.qml` |
 | `kitty`, `nautilus`, `gtk-launch`, `gnome-control-center`, `wcm` | `config/wayfire.ini`, `ShellState.qml`, `Dock.qml`, `SpotlightOverlay.qml`, `ControlCenter.qml`, `SystemMenuPopover.qml` |
 | `agy` (`agy usage --json`, optional; resolved from `PATH` or `~/.local/bin/agy`) | `SystemService.qml` |
 | `cava` (optional; real-time PipeWire/PulseAudio spectrum visualizer) | `SystemService.qml` |

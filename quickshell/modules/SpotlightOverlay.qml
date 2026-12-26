@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
@@ -16,18 +17,45 @@ Item {
     property string query: ""
     property int selectedIndex: 0
 
+    function focusSearch() {
+        if (!spotWin.visible) return;
+        searchInput.forceActiveFocus();
+    }
+
+    function onOpened() {
+        query = "";
+        searchInput.text = "";
+        selectedIndex = 0;
+        focusSearch();
+        focusDelay.restart();
+    }
+
+    Component.onCompleted: {
+        if (visible) onOpened();
+    }
+
     onVisibleChanged: {
-        if (visible) {
-            query = "";
-            selectedIndex = 0;
-            focusDelay.restart();
+        if (visible) onOpened();
+    }
+
+    onRevealedChanged: {
+        if (revealed) focusSearch();
+    }
+
+    Connections {
+        target: spotWin.Window.window
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            if (spotWin.Window.window && spotWin.Window.window.active && spotWin.visible) {
+                spotWin.focusSearch();
+            }
         }
     }
 
     Timer {
         id: focusDelay
-        interval: 25
-        onTriggered: if (spotWin.visible) searchInput.forceActiveFocus()
+        interval: 16
+        onTriggered: spotWin.focusSearch()
     }
 
     // Safe inline calculator when query starts with '=' or looks like pure math
@@ -137,6 +165,7 @@ Item {
 
                 TextInput {
                     id: searchInput
+                    focus: true
                     Layout.fillWidth: true
                     height: 36
                     verticalAlignment: TextInput.AlignVCenter
@@ -183,7 +212,14 @@ Item {
                     width: 24; height: 24; radius: 12
                     color: Theme.glassTile
                     MaterialIcon { anchors.centerIn: parent; icon: "close"; size: 14; color: Theme.textSecondary }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: searchInput.text = "" }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            searchInput.text = "";
+                            searchInput.forceActiveFocus();
+                        }
+                    }
                 }
             }
 

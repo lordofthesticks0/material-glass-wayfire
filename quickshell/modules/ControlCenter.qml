@@ -13,6 +13,42 @@ Item {
 
     visible: ShellState.activePopover === "control" || card.opacity > 0.004
 
+    property bool logoutRevealed: false
+    property real dwellProgress: 0.0
+
+    function resetLogoutReveal() {
+        logoutRevealTimer.stop();
+        dwellAnim.stop();
+        dwellProgress = 0.0;
+        logoutRevealed = false;
+    }
+
+    onVisibleChanged: {
+        if (!visible) resetLogoutReveal();
+    }
+
+    Keys.onEscapePressed: ShellState.closePopovers()
+
+    Timer {
+        id: logoutRevealTimer
+        interval: 500
+        repeat: false
+        onTriggered: {
+            if (accountMouse.containsMouse && ccWin.visible) {
+                ccWin.logoutRevealed = true;
+            }
+        }
+    }
+
+    NumberAnimation {
+        id: dwellAnim
+        target: ccWin
+        property: "dwellProgress"
+        from: 0.0
+        to: 1.0
+        duration: logoutRevealTimer.interval
+    }
+
     GlassCard {
         id: card
         anchors.top: parent.top
@@ -38,7 +74,184 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 16
-            spacing: 12
+            spacing: 10
+
+            // ACCOUNT INFO CARD (GDM profile picture; hover dwell reveals Log Out)
+            Rectangle {
+                id: accountCard
+                Layout.fillWidth: true
+                implicitHeight: 58
+                radius: Theme.radiusMd
+                color: ccWin.logoutRevealed
+                    ? (accountMouse.pressed ? Theme.dangerHover : Theme.dangerSoft)
+                    : Theme.glassTile
+                border.width: 1
+                border.color: ccWin.logoutRevealed ? Theme.red : Theme.glassBorder
+
+                Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                // Default account profile view
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 11
+                    opacity: ccWin.logoutRevealed ? 0.0 : 1.0
+                    scale: ccWin.logoutRevealed ? 0.96 : 1.0
+
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    ClippingRectangle {
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        radius: 20
+                        color: Theme.accentSoft
+                        border.width: 1
+                        border.color: Theme.accentBorder
+
+                        Image {
+                            id: avatarImg
+                            anchors.fill: parent
+                            source: SystemService.avatarPath !== "" ? ("file://" + SystemService.avatarPath) : ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            smooth: true
+                            mipmap: true
+                            sourceSize: Qt.size(96, 96)
+                            visible: status === Image.Ready
+                        }
+
+                        MaterialIcon {
+                            anchors.centerIn: parent
+                            visible: avatarImg.status !== Image.Ready
+                            icon: "person"
+                            size: 20
+                            color: Theme.accent
+                        }
+                    }
+
+                    Column {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 1
+
+                        Text {
+                            text: SystemService.realName !== "" ? SystemService.realName : SystemService.userName
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+
+                        Text {
+                            text: SystemService.userName + "@" + SystemService.hostName
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: Theme.textSecondary
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+                    }
+
+                    MaterialIcon {
+                        icon: "logout"
+                        size: 16
+                        color: accountMouse.containsMouse ? Theme.textSecondary : Theme.textMuted
+                        opacity: accountMouse.containsMouse ? 0.85 : 0.45
+                        Layout.rightMargin: 4
+                        Behavior on opacity { NumberAnimation { duration: 140 } }
+                    }
+                }
+
+                // Hover-dwell revealed Log Out action
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 11
+                    opacity: ccWin.logoutRevealed ? 1.0 : 0.0
+                    scale: ccWin.logoutRevealed ? 1.0 : 0.96
+
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        radius: 20
+                        color: Theme.dangerSoft
+                        border.width: 1
+                        border.color: Theme.dangerBorder
+
+                        MaterialIcon {
+                            anchors.centerIn: parent
+                            icon: "logout"
+                            size: 20
+                            color: Theme.red
+                        }
+                    }
+
+                    Column {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 1
+
+                        Text {
+                            text: "Log Out"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                            color: Theme.red
+                        }
+
+                        Text {
+                            text: "Click to end session"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            color: Theme.textSecondary
+                        }
+                    }
+                }
+
+                // Subtle bottom dwell progress hairline while arming Log Out
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.radiusMd
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 1
+                    height: 2
+                    radius: 1
+                    width: Math.max(0, (accountCard.width - Theme.radiusMd * 2) * ccWin.dwellProgress)
+                    color: Theme.dangerBorder
+                    opacity: accountMouse.containsMouse && !ccWin.logoutRevealed && ccWin.dwellProgress > 0.02 ? 1.0 : 0.0
+
+                    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                }
+
+                MouseArea {
+                    id: accountMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: ccWin.logoutRevealed ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onContainsMouseChanged: {
+                        if (containsMouse) {
+                            ccWin.dwellProgress = 0.0;
+                            dwellAnim.restart();
+                            logoutRevealTimer.restart();
+                        } else {
+                            ccWin.resetLogoutReveal();
+                        }
+                    }
+                    onClicked: {
+                        if (ccWin.logoutRevealed) {
+                            ShellState.closePopovers();
+                            Quickshell.execDetached(["wayland-logout"]);
+                        }
+                    }
+                }
+            }
 
             // TOP UTILITY BAR (GNOME Quick Settings header)
             RowLayout {
@@ -80,8 +293,7 @@ Item {
                 Repeater {
                     model: [
                         { ic: "screenshot_region", act: "shot" },
-                        { ic: "settings", act: "settings" },
-                        { ic: "lock", act: "lock" }
+                        { ic: "settings", act: "settings" }
                     ]
 
                     Rectangle {
@@ -109,7 +321,6 @@ Item {
                                 ShellState.closePopovers();
                                 if (modelData.act === "shot") Quickshell.execDetached([ShellState.homeDir + "/.local/bin/wf-screenshot", "area"]);
                                 else if (modelData.act === "settings") Quickshell.execDetached(["gnome-control-center"]);
-                                else if (modelData.act === "lock") Quickshell.execDetached(["hyprlock"]);
                             }
                         }
                     }
@@ -528,6 +739,69 @@ Item {
                                         else p.togglePlaying();
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.glassBorder
+                Layout.topMargin: 2
+            }
+
+            // POWER ACTIONS ROW
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Repeater {
+                    model: [
+                        { label: "Lock", ic: "lock", cmd: ["hyprlock"], danger: false },
+                        { label: "Sleep", ic: "bedtime", cmd: ["systemctl", "suspend"], danger: false },
+                        { label: "Reboot", ic: "restart_alt", cmd: ["systemctl", "reboot"], danger: false },
+                        { label: "Shutdown", ic: "power_settings_new", cmd: ["systemctl", "poweroff"], danger: true }
+                    ]
+
+                    Rectangle {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        height: 46
+                        radius: Theme.radiusSm
+                        color: pwrM.containsMouse
+                            ? (modelData.danger ? Theme.dangerHover : Theme.glassTileHover)
+                            : Theme.glassTile
+                        border.width: 1
+                        border.color: pwrM.containsMouse && modelData.danger ? Theme.red : Theme.glassBorder
+
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            MaterialIcon {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                icon: modelData.ic
+                                size: 17
+                                color: modelData.danger ? Theme.red : Theme.textPrimary
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: modelData.label
+                                font.family: Theme.fontSans
+                                font.pixelSize: 10
+                                color: Theme.textSecondary
+                            }
+                        }
+
+                        MouseArea {
+                            id: pwrM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                ShellState.closePopovers();
+                                Quickshell.execDetached(modelData.cmd);
                             }
                         }
                     }

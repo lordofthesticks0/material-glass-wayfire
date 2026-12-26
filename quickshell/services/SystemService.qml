@@ -501,6 +501,8 @@ Singleton {
     property int cpuTemp: 0
     property string uptimeText: "0m"
     property string userName: Quickshell.env("USER") || "lordofthesticks"
+    property string realName: ""
+    property string avatarPath: ""
     property string hostName: "fedora"
     property string kernelVersion: ""
 
@@ -511,9 +513,23 @@ Singleton {
     Process {
         id: telemetryProc
         command: ["python3", "-u", "-c",
-            "import json, os, shutil, socket, platform, glob, time\n" +
+            "import json, os, pwd, re, shutil, socket, subprocess, platform, glob, time\n" +
             "host = socket.gethostname()\n" +
             "kern = platform.release()\n" +
+            "uid = os.getuid()\n" +
+            "pw = pwd.getpwuid(uid)\n" +
+            "uname = pw.pw_name\n" +
+            "rname = pw.pw_gecos.split(',')[0].strip() if pw.pw_gecos else ''\n" +
+            "avatar = ''\n" +
+            "try:\n" +
+            "  out = subprocess.check_output(['busctl', 'get-property', 'org.freedesktop.Accounts', f'/org/freedesktop/Accounts/User{uid}', 'org.freedesktop.Accounts.User', 'IconFile', 'RealName'], text=True, stderr=subprocess.DEVNULL, timeout=2)\n" +
+            "  vals = re.findall(r'^s\\s+\"(.*)\"$', out, re.M)\n" +
+            "  if len(vals) >= 1 and vals[0] and os.path.isfile(vals[0]) and os.access(vals[0], os.R_OK): avatar = vals[0]\n" +
+            "  if len(vals) >= 2 and vals[1]: rname = vals[1]\n" +
+            "except Exception: pass\n" +
+            "if not avatar:\n" +
+            "  for cand in (f'/var/lib/AccountsService/icons/{uname}', os.path.expanduser('~/.face'), os.path.expanduser('~/.face.icon')):\n" +
+            "    if os.path.isfile(cand) and os.access(cand, os.R_OK): avatar = cand; break\n" +
             "tz_paths = sorted(glob.glob('/sys/class/thermal/thermal_zone*/temp'))\n" +
             "tick = 0\n" +
             "du_u, du_d = 0.0, '0 / 0 GB'\n" +
@@ -544,7 +560,7 @@ Singleton {
             "    up_s = f'{h}h {m}m' if h > 0 else f'{m}m'\n" +
             "    payload = {'ct':cpu_total,'ci':cpu_idle,'ru':mu/mt,'rd':f'{mu/1048576:.1f} / {mt/1048576:.0f} GB','du':du_u,'dd':du_d,'temp':temp,'up':up_s}\n" +
             "    if tick == 0:\n" +
-            "      payload['host'] = host; payload['kern'] = kern\n" +
+            "      payload['host'] = host; payload['kern'] = kern; payload['user'] = uname; payload['realName'] = rname; payload['avatar'] = avatar\n" +
             "    print(json.dumps(payload), flush=True)\n" +
             "  except Exception: pass\n" +
             "  tick += 1\n" +
@@ -570,6 +586,9 @@ Singleton {
                     root.uptimeText = d.up || "0m";
                     if (d.host) root.hostName = d.host;
                     if (d.kern) root.kernelVersion = d.kern;
+                    if (d.user) root.userName = d.user;
+                    if (typeof d.realName === "string" && d.realName.length > 0) root.realName = d.realName;
+                    if (typeof d.avatar === "string" && d.avatar.length > 0) root.avatarPath = d.avatar;
                 } catch (e) {}
             }
         }

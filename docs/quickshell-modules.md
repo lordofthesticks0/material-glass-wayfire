@@ -20,7 +20,7 @@ Related docs:
 | `DesktopWidgets.qml` | `PanelWindow` | `Bottom` | `material-glass-widget` | Full screen (internal column margins `t=50, l=20, r=20` so global shadows never clip) | `Ignore` | `None` | `leftCol` + `rightCol` only (0x0 when hidden) | Global glass (`widgetSurface: true` fallback), static wallpaper | `Super+W`, Control Center, System Menu, Settings |
 | `OverlayHost.qml` | `PanelWindow` | `Overlay` | `material-glass-popover` | Full screen | `Ignore` | `Exclusive` (`spotlight`, `clipboard`), `OnDemand` (other modal), `None` | Full (modal), `358px` right strip (revealed toasts only), else `0x0` | Shared live `ScreencopyView` | Always mapped (`visible: true`) |
 | `SystemMenuPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-left (`t=44, l=12`), `w=274` | — | (via host) | (via host) | Global glass (`elevated: true` fallback) | Bar logo / `toggleSystemMenu` |
-| `ControlCenter.qml` | Inside `OverlayHost` | (Overlay) | — | Top-right (`t=44, r=12`), `w=348` | — | (via host) | (via host) | Global glass (`elevated: true` fallback) | Bar status pill / `Super+C` |
+| `ControlCenter.qml` | Inside `OverlayHost` | (Overlay) | — | Top-right (`t=44, r=12`), `w=348` | — | (via host) | (via host) | Global glass (`elevated: true` fallback) | Bar status pill / `Super` / `Super+C` |
 | `CalendarNotifPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=44`), `w=306` | — | (via host) | (via host) | Global glass (`elevated: true` fallback) | Bar clock / `Super+N` |
 | `NotificationsPopover.qml` | Inside `OverlayHost` | (Overlay) | — | Left below desktop bell (`t=274, l=20`), `w=340, h<=410` | — | `OnDemand` (via host) | (via host) | Global glass (`elevated: true` fallback) | Desktop bell button / `toggleNotifications` |
 | `SpotlightOverlay.qml` | Inside `OverlayHost` | (Overlay) | — | Top-center (`t=14% height`), `w=580` | — | `Exclusive` (via host) | (via host) | Global glass (`elevated: true` fallback) + `0.30` dim scrim | `Super+R`, dock icon |
@@ -103,16 +103,16 @@ Bottom-edge floating Liquid Glass dock (`implicitHeight: 112`, `implicitWidth: m
 ## 4. `SystemMenuPopover.qml`
 
 Top-left popover (`w: 274`, `t: Theme.barHeight + 10`, `l: 12`, `transformOrigin: TopLeft`).
-- **About card (`h: 62`):** Adaptive vector `FedoraLogo` (`size: 26`), `"Fedora 44"`, and `userName@hostName` (no compositor label, uptime, or RAM). Hovering over the card for `500ms` (`logoutRevealTimer` + synced bottom dwell progress hairline `dwellAnim`) crossfades the card into a danger-red `"Log Out"` / `"Click to end session"` action (`logout` icon) that executes `wayland-logout` when clicked (clicking before reveal is a no-op; leaving hover or closing the popover resets via `resetLogoutReveal()`).
+- **About card (`h: 62`):** Adaptive vector `FedoraLogo` (`size: 26`), `"Fedora 44"`, and `userName@hostName`.
 - **Menu actions (6):** Mission Control (`Super+A`), Window Spread (`Super+S`), Toggle Widgets (`Super+W`), Wayfire Config Manager (`wcm`), System Settings (`gnome-control-center`), Reload Shell (`Quickshell.reload(false)`).
-- **Power row (4):** Lock (`hyprlock`), Sleep (`systemctl suspend`), Reboot (`systemctl reboot`), Shutdown (`power_settings_new`, `systemctl poweroff`, danger red accent).
 
 ---
 
 ## 5. `ControlCenter.qml`
 
-Top-right popover (`w: 348`, `t: Theme.barHeight + 10`, `r: 12`, `transformOrigin: TopRight`).
-- **Header:** Battery pill (`percent% · Charging` or `· X.XW` when `> 0.5W`) + 3 circular icon buttons: Screenshot (`wf-screenshot area`), Settings (`gnome-control-center`), Lock (`hyprlock`).
+Top-right popover (`w: 348`, `t: Theme.barHeight + 10`, `r: 12`, `transformOrigin: TopRight`). Triggered by the top-bar status pill, tapping `Super`, or `Super+C`.
+- **Account Info Card (`h: 58`):** Circular `40x40` `ClippingRectangle` displaying the user's GDM profile picture (`SystemService.avatarPath` from AccountsService, fallback `person` icon), display name (`SystemService.realName || SystemService.userName`), `userName@hostName`, and subtle right-side `logout` hint icon. Hovering over the card for `500ms` (`logoutRevealTimer` + synced bottom dwell progress hairline `dwellAnim`) crossfades the card into a danger-red `"Log Out"` / `"Click to end session"` action (`logout` icon) that executes `wayland-logout` when clicked (clicking before reveal is a no-op; leaving hover or closing the popover resets via `resetLogoutReveal()`).
+- **Utility Bar:** Battery pill (`percent% · Charging` or `· X.XW` when `> 0.5W`) + 2 circular icon buttons: Screenshot (`wf-screenshot area`) and Settings (`gnome-control-center`).
 - **2x2 Quick Toggle Grid:**
   1. Wi-Fi / Ethernet (`SystemService.toggleWifi()`)
   2. Bluetooth (`SystemService.toggleBluetooth()`, shows connected device name)
@@ -124,6 +124,7 @@ Top-right popover (`w: 348`, `t: Theme.barHeight + 10`, `r: 12`, `transformOrigi
   - Sound: `0.0..1.0` (`SystemService.setVolume`, icon click `toggleMute`). Note: keybinds allow up to `1.25` via `wpctl`, slider caps at `1.0`.
   - Display (hidden if `!hasBacklight`): `0.05..1.0` (`SystemService.setBrightness`, amber fill).
 - **Now Playing Mini Card (`visible: hasActiveMedia`):** `46x46` rounded album art (or `music_note`), title/artist, prev / play-pause / next buttons.
+- **Power Actions Row (4):** Lock (`hyprlock`), Sleep (`systemctl suspend`), Reboot (`systemctl reboot`), Shutdown (`power_settings_new`, `systemctl poweroff`, danger red accent).
 
 ---
 
@@ -139,7 +140,7 @@ Top-center interactive calendar popover (`w: 306`, `t: Theme.barHeight + 10`, `t
 ## 7. `SpotlightOverlay.qml`
 
 Centered launcher modal (`w: 580`, `topMargin: 14% * height`, `radius: 22`, `transformOrigin: Top`) over a `30%` dark dim scrim. Requests `WlrKeyboardFocus.Exclusive` via `OverlayHost`.
-- Opening clears `query = ""`, resets `selectedIndex = 0`, and focuses `searchInput` after `25ms` `focusDelay`.
+- Opening (`Component.onCompleted` and `onVisibleChanged`) clears `query` / `searchInput.text`, resets `selectedIndex = 0`, and immediately focuses `searchInput` (`focus: true` + `forceActiveFocus()` on open, `onRevealedChanged`, `Window.activeChanged`, and `16ms` `focusDelay` fallback) so typing starts inside the search box immediately after `Super+R`.
 - **Keyboard shortcuts:** `Escape` closes; `Enter`/`Return` launches selected (or copies calc result); `Up`/`Down` wraps selection.
 - **Inline Calculator (`calcResult`):** Activates for queries of length `>= 2` starting with `=` or matching pure arithmetic `/^[0-9+\-*/().%\s^]+$/` containing an operator. Replaces `^` with `**`, evaluates via `Function('"use strict"; return (...)')()`, rounds non-integers to 6 decimals. Pressing Enter copies result via `wl-copy`.
 - **Empty-query Quick Chips:** Mission Control (`expo`), Window Spread (`scale`), Screenshot (`wf-screenshot area`), Wayfire Settings (`wcm`).

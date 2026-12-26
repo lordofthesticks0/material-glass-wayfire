@@ -12,40 +12,6 @@ Item {
 
     visible: ShellState.activePopover === "system" || card.opacity > 0.004
 
-    property bool logoutRevealed: false
-    property real dwellProgress: 0.0
-
-    function resetLogoutReveal() {
-        logoutRevealTimer.stop();
-        dwellAnim.stop();
-        dwellProgress = 0.0;
-        logoutRevealed = false;
-    }
-
-    onVisibleChanged: {
-        if (!visible) resetLogoutReveal();
-    }
-
-    Timer {
-        id: logoutRevealTimer
-        interval: 500
-        repeat: false
-        onTriggered: {
-            if (aboutMouse.containsMouse && sysMenuWin.visible) {
-                sysMenuWin.logoutRevealed = true;
-            }
-        }
-    }
-
-    NumberAnimation {
-        id: dwellAnim
-        target: sysMenuWin
-        property: "dwellProgress"
-        from: 0.0
-        to: 1.0
-        duration: logoutRevealTimer.interval
-    }
-
     GlassCard {
         id: card
         anchors.top: parent.top
@@ -72,31 +38,20 @@ Item {
             anchors.margins: 12
             spacing: 6
 
-            // ABOUT THIS MACHINE CARD (hover dwell reveals Log Out)
+            // ABOUT THIS MACHINE CARD
             Rectangle {
                 id: aboutCard
                 Layout.fillWidth: true
                 implicitHeight: 62
                 radius: Theme.radiusMd
-                color: sysMenuWin.logoutRevealed
-                    ? (aboutMouse.pressed ? Theme.dangerHover : Theme.dangerSoft)
-                    : Theme.glassTile
+                color: Theme.glassTile
                 border.width: 1
-                border.color: sysMenuWin.logoutRevealed ? Theme.red : Theme.glassBorder
+                border.color: Theme.glassBorder
 
-                Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-
-                // Default machine info view
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 11
                     spacing: 10
-                    opacity: sysMenuWin.logoutRevealed ? 0.0 : 1.0
-                    scale: sysMenuWin.logoutRevealed ? 0.96 : 1.0
-
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
                     Rectangle {
                         Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 12
@@ -122,83 +77,6 @@ Item {
                             font.family: Theme.fontMono; font.pixelSize: 10
                             color: Theme.textSecondary
                             elide: Text.ElideRight; width: parent.width
-                        }
-                    }
-                }
-
-                // Hover-dwell revealed Log Out action
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 11
-                    spacing: 10
-                    opacity: sysMenuWin.logoutRevealed ? 1.0 : 0.0
-                    scale: sysMenuWin.logoutRevealed ? 1.0 : 0.96
-
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-
-                    Rectangle {
-                        Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 12
-                        color: Theme.dangerSoft
-                        border.width: 1; border.color: Theme.dangerBorder
-                        MaterialIcon {
-                            anchors.centerIn: parent
-                            icon: "logout"
-                            size: 20
-                            color: Theme.red
-                        }
-                    }
-
-                    Column {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignVCenter
-                        spacing: 2
-                        Text {
-                            text: "Log Out"
-                            font.family: Theme.fontSans; font.pixelSize: 13; font.weight: Font.Bold
-                            color: Theme.red
-                        }
-                        Text {
-                            text: "Click to end session"
-                            font.family: Theme.fontSans; font.pixelSize: 10
-                            color: Theme.textSecondary
-                        }
-                    }
-                }
-
-                // Subtle bottom dwell progress hairline while arming Log Out
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.leftMargin: Theme.radiusMd
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 1
-                    height: 2
-                    radius: 1
-                    width: Math.max(0, (aboutCard.width - Theme.radiusMd * 2) * sysMenuWin.dwellProgress)
-                    color: Theme.dangerBorder
-                    opacity: aboutMouse.containsMouse && !sysMenuWin.logoutRevealed && sysMenuWin.dwellProgress > 0.02 ? 1.0 : 0.0
-
-                    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                }
-
-                MouseArea {
-                    id: aboutMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: sysMenuWin.logoutRevealed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onContainsMouseChanged: {
-                        if (containsMouse) {
-                            sysMenuWin.dwellProgress = 0.0;
-                            dwellAnim.restart();
-                            logoutRevealTimer.restart();
-                        } else {
-                            sysMenuWin.resetLogoutReveal();
-                        }
-                    }
-                    onClicked: {
-                        if (sysMenuWin.logoutRevealed) {
-                            ShellState.closePopovers();
-                            Quickshell.execDetached(["wayland-logout"]);
                         }
                     }
                 }
@@ -259,69 +137,6 @@ Item {
                             else if (modelData.act === "wcm") Quickshell.execDetached(["wcm"]);
                             else if (modelData.act === "settings") Quickshell.execDetached(["gnome-control-center"]);
                             else if (modelData.act === "reload") Quickshell.reload(false);
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: Theme.glassBorder
-                Layout.topMargin: 2
-                Layout.bottomMargin: 2
-            }
-
-            // POWER ACTIONS ROW
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-
-                Repeater {
-                    model: [
-                        { label: "Lock", ic: "lock", cmd: ["hyprlock"], danger: false },
-                        { label: "Sleep", ic: "bedtime", cmd: ["systemctl", "suspend"], danger: false },
-                        { label: "Reboot", ic: "restart_alt", cmd: ["systemctl", "reboot"], danger: false },
-                        { label: "Shutdown", ic: "power_settings_new", cmd: ["systemctl", "poweroff"], danger: true }
-                    ]
-
-                    Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        height: 46
-                        radius: Theme.radiusSm
-                        color: pwrM.containsMouse
-                            ? (modelData.danger ? Theme.dangerHover : Theme.glassTileHover)
-                            : Theme.glassTile
-                        border.width: 1
-                        border.color: pwrM.containsMouse && modelData.danger ? Theme.red : Theme.glassBorder
-
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 2
-                            MaterialIcon {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                icon: modelData.ic
-                                size: 17
-                                color: modelData.danger ? Theme.red : Theme.textPrimary
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.label
-                                font.family: Theme.fontSans; font.pixelSize: 10
-                                color: Theme.textSecondary
-                            }
-                        }
-
-                        MouseArea {
-                            id: pwrM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                ShellState.closePopovers();
-                                Quickshell.execDetached(modelData.cmd);
-                            }
                         }
                     }
                 }
