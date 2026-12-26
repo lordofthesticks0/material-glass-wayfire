@@ -1,10 +1,15 @@
 *.bak*
 *.log
 *.swp
+*.tmp
 *~
 .DS_Store
 __pycache__/
+*.pyc
 decor/.deps/
-decor/build/
-decor/*.so
+build/
+*.so
+*.o
+.cache/
+compile_commands.json
 message-board/

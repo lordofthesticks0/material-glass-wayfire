@@ -216,11 +216,10 @@ Runs `systemctl --user daemon-reload || true` after symlinking when `systemctl` 
 ## 6. `.gitignore`
 
 Ignored paths/patterns:
-- `*.bak*`, `*.log`, `*.swp`, `*~`, `.DS_Store`
-- `__pycache__/`
-- `decor/.deps/`
-- `decor/build/`
-- `decor/*.so`
+- `*.bak*`, `*.log`, `*.swp`, `*.tmp`, `*~`, `.DS_Store`
+- `__pycache__/`, `*.pyc`
+- `decor/.deps/`, `build/`, `*.so`, `*.o`
+- `.cache/`, `compile_commands.json`
 - `message-board/`
 
 ---

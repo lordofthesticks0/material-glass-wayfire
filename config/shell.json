@@ -17,13 +17,13 @@
   },
   "workspaces": {
     "dynamic": true,
-    "minCount": 3,
+    "minCount": 2,
     "maxCount": 9
   },
   "theme": {
-    "mode": "dark",
+    "mode": "light",
     "autoSchedule": {
-      "enabled": false,
+      "enabled": true,
       "lightStart": "07:00",
       "darkStart": "17:00"
     },

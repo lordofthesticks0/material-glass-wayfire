@@ -1,24 +1,24 @@
 {
   "_info": "Liquid Glass parameters modeled on https://github.com/bilalgursen/liquid-glass (hot-reloads live on save). Independent Dark (top-level) and Light ('light' block) global profiles.",
   "surface": {
-    "style": "hybrid",
+    "style": "liquid",
     "squircleSmoothing": 100,
-    "tintAmount": 0.5
+    "tintAmount": 0.48
   },
   "material": {
-    "bezelWidth": 20,
-    "refraction": 1.0,
-    "dispersion": 0.16,
-    "blurRadius": 10,
+    "bezelWidth": 22,
+    "refraction": 0.8,
+    "dispersion": 0.28,
+    "blurRadius": 3,
     "frostGamma": 0.8,
-    "saturation": 1.3,
+    "saturation": 0.5,
     "tint": {
       "r": 24,
       "g": 28,
       "b": 38,
-      "a": 0.14
+      "a": 0.17
     },
-    "adaptiveScrim": 0.12
+    "adaptiveScrim": 0.51
   },
   "tone": {
     "lift": 0.118,
@@ -29,15 +29,15 @@
     "shine": 0.41,
     "sheen": 0.085,
     "hairline": 0.44,
-    "hairlineCap": 0.0,
+    "hairlineCap": 0,
     "rimIntensity": 0.55,
     "innerShading": 0.1,
     "topReflection": 0.28,
-    "fresnel": 0.04,
+    "fresnel": 0.03,
     "caustic": 0.08,
     "bezelShine": 0.18,
     "accentRim": 0.16,
-    "pointerFollow": 1.0,
+    "pointerFollow": 1,
     "timeOfDay": {
       "enabled": true,
       "overrideHour": -1,
@@ -49,16 +49,16 @@
   },
   "mirror": {
     "enabled": true,
-    "line": 1.0,
+    "line": 1,
     "band": 0.7,
     "reach": 56,
     "gain": 1.8
   },
   "motion": {
     "bouncy": true,
-    "bounceIntensity": 1.0,
+    "bounceIntensity": 1,
     "pressGlow": true,
-    "pressGlowStrength": 1.0,
+    "pressGlowStrength": 1,
     "pressLightStrength": 0.18,
     "pullEnabled": true
   },
@@ -71,21 +71,24 @@
     "step": 9
   },
   "light": {
+    "surface": {
+      "style": "frosted"
+    },
     "material": {
+      "dispersion": 0.4,
+      "blurRadius": 2,
       "frostGamma": 1.4,
       "saturation": 1.2,
-      "blurRadius": 10,
-      "dispersion": 0.12,
       "tint": {
         "r": 255,
         "g": 255,
         "b": 255,
         "a": 0.08
       },
-      "adaptiveScrim": 0.14
+      "adaptiveScrim": 0.34
     },
     "tone": {
-      "lift": 0.502,
+      "lift": 0.39,
       "gain": 0.55,
       "curve": 0.06
     },
