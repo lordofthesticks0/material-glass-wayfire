@@ -439,7 +439,7 @@ class overview_output_t
                 static_cast<double>(g.height)
             };
 
-            card->alpha.snap(card->minimized ? 0.80 : 1.0);
+            card->alpha.snap(1.0);
             card->hover_scale.snap(1.0);
             card->close_hover_scale.snap(1.0);
             card->drag_scale.snap(1.0);
@@ -1206,7 +1206,7 @@ class overview_output_t
                         if (lv && lv->is_mapped())
                         {
                             c->closing = false;
-                            c->alpha.set_target(c->minimized ? 0.80 : 1.0);
+                            c->alpha.set_target(1.0);
                             c->drag_scale.set_target(1.0);
                             recompute_all_layouts(false);
                             ++it;
@@ -1388,10 +1388,6 @@ class overview_output_t
         {
             title = v->get_title();
             if (title.empty()) title = v->get_app_id();
-        }
-        if (c.minimized && !title.empty())
-        {
-            title = "[Minimized] " + title;
         }
         int max_label_w = std::clamp(static_cast<int>(r.w * 0.92), 80, 380);
         ensure_pill_label(c.title_label, title, 12, max_label_w, is_hov);
