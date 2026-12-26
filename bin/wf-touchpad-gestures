@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight 3-finger touchpad swipe-up daemon for Wayfire (calls wf-ipc scale-all).
+"""Lightweight 3-finger touchpad swipe-up daemon for Wayfire (calls mg-overview/toggle).
 
 Requires read access to /dev/input/event* (user in the `input` group):
     sudo usermod -aG input "$USER"   # then log out & back in
@@ -24,6 +24,7 @@ COOLDOWN_SEC = 0.45
 #   event4  GESTURE_SWIPE_UPDATE  +12.345s  3  0.00/-2.10 ( 0.00/-3.00 unaccelerated)
 UPDATE_RE = re.compile(r"\b(\d+)\s+(-?[\d.]+)\s*/\s*(-?[\d.]+)\s*\(")
 
+_OVERVIEW_FRAME = None
 _SCALE_ALL_FRAME = None
 _CACHED_SOCK_PATH = None
 
@@ -48,9 +49,12 @@ def _find_wayfire_socket():
     return None
 
 
-def trigger_scale_all():
-    """Send Wayfire IPC `scale/toggle_all` directly over the UNIX socket (zero subprocess forks)."""
-    global _SCALE_ALL_FRAME, _CACHED_SOCK_PATH
+def trigger_overview():
+    """Send Wayfire IPC `mg-overview/toggle` directly over the UNIX socket (with fallback to `scale/toggle_all`)."""
+    global _OVERVIEW_FRAME, _SCALE_ALL_FRAME, _CACHED_SOCK_PATH
+    if _OVERVIEW_FRAME is None:
+        raw = json.dumps({"method": "mg-overview/toggle", "data": {}}).encode("utf-8")
+        _OVERVIEW_FRAME = struct.pack("<I", len(raw)) + raw
     if _SCALE_ALL_FRAME is None:
         raw = json.dumps({"method": "scale/toggle_all", "data": {}}).encode("utf-8")
         _SCALE_ALL_FRAME = struct.pack("<I", len(raw)) + raw
@@ -61,12 +65,20 @@ def trigger_scale_all():
     try:
         s.settimeout(1.0)
         s.connect(sock_path)
-        s.sendall(_SCALE_ALL_FRAME)
+        s.sendall(_OVERVIEW_FRAME)
         hdr = s.recv(4)
+        body = b""
         if len(hdr) == 4:
             (length,) = struct.unpack("<I", hdr)
             if 0 < length <= 65536:
-                s.recv(length)
+                body = s.recv(length)
+        if b'"error"' in body:
+            s.sendall(_SCALE_ALL_FRAME)
+            hdr = s.recv(4)
+            if len(hdr) == 4:
+                (length,) = struct.unpack("<I", hdr)
+                if 0 < length <= 65536:
+                    s.recv(length)
     except OSError:
         _CACHED_SOCK_PATH = None
     finally:
@@ -126,9 +138,9 @@ def main():
                     ):
                         fired = True
                         last_fire = now
-                        trigger_scale_all()
+                        trigger_overview()
                         sys.stdout.write(
-                            f"[wf-touchpad-gestures] triggered scale-all (dx={acc_x:.1f}, dy={acc_y:.1f})\n"
+                            f"[wf-touchpad-gestures] triggered overview (dx={acc_x:.1f}, dy={acc_y:.1f})\n"
                         )
                         sys.stdout.flush()
                 elif "GESTURE_SWIPE_END" in line:

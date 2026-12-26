@@ -166,7 +166,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 - `background = \#0a0c12ee`, `duration = 260ms sigmoid`, `offset = 16`, `keyboard_interaction = true`, `inactive_brightness = 0.72`, `transition_length = 220`
 
 ### `[scale]` & `[scale-title-filter]`
-- `toggle = <super> KEY_S`, `toggle_all = <super> KEY_GRAVE | swipe up 3`
+- `toggle = <super> KEY_S`, `toggle_all = none` (replaced by custom `mg-overview` plugin bound via `[command] binding_overview`)
 - `duration = 260ms sigmoid`, `spacing = 44`, `outer_margin = 48`
 - `inactive_alpha = 0.85`, `minimized_alpha = 0.55`, `include_minimized = true`, `middle_click_close = true`
 - `title_overlay = all`, `title_font_size = 14`, `title_position = center`, `bg_color = \#0b0d14cc`, `text_color = \#f5f7faff`
@@ -195,7 +195,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `Ctrl+Alt+Backspace` | `[core]` | Exit Wayfire |
 | `Super+A` / `Super+Tab` | `[expo]` | Toggle Mission Control workspace overview |
 | `Super+S` | `[scale]` | Toggle window spread (current workspace) |
-| `Super+\`` / `3-finger swipe up` | `[scale]` + `wf-touchpad-gestures` | Toggle all-workspace window spread |
+| `Super+\`` / `3-finger swipe up` | `[command]` + `wf-touchpad-gestures` | Toggle custom Material Glass workspace overview (`mg-overview/toggle`, rounded cards, bouncy springs, workspace drag-and-drop & close buttons) |
 | `3-finger swipe L/R` | `[vswipe]` | Smooth horizontal workspace swipe |
 | `Super+Alt+Left/Right` / `Ctrl+Alt+Left/Right` | `[vswitch]` | Switch workspace left/right |
 | `Super+Shift+Left/Right` / `Ctrl+Alt+Shift+Left/Right` | `[vswitch]` | Move window to workspace left/right |

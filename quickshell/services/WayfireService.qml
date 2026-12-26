@@ -143,6 +143,11 @@ Singleton {
         _sendCmd("expo", ["expo"]);
     }
 
+    function toggleOverview() {
+        ShellState.closePopovers();
+        _sendCmd("overview", ["overview"]);
+    }
+
     function toggleScale() {
         ShellState.closePopovers();
         _sendCmd("scale", ["scale"]);

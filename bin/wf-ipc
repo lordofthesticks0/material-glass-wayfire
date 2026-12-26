@@ -158,6 +158,17 @@ def dispatch_command(client, parts):
         return query_state(client), True
     if cmd == "expo":
         return client.send("expo/toggle", {}), False
+    if cmd == "overview":
+        res = client.send("mg-overview/toggle", {})
+        if isinstance(res, dict) and "error" in res:
+            return client.send("scale/toggle_all", {}), False
+        return res, False
+    if cmd == "overview-open":
+        return client.send("mg-overview/open", {}), False
+    if cmd == "overview-close":
+        return client.send("mg-overview/close", {}), False
+    if cmd == "overview-status":
+        return client.send("mg-overview/status", {}), False
     if cmd == "scale":
         return client.send("scale/toggle", {}), False
     if cmd == "scale-all":
@@ -176,7 +187,7 @@ def dispatch_command(client, parts):
 def main():
     args = sys.argv[1:]
     if not args:
-        print("usage: wf-ipc <state|watch|ws|vwidth|expo|scale|scale-all|focus|close|set-opt>", file=sys.stderr)
+        print("usage: wf-ipc <state|watch|ws|vwidth|expo|overview|scale|scale-all|focus|close|set-opt>", file=sys.stderr)
         sys.exit(2)
 
     sock_path = find_socket()
@@ -263,7 +274,7 @@ def main():
                     if payload != last_emitted:
                         last_emitted = payload
                         print(payload, flush=True)
-        elif cmd in ("ws", "vwidth", "expo", "scale", "scale-all", "focus", "close", "set-opt"):
+        elif cmd in ("ws", "vwidth", "expo", "overview", "overview-open", "overview-close", "overview-status", "scale", "scale-all", "focus", "close", "set-opt"):
             c = WayfireClient(sock_path)
             res, _ = dispatch_command(c, args)
             print(json.dumps(res), flush=True)

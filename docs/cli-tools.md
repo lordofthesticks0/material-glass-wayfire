@@ -36,6 +36,8 @@ Related docs:
 | `wf-ipc ws <x> [y=0]` | Queries focused output ID, then `vswitch/set-workspace` `{"x": x, "y": y, "output-id": out_id}` | Raw Wayfire JSON reply | `0`, `1` on missing socket/error |
 | `wf-ipc vwidth <n>` | Clamps `n` to `1..12`, calls `wayfire/set-config-options` `{"core/vwidth": str(n)}` | Updated JSON state snapshot (flushed) | `0`, `1` |
 | `wf-ipc expo` | `expo/toggle` `{}` | Raw Wayfire JSON reply | `0`, `1` |
+| `wf-ipc overview` | `mg-overview/toggle` `{}` (falls back to `scale/toggle_all` if plugin unavailable) | Raw Wayfire JSON reply | `0`, `1` |
+| `wf-ipc overview-open` / `overview-close` / `overview-status` | `mg-overview/{open,close,status}` `{}` | Raw Wayfire JSON reply | `0`, `1` |
 | `wf-ipc scale` | `scale/toggle` `{}` | Raw Wayfire JSON reply | `0`, `1` |
 | `wf-ipc scale-all` | `scale/toggle_all` `{}` | Raw Wayfire JSON reply | `0`, `1` |
 | `wf-ipc focus <id>` | `window-rules/focus-view` `{"id": int(id)}` | Raw Wayfire JSON reply | `0`, `1` |
@@ -155,7 +157,7 @@ Spawns `libinput debug-events` attached to a `pty.openpty()` slave FD so `libinp
 
 ### Gesture State Machine
 - `GESTURE_SWIPE_BEGIN`: resets `acc_x = 0`, `acc_y = 0`, `last_fingers = 0`, `fired = False`.
-- `GESTURE_SWIPE_UPDATE`: ignores if regex fails, `fingers != 3`, or `fired == True`. Accumulates `dx`, `dy`. When `acc_y <= -18.0`, `abs(acc_y) > abs(acc_x) * 1.35`, and cooldown elapsed -> sets `fired = True`, updates `last_fire`, sends a pre-encoded `scale/toggle_all` frame directly over the cached Wayfire `AF_UNIX` socket in-process (zero subprocess forks; re-discovers socket on error), logs trigger to stdout.
+- `GESTURE_SWIPE_UPDATE`: ignores if regex fails, `fingers != 3`, or `fired == True`. Accumulates `dx`, `dy`. When `acc_y <= -18.0`, `abs(acc_y) > abs(acc_x) * 1.35`, and cooldown elapsed -> sets `fired = True`, updates `last_fire`, sends a pre-encoded `mg-overview/toggle` frame directly over the cached Wayfire `AF_UNIX` socket in-process (zero subprocess forks; falls back to `scale/toggle_all` if the plugin returns an error; re-discovers socket on error), logs trigger to stdout.
 - `GESTURE_SWIPE_END`: logs non-trigger summary if `last_fingers == 3 and not fired`, then resets state.
 - Exits `1` if `libinput` is missing; otherwise terminates child on `KeyboardInterrupt`/`OSError` and returns `proc.wait()`.
 

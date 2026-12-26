@@ -40,6 +40,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `install.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#4-installation-script-installsh) | Builds shader/decor, symlinks configs/scripts |
 | `scripts/build-shaders.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-shaderssh) | Compiles `liquid_glass.frag` via `qsb-qt6` |
 | `scripts/build-decor.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-decorsh) | Builds & installs `libmaterial-glass-decor.so` |
+| `scripts/build-overview.sh` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md#1-build--installation) | Builds & installs `libmg-overview.so` |
 | `session/material-glass.desktop` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glassdesktop) | GDM Wayland session entry |
 | `session/material-glass-session` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#sessionmaterial-glass-session) | Env vars, D-Bus, keyring, `exec wayfire` |
 | `config/wayfire.ini` | [config-and-state.md](config-and-state.md#3-configwayfireini) | Wayfire plugins, rules, autostart, keybinds |
@@ -62,6 +63,11 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `decor/deco-button.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-buttonhpp--decordeco-buttoncpp-animated-window-buttons) | Animated hover/press window buttons |
 | `decor/deco-theme.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Theme renderer header & option wrappers |
 | `decor/deco-theme.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Cairo titlebar, borders, Pango text, 2x buttons |
+| `overview/overview.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Custom Wayfire workspace overview plugin (`mg-overview`) |
+| `overview/spring.hpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Analytical damped spring physics for overview animations |
+| `overview/shader.hpp`, `overview/shader.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | GLES SDF rounded-window, glass panel & backdrop blur shaders |
+| `overview/layout.hpp`, `overview/layout.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Top workspace strip & per-workspace window spread layout |
+| `overview/theme.hpp`, `overview/theme.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Material 3 `theme.json` reader & Cairo/Pango pills/close icons |
 | `quickshell/shell.qml` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#3-quickshell-root-quickshellshellqml) | `ShellRoot`, per-monitor mounting, `IpcHandler` |
 | `quickshell/shaders/liquid_glass.frag` | [liquid-glass-pipeline.md](liquid-glass-pipeline.md) | GLSL 440 Liquid Glass fragment shader |
 | `quickshell/shaders/liquid_glass.frag.qsb` | [liquid-glass-pipeline.md](liquid-glass-pipeline.md) | Compiled Qt 6 shader bundle (tracked) |
@@ -104,6 +110,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `decor/.deps/` — auto-fetched Fedora dev RPM headers (`wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel`)
 - `decor/build/`, `decor/*.so` — local build outputs
 - `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so` — installed Wayfire SSD plugin
+- `~/.local/share/wayfire/plugins/libmg-overview.so` — installed Wayfire workspace overview plugin
 - `bin/__pycache__/` — Python bytecode cache
 
 ---
@@ -118,7 +125,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | Add/modify a keybind or Wayfire plugin setting | [config-and-state.md](config-and-state.md#3-configwayfireini) |
 | Add a Quickshell IPC method (`qs -c material-glass ipc call shell ...`) | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#quickshell-ipchandler-target-shell) |
 | Debug Wayfire socket / dynamic workspaces / `wf-ipc` | [cli-tools.md](cli-tools.md#1-binwf-ipc), [quickshell-services.md](quickshell-services.md#5-wayfireservice-quickshellserviceswayfireserviceqml) |
-| Debug 3-finger swipe up overview gesture | [cli-tools.md](cli-tools.md#4-binwf-touchpad-gestures) |
+| Debug 3-finger swipe up overview gesture | [cli-tools.md](cli-tools.md#4-binwf-touchpad-gestures), [wayfire-overview-plugin.md](wayfire-overview-plugin.md) |
 | Change default pinned apps or persisted shell preferences | [quickshell-services.md](quickshell-services.md#2-shellstate-quickshellservicesshellstateqml), [config-and-state.md](config-and-state.md#5-runtime-state-localstatematerial-glass) |
 | Change wallpaper loading, `swaybg` swap, or Material 3 dynamic theming (album art / wallpaper) | [cli-tools.md](cli-tools.md#2-binwf-wallpaper), [cli-tools.md](cli-tools.md#5-binwf-theme), [quickshell-services.md](quickshell-services.md#1-theme-quickshellservicesthemeqml) |
 | Debug misaligned refraction UV on dock/widgets/popovers | [quickshell-components.md](quickshell-components.md#1-glasscard-quickshellcomponentsglasscardqml) |
@@ -165,6 +172,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `IpcHandler` methods in `quickshell/shell.qml` | `config/wayfire.ini` `[command]` bindings |
 | `config/wayfire.ini` `[decoration]` options | `decor/deco-theme.hpp` / `decor/deco-layout.hpp` / `decor/decoration.cpp` |
 | Any file in `decor/` | Rebuild via `./scripts/build-decor.sh` |
+| Any file in `overview/` | Rebuild via `./scripts/build-overview.sh` |
 | New script in `bin/` or file in `config/` | `install.sh` symlink loop/calls |
 | New file in `quickshell/services/` or `quickshell/components/` | Respective `qmldir` |
 | New popover module in `quickshell/modules/` | `OverlayHost.qml`, `ShellState.activePopover` docs, `shell.qml` IPC if keybound |
