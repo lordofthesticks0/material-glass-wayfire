@@ -326,6 +326,7 @@ class switcher_output_t
     wf::effect_hook_t pre_hook;
 
     wf::signal::connection_t<wf::view_unmapped_signal> on_view_unmapped;
+    wf::signal::connection_t<wf::input_event_signal<wlr_keyboard_key_event>> on_raw_key;
 
     void init() override
     {
@@ -344,6 +345,18 @@ class switcher_output_t
 
         on_view_unmapped = [this] (wf::view_unmapped_signal *ev) {
             handle_view_unmapped(ev->view);
+        };
+
+        // Raw key listener catches physical key releases even when Wayfire's keybinding
+        // layer consumed the press (e.g. <alt> KEY_TAB) and suppressed the release from grab_node.
+        on_raw_key = [this] (wf::input_event_signal<wlr_keyboard_key_event> *ev) {
+            if (!ev || !ev->event) return;
+            if (state != state_t::PENDING_DELAY && state != state_t::VISIBLE) return;
+            if (ev->event->state == WL_KEYBOARD_KEY_STATE_RELEASED &&
+                ev->event->keycode == repeat_keycode)
+            {
+                stop_key_repeat();
+            }
         };
     }
 
@@ -416,6 +429,7 @@ class switcher_output_t
         // Grab input immediately so rapid Tab taps & Alt releases are captured even before 150ms
         input_grab->grab_input(wf::scene::layer::OVERLAY);
         wf::get_core().connect(&on_view_unmapped);
+        wf::get_core().connect(&on_raw_key);
 
         if (!from_ipc)
         {
@@ -854,6 +868,13 @@ class switcher_output_t
     // -------------------------------------------------------------------------
     // Hold-to-repeat timers for Tab / Left / Right
     // -------------------------------------------------------------------------
+    static bool is_key_physically_held(uint32_t keycode)
+    {
+        if (keycode == 0) return false;
+        auto pressed = wf::get_core().seat->get_pressed_keys();
+        return std::find(pressed.begin(), pressed.end(), keycode) != pressed.end();
+    }
+
     void stop_key_repeat()
     {
         repeat_delay_timer.disconnect();
@@ -869,18 +890,28 @@ class switcher_output_t
         repeat_delta = delta;
 
         repeat_delay_timer.set_timeout(260, [this] () {
-            if (state != state_t::PENDING_DELAY && state != state_t::VISIBLE)
+            if ((state != state_t::PENDING_DELAY && state != state_t::VISIBLE) ||
+                !is_key_physically_held(repeat_keycode))
             {
                 stop_key_repeat();
                 return;
             }
-            step_selection(repeat_delta);
+            int d = (repeat_keycode == KEY_TAB)
+                ? ((wf::get_core().seat->get_keyboard_modifiers() & WLR_MODIFIER_SHIFT) ? -1 : 1)
+                : repeat_delta;
+            step_selection(d);
             repeat_tick_timer.set_timeout(85, [this] () -> bool {
-                if (state != state_t::PENDING_DELAY && state != state_t::VISIBLE)
+                if ((state != state_t::PENDING_DELAY && state != state_t::VISIBLE) ||
+                    !is_key_physically_held(repeat_keycode))
                 {
+                    repeat_keycode = 0;
+                    repeat_delta = 0;
                     return false;
                 }
-                step_selection(repeat_delta);
+                int td = (repeat_keycode == KEY_TAB)
+                    ? ((wf::get_core().seat->get_keyboard_modifiers() & WLR_MODIFIER_SHIFT) ? -1 : 1)
+                    : repeat_delta;
+                step_selection(td);
                 return true;
             });
         });
@@ -894,6 +925,7 @@ class switcher_output_t
         delay_timer.disconnect();
         stop_key_repeat();
         on_view_unmapped.disconnect();
+        on_raw_key.disconnect();
 
         if (input_grab && input_grab->is_grabbed())
         {
@@ -1016,6 +1048,7 @@ class switcher_output_t
             delay_timer.disconnect();
             stop_key_repeat();
             on_view_unmapped.disconnect();
+            on_raw_key.disconnect();
         }
         cleanup_render_state();
     }
