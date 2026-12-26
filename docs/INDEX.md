@@ -2,7 +2,7 @@
 
 Complete architectural and API reference for **Material Glass** (Wayfire + Quickshell Qt 6 + custom C++ Wayfire SSD plugin + Liquid Glass GLSL shader). Designed so AI agents can understand, navigate, debug, and plan changes without reading source files.
 
-> **For AI Agents:** Follow [../AGENTS.md](../AGENTS.md) — read docs first, and update every affected doc in the same task whenever you modify code, configs, shaders, or scripts.
+> **For AI Agents:** See [../AGENTS.md](../AGENTS.md) for lightweight repo guidelines (starting with docs, keeping affected docs updated, and build/Wayland gotchas).
 
 ---
 
@@ -34,7 +34,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 
 | File | Doc | Role |
 |---|---|---|
-| `AGENTS.md` | (self) | AI agent rules: docs-first workflow, mandatory doc maintenance & commit-often policy |
+| `AGENTS.md` | (self) | AI agent guidelines: docs-first tips, doc sync suggestions, build/Wayland gotchas & commits |
 | `README.md` | (self) | High-level overview & quick setup |
 | `.gitignore` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#6-gitignore) | Ignored backups, `__pycache__/`, `decor/.deps/`, `*.so`, `message-board/` |
 | `install.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#4-installation-script-installsh) | Builds shader/decor, symlinks configs/scripts |

@@ -3,13 +3,13 @@
 A **Wayfire + Quickshell (Qt 6)** desktop theme featuring adaptive **dark & light Material 3 modes** (with per-mode smooth crossfading wallpapers, scheduled time-of-day auto-switching, and live GTK/libadwaita/portal sync), real optical **Liquid Glass** shaders (Apple G2 continuous-curvature corners, Snell's-law refraction, RGB chromatic dispersion, LCH Fresnel rim, dual-sided LCH specular glare, and directional dark-edge rim) ported from [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio), paired with a custom C++ Wayfire server-side window decoration plugin.
 
 > **Documentation:** See [`docs/INDEX.md`](docs/INDEX.md) for the complete architecture, API, config, shader, CLI, and C++ plugin reference.
-> **AI Agents:** See [`AGENTS.md`](AGENTS.md) for the docs-first workflow and mandatory documentation rules.
+> **AI Agents:** See [`AGENTS.md`](AGENTS.md) for repo guidelines, build commands, and gotchas.
 
 ## Structure
 
 ```text
 material-glass/
-├── AGENTS.md                    # AI agent instructions (docs-first + document everything)
+├── AGENTS.md                    # AI agent guidelines & repo gotchas
 ├── docs/                        # Exhaustive repository documentation (start at INDEX.md)
 ├── config/
 │   ├── wayfire.ini              # Wayfire compositor config (-> ~/.config/wayfire.ini)
