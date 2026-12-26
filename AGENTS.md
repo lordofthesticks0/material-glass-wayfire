@@ -5,7 +5,7 @@ This repo keeps architecture, API, shader, config, and plugin docs in [`docs/`](
 ## Navigating & Updating Docs
 
 - **Start with [`docs/INDEX.md`](docs/INDEX.md):** It has a task-routing table and file map that usually point straight to the right doc file, saving you from scanning the whole codebase. Open source files directly whenever you need exact details, verification, or edits.
-- **Keep docs roughly in sync:** When you change behavior, APIs, config keys, shaders, keybinds, or file layout, consider updating the corresponding `docs/*.md` file (plus [`docs/INDEX.md`](docs/INDEX.md) or [`README.md`](README.md) if files or top-level features changed) in the same pass, matching the style of the surrounding doc.
+- **Keep docs in sync:** When you change behavior, APIs, config keys, shaders, keybinds, or file layout, consider updating the corresponding `docs/*.md` file (plus [`docs/INDEX.md`](docs/INDEX.md) or [`README.md`](README.md) if files or top-level features changed) in the same pass, matching the style of the surrounding doc.
 
 ## Build Commands & Gotchas
 
@@ -14,7 +14,6 @@ This repo keeps architecture, API, shader, config, and plugin docs in [`docs/`](
 - **Qt 6.11.3 Wayland workaround:** Prefer keeping `visible: true` permanently on `OverlayHost.qml` and `DesktopWidgets.qml`—toggling layer surface visibility can crash Wayland, so gate interaction with `mask: Region { ... }` and child visibility instead.
 - **Refraction UV alignment:** A `GlassCard` inside a non-fullscreen or offset `PanelWindow` (e.g., `Dock.qml`, `DesktopWidgets.qml`) needs accurate `windowOffsetX` and `windowOffsetY` so refraction lines up.
 - **Live config symlinks:** `./install.sh` symlinks configs and `bin/` scripts into `$HOME`. Notably, `config/wayfire.ini` is symlinked to `~/.config/wayfire.ini`, so runtime actions (`ShellState.toggleWobbly()`, `wf-ipc vwidth`) can modify the tracked file in place.
-- **Untracked / generated artifacts:** Avoid committing `decor/.deps/`, `decor/build/`, `decor/*.so`, `bin/__pycache__/`, or `*.bak*`.
 
 ## Git Commits
 
