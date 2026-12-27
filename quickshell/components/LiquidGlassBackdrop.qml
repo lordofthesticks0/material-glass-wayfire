@@ -10,6 +10,11 @@ Item {
 
     property var targetScreen: null
     property bool useScreencopy: false
+    // Wayland layer-shell namespace of the owning PanelWindow (consumed by GlassCard -> GlassBridge)
+    property string surfaceNamespace: ""
+    // When suspended (e.g. Wayfire mg-glass compositor plugin is active), bypasses ScreencopyView
+    // and offscreen MultiEffect FBO work while keeping instant fallback readiness if disconnected.
+    property bool suspended: false
     // Optional top-strip logical crop height (e.g. 128 for TopBar) at full 1:1 native DPR (0 = full screen)
     property real cropHeight: 0
     readonly property int _cfgRev: GlassConfig.revision
@@ -46,10 +51,31 @@ Item {
     height: 0
     visible: true
 
-    onTextureWChanged: textureResizeRefresh.restart()
-    onTextureHChanged: textureResizeRefresh.restart()
+    onTextureWChanged: if (!suspended) textureResizeRefresh.restart()
+    onTextureHChanged: if (!suspended) textureResizeRefresh.restart()
+    onSuspendedChanged: {
+        if (suspended) {
+            _capturing = false;
+            sharpSrc.live = false;
+            blurSrc.live = false;
+            startCaptureTimer.stop();
+            fastLatchTimer.stop();
+            captureFreezeTimer.stop();
+            blurFreezeTimer.stop();
+            postFadeFreezeTimer.stop();
+        } else {
+            if (ShellState.currentWallpaper !== "") {
+                _applyWallpaper(ShellState.currentWallpaper);
+            }
+            if (useScreencopy) {
+                capture(0);
+            } else {
+                refreshWallpaperTextures();
+            }
+        }
+    }
     onBlurStrengthChanged: {
-        if (root.ready) {
+        if (!suspended && root.ready) {
             blurSrc.live = true;
             blurFreezeTimer.restart();
         }
@@ -126,6 +152,7 @@ Item {
     }
 
     function refreshWallpaperTextures() {
+        if (suspended) return;
         if (wpImgA.status !== Image.Ready && wpImgB.status !== Image.Ready) return;
         // Briefly keep sharpSrc + blurSrc live for ~2-3 frames so Qt6's scene graph always
         // paints rawBackdrop -> sharpSrc -> blurFx -> blurSrc in sequence before freezing.
@@ -151,6 +178,10 @@ Item {
     }
 
     function capture(deferMs) {
+        if (suspended) {
+            root.captured();
+            return;
+        }
         if (!useScreencopy || !effectiveScreen) {
             refreshWallpaperTextures();
             root.captured();
@@ -227,6 +258,7 @@ Item {
     Connections {
         target: ShellState
         function onCurrentWallpaperChanged() {
+            if (root.suspended) return;
             root._applyWallpaper(ShellState.currentWallpaper);
             if (!root.useScreencopy || !scView.hasContent) {
                 wpRefreshDelay.restart();
@@ -237,6 +269,7 @@ Item {
     Connections {
         target: Theme
         function onEffectiveModeChanged() {
+            if (root.suspended) return;
             if (!root.useScreencopy || !scView.hasContent) {
                 wpRefreshDelay.restart();
             } else if (root.ready) {
@@ -249,6 +282,7 @@ Item {
     Connections {
         target: GlassConfig
         function onRevisionChanged() {
+            if (root.suspended) return;
             if (root.ready) {
                 blurSrc.live = true;
                 blurFreezeTimer.restart();

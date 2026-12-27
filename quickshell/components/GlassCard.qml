@@ -19,6 +19,7 @@ Item {
     property bool barMode: false
     property real windowOffsetX: 0
     property real windowOffsetY: 0
+    property string surfaceNamespace: ""
 
     // New bilalgursen/liquid-glass surface & bouncy physics API
     property string surface: ""            // "" inherits GlassConfig.surfaceStyle ("hybrid"|"frosted"|"clear"|"liquid")
@@ -62,6 +63,7 @@ Item {
     readonly property real _dispersion: (_cfgRev >= 0) ? _blendNum("dispersion", 0.16) : 0.16
     readonly property real _blurRadius: (_cfgRev >= 0) ? _blendNum("blurRadius", 10) : 10
     readonly property real _frostGamma: (_cfgRev >= 0) ? _blendNum("frostGamma", 0.8) : 0.8
+    readonly property bool _highQualityFrost: (_cfgRev >= 0) ? _modeBool("highQualityFrost", false) : false
     readonly property real _saturation: (_cfgRev >= 0) ? _blendNum("saturation", 1.3) : 1.3
     readonly property real _adaptiveScrim: (_cfgRev >= 0) ? _blendNum("adaptiveScrim", 0.12) : 0.12
 
@@ -120,8 +122,25 @@ Item {
         _darkBaseTint.a * _darkP + _lightBaseTint.a * _lp
     )
 
+    readonly property string _resolvedSurfaceNs: {
+        if (root.surfaceNamespace !== "") return root.surfaceNamespace;
+        if (root.backdrop && root.backdrop.surfaceNamespace) return root.backdrop.surfaceNamespace;
+        return "";
+    }
+    readonly property string _resolvedOutputName: {
+        if (root.backdrop && root.backdrop.effectiveScreen && root.backdrop.effectiveScreen.name) {
+            return root.backdrop.effectiveScreen.name;
+        }
+        const win = root.Window.window;
+        if (win && win.screen && win.screen.name) {
+            return win.screen.name;
+        }
+        return "";
+    }
+
     readonly property bool _isRendered: root.visible && root.opacity > 0.001
-    readonly property bool useShader: liquidGlass && backdrop !== null && backdrop.ready
+    readonly property bool useCompositorGlass: root.liquidGlass && GlassBridge.connected && _resolvedSurfaceNs !== ""
+    readonly property bool useShader: liquidGlass && !useCompositorGlass && backdrop !== null && backdrop.ready
     readonly property real _padPx: root.barMode ? 0.0 : 4.0
 
     // Size-adaptive bilalgursen bezel & pull clamping (scales effortlessly from 34px TopBar to 600px modals)
@@ -166,6 +185,28 @@ Item {
     property real _uvY1: 1
     property real _centerUvX: 0.5
     property real _centerUvY: 0.5
+    property real _cardRectX: 0
+    property real _cardRectY: 0
+    property real _cardRectW: 0
+    property real _cardRectH: 0
+    property real _parentOpacityMul: 1.0
+    property int _bridgeCardId: 0
+    property string _bridgeRegisteredOut: ""
+    property string _bridgeRegisteredNs: ""
+
+    function _updateParentOpacity() {
+        let mul = 1.0;
+        let p = root.parent;
+        while (p) {
+            if (!p.visible) {
+                mul = 0.0;
+                break;
+            }
+            mul *= p.opacity;
+            p = p.parent;
+        }
+        _parentOpacityMul = mul;
+    }
 
     function updateScreenCoords() {
         if (!root.visible || root.width < 1 || root.height < 1) return;
@@ -184,6 +225,14 @@ Item {
             _centerUvX = ((x0 + x1) * 0.5) / _scrW;
             _centerUvY = ((y0 + y1) * 0.5) / _scrH;
         }
+        const c0 = root.mapToItem(null, 0, 0);
+        const c1 = root.mapToItem(null, root.width, root.height);
+        if (c0 && c1) {
+            _cardRectX = c0.x + windowOffsetX;
+            _cardRectY = c0.y + windowOffsetY;
+            _cardRectW = Math.max(0, c1.x - c0.x);
+            _cardRectH = Math.max(0, c1.y - c0.y);
+        }
     }
 
     onXChanged: updateScreenCoords()
@@ -194,7 +243,10 @@ Item {
     onSlideYChanged: updateScreenCoords()
     onWindowOffsetXChanged: updateScreenCoords()
     onWindowOffsetYChanged: updateScreenCoords()
-    onVisibleChanged: if (visible) Qt.callLater(updateScreenCoords)
+    onVisibleChanged: {
+        _updateParentOpacity();
+        if (visible) Qt.callLater(updateScreenCoords);
+    }
 
     Connections {
         target: root.parent
@@ -203,6 +255,8 @@ Item {
         function onYChanged() { root.updateScreenCoords() }
         function onWidthChanged() { root.updateScreenCoords() }
         function onHeightChanged() { root.updateScreenCoords() }
+        function onOpacityChanged() { root._updateParentOpacity() }
+        function onVisibleChanged() { root._updateParentOpacity(); if (root.visible) Qt.callLater(root.updateScreenCoords) }
     }
 
     Connections {
@@ -212,6 +266,8 @@ Item {
         function onYChanged() { root.updateScreenCoords() }
         function onWidthChanged() { root.updateScreenCoords() }
         function onHeightChanged() { root.updateScreenCoords() }
+        function onOpacityChanged() { root._updateParentOpacity() }
+        function onVisibleChanged() { root._updateParentOpacity(); if (root.visible) Qt.callLater(root.updateScreenCoords) }
     }
 
     Connections {
@@ -328,8 +384,16 @@ Item {
             _sOpenY = { x: 1.0, v: 0 };
             _sOpenSlide = { x: 0.0, v: 0 };
         }
+        _bridgeCardId = GlassBridge.nextCardId();
         _springsInit = true;
+        _updateParentOpacity();
         Qt.callLater(updateScreenCoords);
+    }
+
+    Component.onDestruction: {
+        if (_bridgeCardId > 0 && _bridgeRegisteredNs !== "") {
+            GlassBridge.removeCard(_bridgeRegisteredOut, _bridgeRegisteredNs, _bridgeCardId);
+        }
     }
 
     function _applyRevealSlide(t) {
@@ -504,7 +568,7 @@ Item {
     // overlay, which would block hover delivery and stick child MouseArea.containsMouse after clicks).
     HoverHandler {
         id: pointerHover
-        enabled: root._isRendered && root.useShader
+        enabled: root._isRendered && (root.useShader || root.useCompositorGlass)
         blocking: false
         onEnabledChanged: {
             if (!enabled) {
@@ -530,7 +594,7 @@ Item {
 
     PointHandler {
         id: passivePress
-        enabled: root._isRendered && root.useShader
+        enabled: root._isRendered && (root.useShader || root.useCompositorGlass)
         acceptedButtons: Qt.LeftButton
         grabPermissions: PointerHandler.TakeOverForbidden
         onEnabledChanged: {
@@ -602,7 +666,75 @@ Item {
           )
         : Qt.vector2d(0, _shadowOffsetY)
 
-    // Exterior analytical drop shadow
+    readonly property real _effectiveOpacity: root.visible ? (root.opacity * root._parentOpacityMul) : 0.0
+
+    // Declarative card descriptor synced reactively to Wayfire's mg-glass plugin (dirty-only, zero idle CPU)
+    readonly property var compositorCardPayload: {
+        if (!root.useCompositorGlass || root._bridgeCardId <= 0 || root._effectiveOpacity <= 0.001 ||
+            root._cardRectW < 1.0 || root._cardRectH < 1.0) {
+            return null;
+        }
+        const scaleMin = Math.max(0.1, Math.min(root._animScaleX, root._animScaleY));
+        return {
+            id: root._bridgeCardId,
+            x: root._cardRectX,
+            y: root._cardRectY,
+            w: root._cardRectW,
+            h: root._cardRectH,
+            opacity: root._effectiveOpacity,
+            radius: root.barMode ? 0.0 : (root.radius * scaleMin),
+            squircleSmooth: root._squircleSmooth,
+            padPx: root._padPx,
+            barMode: root.barMode,
+            highQualityFrost: root._highQualityFrost,
+            tintColor: [root._tintColor.r, root._tintColor.g, root._tintColor.b, root._tintColor.a],
+            modeParams: [root._styleInt, root._darkP, 1.0, root.barMode ? 1.0 : 0.0],
+            faceTone: [root._effLift, root._effGain, root._effCurve, root._effSaturation],
+            faceBend: [root._effBezelPx, root._effPull, root._effDim, root._frostGamma],
+            faceLight: [root._shine, root._sheen, root._effHairline, root._hairlineCap],
+            frostParams: [root._effBlurSigma, root._effDispersion, root._adaptiveScrim, root._dpr],
+            liquidLight: [root._effKitLightMix, root._rimIntensity, root._innerShading, root._topReflection],
+            liquidExtra: [root._fresnel, root._caustic, 1.0, root._bezelShine],
+            mirrorParams: root._mirrorEnabled
+                ? [root._mirrorLine, root._mirrorBand, root._mirrorReach, root._mirrorGain]
+                : [0.0, 0.0, 0.0, 0.0],
+            aimParams: [root._lightDir.x, root._lightDir.y, root._effectiveFollow, root._step],
+            pressGlow: [root._glowLocalX * root._animScaleX, root._glowLocalY * root._animScaleY, root._glowRadiusPx * scaleMin, root._glowAmount],
+            pressLight: [root._lightLocalX * root._animScaleX, root._lightLocalY * root._animScaleY, root._lightRadiusPx * scaleMin, root._lightStrength],
+            lightTint: [GlassConfig.lightColor1.x, GlassConfig.lightColor1.y, GlassConfig.lightColor1.z, root._timeOfDayEnabled ? root._timeOfDayColorStrength : 0.0],
+            accentRim: [Theme.accent.r, Theme.accent.g, Theme.accent.b, root._accentRim],
+            shadowParams: root.barMode
+                ? [0.0, 0.0, 0.0, 0.0]
+                : [root._effectiveShadowOffset.x, root._effectiveShadowOffset.y, Math.max(2.0, root._shadowBlur), GlassPhysics.clamp(root._shadowOpacity, 0.0, 0.85)]
+        };
+    }
+
+    onCompositorCardPayloadChanged: {
+        const outName = root._resolvedOutputName;
+        const ns = root._resolvedSurfaceNs;
+        if (_bridgeRegisteredNs !== "" && (_bridgeRegisteredNs !== ns || _bridgeRegisteredOut !== outName)) {
+            GlassBridge.removeCard(_bridgeRegisteredOut, _bridgeRegisteredNs, _bridgeCardId);
+            _bridgeRegisteredOut = "";
+            _bridgeRegisteredNs = "";
+        }
+        if (compositorCardPayload !== null && ns !== "") {
+            _bridgeRegisteredOut = outName;
+            _bridgeRegisteredNs = ns;
+            GlassBridge.upsertCard(outName, ns, _bridgeCardId, compositorCardPayload);
+        } else if (_bridgeRegisteredNs !== "") {
+            GlassBridge.removeCard(_bridgeRegisteredOut, _bridgeRegisteredNs, _bridgeCardId);
+            _bridgeRegisteredOut = "";
+            _bridgeRegisteredNs = "";
+        }
+    }
+
+    onUseCompositorGlassChanged: {
+        if (useCompositorGlass && root.visible) {
+            Qt.callLater(updateScreenCoords);
+        }
+    }
+
+    // Exterior analytical drop shadow (rendered by mg-glass when compositor glass is active)
     RectangularShadow {
         visible: root.useShader && !root.barMode && root._shadowOpacity > 0.005
         z: -2
@@ -644,7 +776,7 @@ Item {
         readonly property vector4d modeParams: Qt.vector4d(
             root._styleInt,
             root._darkP,
-            (root.backdrop && root.backdrop.ready) ? 1.0 : 0.0,
+            (root.backdrop && root.backdrop.ready) ? (root._highQualityFrost ? 2.0 : 1.0) : 0.0,
             root.barMode
                 ? ((root.backdrop && root.backdrop.cropHeight > 0 && !root.backdrop.useScreencopy) ? root.backdrop.captureH : 1.0)
                 : 0.0
@@ -727,7 +859,7 @@ Item {
 
     // Classic translucent frosted fallback (when Liquid Glass is toggled off or before backdrop initializes)
     Rectangle {
-        visible: !root.useShader
+        visible: !root.useShader && !root.useCompositorGlass
         z: -1
         anchors.fill: parent
         color: root.color

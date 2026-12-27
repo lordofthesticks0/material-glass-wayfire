@@ -27,6 +27,7 @@ Singleton {
     property real dispersion: 0.16           // 0..1.0 (spectral color split)
     property real blurRadius: 10             // 0..32 (px Gaussian deviation)
     property real frostGamma: 0.8            // 0.4..2.2 (gamma-weighted frost averaging)
+    property bool highQualityFrost: false    // false = adaptive 8/12-tap faceFrost; true = 16-tap override
     property real saturation: 1.3            // 0.5..2.2
     property var tint: ({ r: 24, g: 28, b: 38, a: 0.14 })
     property real adaptiveScrim: 0.12        // 0..0.8
@@ -176,6 +177,7 @@ Singleton {
         takeNum(mat, "dispersion", "dispersion", 0, 1);
         takeNum(mat, "blurRadius", "blurRadius", 0, 32);
         takeNum(mat, "frostGamma", "frostGamma", 0.4, 2.2);
+        takeBool(mat, "highQualityFrost", "highQualityFrost");
         takeNum(mat, "saturation", "saturation", 0.5, 2.2);
         if (mat && mat.tint && typeof mat.tint === "object") {
             out.tint = _tint(mat.tint, { r: 255, g: 255, b: 255, a: 0.08 });
@@ -252,6 +254,7 @@ Singleton {
         put("material", "dispersion", "dispersion");
         put("material", "blurRadius", "blurRadius");
         put("material", "frostGamma", "frostGamma");
+        put("material", "highQualityFrost", "highQualityFrost");
         put("material", "saturation", "saturation");
         put("material", "tint", "tint");
         put("material", "adaptiveScrim", "adaptiveScrim");
@@ -474,6 +477,7 @@ Singleton {
             dispersion = Math.max(0, Math.min(1, _num(mat.dispersion, dispersion)));
             blurRadius = Math.max(0, Math.min(32, _num(mat.blurRadius, blurRadius)));
             frostGamma = Math.max(0.4, Math.min(2.2, _num(mat.frostGamma, frostGamma)));
+            highQualityFrost = _bool(mat.highQualityFrost, highQualityFrost);
             saturation = Math.max(0.5, Math.min(2.2, _num(mat.saturation, saturation)));
             tint = _tint(mat.tint, tint);
             adaptiveScrim = Math.max(0, Math.min(0.8, _num(mat.adaptiveScrim, adaptiveScrim)));
@@ -632,6 +636,7 @@ Singleton {
                 dispersion: dispersion,
                 blurRadius: blurRadius,
                 frostGamma: frostGamma,
+                highQualityFrost: highQualityFrost,
                 saturation: saturation,
                 tint: tint,
                 adaptiveScrim: adaptiveScrim

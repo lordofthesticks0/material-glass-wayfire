@@ -26,11 +26,14 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "material-glass-bar"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    readonly property string glassSurfaceNamespace: "material-glass-bar"
 
     LiquidGlassBackdrop {
         id: barBackdrop
         targetScreen: bar.targetScreen
         useScreencopy: false
+        surfaceNamespace: "material-glass-bar"
+        suspended: GlassBridge.connected
         cropHeight: 128
     }
 

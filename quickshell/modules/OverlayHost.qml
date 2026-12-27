@@ -40,6 +40,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: (ShellState.activePopover === "spotlight" || ShellState.activePopover === "clipboard")
         ? WlrKeyboardFocus.Exclusive
         : (hasModalPopover ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
+    readonly property string glassSurfaceNamespace: "material-glass-popover"
 
     // Pass all clicks through to apps unless a popover or revealed notification toast is open
     mask: Region {
@@ -53,6 +54,8 @@ PanelWindow {
         id: overlayBackdrop
         targetScreen: host.targetScreen
         useScreencopy: true
+        surfaceNamespace: "material-glass-popover"
+        suspended: GlassBridge.connected
         onCaptured: {
             recaptureFallback.stop();
             host._recapturing = false;
@@ -69,7 +72,7 @@ PanelWindow {
     }
 
     function scheduleLiveRecapture(delayMs) {
-        if (!host.hasVisibleOverlay) return;
+        if (!host.hasVisibleOverlay || GlassBridge.connected) return;
         themeRecaptureTimer.interval = delayMs;
         themeRecaptureTimer.restart();
     }
@@ -104,13 +107,25 @@ PanelWindow {
             recaptureFallback.stop();
             host._recapturing = false;
             if (p !== "") {
-                const hadOverlay = (host.revealedPopover !== "" || host.toastsRevealed || host.osdRevealed);
-                host.revealedPopover = "";
-                host.toastsRevealed = false;
-                host.osdRevealed = false;
-                // Capture immediately from idle (~42ms latch); defer 1 frame only if clearing a prior overlay
-                overlayBackdrop.capture(hadOverlay ? 16 : 0);
-                revealFallback.restart();
+                if (GlassBridge.connected) {
+                    // Live compositor glass needs zero ScreencopyView capture or 42ms reveal delay.
+                    // Flip revealedPopover on Qt.callLater so lazy-loaded PopoverLoaders mount with
+                    // revealed=false first and play their signature bouncy spring reveal immediately.
+                    host.revealedPopover = "";
+                    Qt.callLater(() => {
+                        if (ShellState.activePopover === p) {
+                            host.revealedPopover = p;
+                        }
+                    });
+                } else {
+                    const hadOverlay = (host.revealedPopover !== "" || host.toastsRevealed || host.osdRevealed);
+                    host.revealedPopover = "";
+                    host.toastsRevealed = false;
+                    host.osdRevealed = false;
+                    // Capture immediately from idle (~42ms latch); defer 1 frame only if clearing a prior overlay
+                    overlayBackdrop.capture(hadOverlay ? 16 : 0);
+                    revealFallback.restart();
+                }
             } else {
                 if (NotifService.toasts.length === 0 && !ShellState.osdVisible) {
                     revealFallback.stop();
@@ -124,7 +139,7 @@ PanelWindow {
                 if (host.osdRevealed) host._lastOsdHideMs = Date.now();
                 host.osdRevealed = false;
             } else if (!host.osdRevealed) {
-                if (host.hasModalPopover || host.toastsRevealed) {
+                if (GlassBridge.connected || host.hasModalPopover || host.toastsRevealed) {
                     host.osdRevealed = true;
                 } else {
                     const recentlyHid = (Date.now() - host._lastOsdHideMs) < 120;
@@ -140,7 +155,7 @@ PanelWindow {
         interval: 700
         repeat: false
         onTriggered: {
-            if (!host.hasVisibleOverlay) return;
+            if (!host.hasVisibleOverlay || GlassBridge.connected) return;
             // Briefly hide overlay content for ~2 frames (zero focus loss or Loader unload)
             // so ScreencopyView grabs the clean new wallpaper/theme without self-capture.
             host._recapturing = true;
@@ -162,7 +177,7 @@ PanelWindow {
             if (NotifService.toasts.length === 0) {
                 host.toastsRevealed = false;
             } else if (!host.toastsRevealed) {
-                if (host.hasModalPopover || host.osdRevealed) {
+                if (GlassBridge.connected || host.hasModalPopover || host.osdRevealed) {
                     host.toastsRevealed = true;
                 } else {
                     overlayBackdrop.capture(0);

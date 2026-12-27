@@ -27,6 +27,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "material-glass-widget"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    readonly property string glassSurfaceNamespace: "material-glass-widget"
 
     // Show the Now Playing widget whenever an active media track is loaded (playing or paused);
     // hide when nothing is playing (no player or empty "Nothing Playing" state), with a brief
@@ -60,6 +61,8 @@ PanelWindow {
         id: widgetBackdrop
         targetScreen: widgetLayer.targetScreen
         useScreencopy: false
+        surfaceNamespace: "material-glass-widget"
+        suspended: GlassBridge.connected
     }
 
     Item {

@@ -5,5 +5,6 @@ singleton WayfireService 1.0 WayfireService.qml
 singleton SystemService 1.0 SystemService.qml
 singleton NotifService 1.0 NotifService.qml
 singleton GlassConfig 1.0 GlassConfig.qml
+singleton GlassBridge 1.0 GlassBridge.qml
 singleton GlassPhysics 1.0 GlassPhysics.qml
 singleton ShellConfig 1.0 ShellConfig.qml

@@ -26,6 +26,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "material-glass-dock"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    readonly property string glassSurfaceNamespace: "material-glass-dock"
 
     // Auto-hide state
     property bool dockRevealed: !ShellState.dockAutoHide
@@ -52,13 +53,13 @@ PanelWindow {
             if (!ShellState.dockAutoHide) {
                 hideTimer.stop();
                 dockWin.dockRevealed = true;
-                dockBackdrop.capture();
+                if (!GlassBridge.connected) dockBackdrop.capture();
             } else if (!dockWin.pointerInside && !dockWin.menuOpen) {
                 hideTimer.restart();
             }
         }
         function onCurrentWallpaperChanged() {
-            if (dockWin.dockShown) {
+            if (dockWin.dockShown && !GlassBridge.connected) {
                 dockThemeRecapture.interval = 700;
                 dockThemeRecapture.restart();
             }
@@ -68,13 +69,13 @@ PanelWindow {
     Connections {
         target: Theme
         function onEffectiveModeChanged() {
-            if (dockWin.dockShown) {
+            if (dockWin.dockShown && !GlassBridge.connected) {
                 dockThemeRecapture.interval = 750;
                 dockThemeRecapture.restart();
             }
         }
         function onSystemThemeApplied(mode) {
-            if (dockWin.dockShown) {
+            if (dockWin.dockShown && !GlassBridge.connected) {
                 dockThemeRecapture.interval = 550;
                 dockThemeRecapture.restart();
             }
@@ -86,7 +87,7 @@ PanelWindow {
         interval: 700
         repeat: false
         onTriggered: {
-            if (!dockWin.dockShown) return;
+            if (!dockWin.dockShown || GlassBridge.connected) return;
             dockWin._recapturing = true;
             dockBackdrop.capture(32);
             dockRecaptureFallback.restart();
@@ -105,9 +106,14 @@ PanelWindow {
         if (pointerInside) {
             hideTimer.stop();
             if (!dockRevealed) {
-                // Grab live screen immediately BEFORE sliding the dock into view (zero feedback loop)
-                dockBackdrop.capture(0);
-                revealDelayTimer.restart();
+                if (GlassBridge.connected) {
+                    // Live compositor glass needs zero pre-capture delay
+                    dockWin.dockRevealed = true;
+                } else {
+                    // Grab live screen immediately BEFORE sliding the dock into view (zero feedback loop)
+                    dockBackdrop.capture(0);
+                    revealDelayTimer.restart();
+                }
             }
         } else if (!menuOpen) {
             hideTimer.restart();
@@ -141,11 +147,13 @@ PanelWindow {
         }
     }
 
-    // Live DMABUF Screencopy backdrop for real Liquid Glass refraction behind the Dock
+    // Live DMABUF Screencopy backdrop (fallback when mg-glass compositor plugin is inactive)
     LiquidGlassBackdrop {
         id: dockBackdrop
         targetScreen: dockWin.targetScreen
         useScreencopy: true
+        surfaceNamespace: "material-glass-dock"
+        suspended: GlassBridge.connected
         onCaptured: {
             dockRecaptureFallback.stop();
             dockWin._recapturing = false;
