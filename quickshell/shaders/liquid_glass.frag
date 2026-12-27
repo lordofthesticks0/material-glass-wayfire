@@ -52,7 +52,62 @@ layout(binding = 2) uniform sampler2D blurredBgTex;
 const float PI = 3.14159265359;
 const float HALF_PI = 1.57079632679;
 const float QUARTER_PI = 0.78539816339;
-const float GOLDEN_ANGLE = 2.39996323;
+
+const vec3 K_FROST_8[8] = vec3[8](
+    vec3( 0.212895,  0.547569, 0.311587),
+    vec3(-0.912548, -0.450250, 0.220637),
+    vec3( 1.261332, -0.367181, 0.156236),
+    vec3(-0.807000,  1.328474, 0.110632),
+    vec3(-0.342793, -1.728843, 0.078340),
+    vec3( 1.570512,  1.153348, 0.055473),
+    vec3(-2.105873,  0.228754, 0.039281),
+    vec3( 1.501999, -1.709194, 0.027815)
+);
+
+const vec3 K_FROST_12[12] = vec3[12](
+    vec3( 0.173828,  0.447088, 0.219419),
+    vec3(-0.745092, -0.367627, 0.174318),
+    vec3( 1.029874, -0.299802, 0.138487),
+    vec3(-0.658913,  1.084695, 0.110021),
+    vec3(-0.279889, -1.411595, 0.087406),
+    vec3( 1.282318,  0.941705, 0.069440),
+    vec3(-1.719438,  0.186777, 0.055167),
+    vec3( 1.226377, -1.395551, 0.043827),
+    vec3( 0.040868,  1.977397, 0.034819),
+    vec3(-1.443958, -1.512271, 0.027662),
+    vec3( 2.193310,  0.146892, 0.021976),
+    vec3(-1.796382,  1.437152, 0.017459)
+);
+
+const vec3 K_FROST_16[16] = vec3[16](
+    vec3( 0.150540,  0.387190, 0.169203),
+    vec3(-0.645269, -0.318375, 0.142383),
+    vec3( 0.891897, -0.259636, 0.119814),
+    vec3(-0.570635,  0.939373, 0.100823),
+    vec3(-0.242391, -1.222477, 0.084842),
+    vec3( 1.110520,  0.815540, 0.071394),
+    vec3(-1.489077,  0.161753, 0.060077),
+    vec3( 1.062073, -1.208583, 0.050555),
+    vec3( 0.035393,  1.712476, 0.042541),
+    vec3(-1.250505, -1.309665, 0.035798),
+    vec3( 1.899462,  0.127212, 0.030124),
+    vec3(-1.555713,  1.244610, 0.025349),
+    vec3( 0.319456, -2.052413, 0.021331),
+    vec3( 1.195976,  1.797012, 0.017950),
+    vec3(-2.171973, -0.536004, 0.015105),
+    vec3( 2.030192, -1.108260, 0.012711)
+);
+
+const vec3 K_WIDE_8[8] = vec3[8](
+    vec3( 0.090594,  0.233008, 0.212318),
+    vec3(-0.388318, -0.191596, 0.178480),
+    vec3( 0.536737, -0.156247, 0.150034),
+    vec3(-0.343404,  0.565308, 0.126122),
+    vec3(-0.145869, -0.735678, 0.106022),
+    vec3( 0.668303,  0.490786, 0.089124),
+    vec3(-0.896116,  0.097342, 0.074920),
+    vec3( 0.639148, -0.727317, 0.062979)
+);
 
 float faceLuma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -173,7 +228,7 @@ float bevelHeight(float d, float bezelPx) {
 // -----------------------------------------------------------------------------
 // Gamma-Weighted Optical Frost (faceFrost) + Hybrid MultiEffect Handoff
 // -----------------------------------------------------------------------------
-vec3 faceFrost(vec2 centerScreenUv, float sigmaPx, float gamma, vec2 safeScreen, float texScaleY, float safeDpr) {
+vec3 faceFrost(vec2 centerScreenUv, float sigmaPx, float gamma, vec2 safeScreen, float texScaleY, float safeDpr, bool highQuality) {
     if (sigmaPx <= 0.05) {
         return sampleBg(centerScreenUv, 0.0, texScaleY);
     }
@@ -185,37 +240,43 @@ vec3 faceFrost(vec2 centerScreenUv, float sigmaPx, float gamma, vec2 safeScreen,
     vec4 blurProbe = texture(blurredBgTex, toTexUV(centerScreenUv, texScaleY));
     bool hasBlurTex = (blurProbe.a > 0.05);
 
-    // Wide frost: 8-tap golden-angle gamma-weighted gather over pre-blurred MultiEffect pyramid
+    // Wide frost: 8-tap precomputed golden-angle gamma-weighted gather over pre-blurred MultiEffect pyramid
     if (hasBlurTex && sigmaPx > 12.0) {
         float rMax = clamp(sigmaPx * 0.55, 4.0, 26.0);
+        vec2 scaleUv = rMax * invScreen;
         vec3 sum = vec3(0.0);
-        float total = 0.0;
         for (int i = 0; i < 8; i++) {
-            float f = float(i) + 0.5;
-            float r = sqrt(f / 8.0) * rMax;
-            float a = f * GOLDEN_ANGLE;
-            float w = exp(-0.5 * r * r / (rMax * rMax * 0.36));
-            vec3 c = sampleBlurred(centerScreenUv + vec2(cos(a), sin(a)) * r * invScreen, texScaleY);
-            sum += pow(max(c, vec3(0.0)), vec3(g)) * w;
-            total += w;
+            vec3 k = K_WIDE_8[i];
+            vec3 c = sampleBlurred(centerScreenUv + k.xy * scaleUv, texScaleY);
+            sum += pow(max(c, vec3(0.0)), vec3(g)) * k.z;
         }
-        return pow(max(sum / max(total, 1e-4), vec3(0.0)), vec3(invG));
+        return pow(max(sum, vec3(0.0)), vec3(invG));
     }
 
-    // Crisp-to-medium frost: 16-tap golden-angle spiral with mipmap LOD on bgTex
+    // Crisp-to-medium frost: adaptive 8/12-tap (or 16-tap HQ override) precomputed golden-angle spiral
     float lod = max(log2(max(sigmaPx * 0.8 * safeDpr, 1.0)) - 0.5, 0.0);
+    vec2 scaleUv = sigmaPx * invScreen;
     vec3 sum = vec3(0.0);
-    float total = 0.0;
-    for (int i = 0; i < 16; i++) {
-        float f = float(i) + 0.5;
-        float r = sqrt(f / 16.0) * 2.35 * sigmaPx;
-        float a = f * GOLDEN_ANGLE;
-        float w = exp(-0.5 * r * r / (sigmaPx * sigmaPx));
-        vec3 c = sampleBg(centerScreenUv + vec2(cos(a), sin(a)) * r * invScreen, lod, texScaleY);
-        sum += pow(max(c, vec3(0.0)), vec3(g)) * w;
-        total += w;
+    if (highQuality) {
+        for (int i = 0; i < 16; i++) {
+            vec3 k = K_FROST_16[i];
+            vec3 c = sampleBg(centerScreenUv + k.xy * scaleUv, lod, texScaleY);
+            sum += pow(max(c, vec3(0.0)), vec3(g)) * k.z;
+        }
+    } else if (sigmaPx <= 4.0) {
+        for (int i = 0; i < 8; i++) {
+            vec3 k = K_FROST_8[i];
+            vec3 c = sampleBg(centerScreenUv + k.xy * scaleUv, lod, texScaleY);
+            sum += pow(max(c, vec3(0.0)), vec3(g)) * k.z;
+        }
+    } else {
+        for (int i = 0; i < 12; i++) {
+            vec3 k = K_FROST_12[i];
+            vec3 c = sampleBg(centerScreenUv + k.xy * scaleUv, lod, texScaleY);
+            sum += pow(max(c, vec3(0.0)), vec3(g)) * k.z;
+        }
     }
-    vec3 spiralCol = pow(max(sum / max(total, 1e-4), vec3(0.0)), vec3(invG));
+    vec3 spiralCol = pow(max(sum, vec3(0.0)), vec3(invG));
 
     if (hasBlurTex && sigmaPx > 8.0) {
         float handoff = smoothstep(8.0, 12.0, sigmaPx);
@@ -381,7 +442,7 @@ void main() {
                 frost = sampleBg(baseUV, 0.0, texScaleY);
             }
         } else {
-            frost = faceFrost(baseUV, blurSigma, faceBend.w, safeScreen, texScaleY, safeDpr);
+            frost = faceFrost(baseUV, blurSigma, faceBend.w, safeScreen, texScaleY, safeDpr, modeParams.z > 1.5);
             if (doSplit && within < bezelPx) {
                 vec2 spUV = (spreadPx * 0.78) / safeScreen;
                 vec3 cR = (blurSigma < 3.5) ? sampleBg(baseUV + spUV, 0.5, texScaleY) : sampleBlurred(baseUV + spUV, texScaleY);
