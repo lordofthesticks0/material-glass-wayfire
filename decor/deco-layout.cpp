@@ -49,9 +49,9 @@ decoration_layout_t::decoration_layout_t(const decoration_theme_t& th,
     std::function<void(wlr_box)> callback) :
     titlebar_size(th.get_title_height()),
     border_size(th.get_border_size()),
-    button_width(std::max(18, std::min(24, static_cast<int>(std::round(th.get_title_height() * 0.65))))),
-    button_height(std::max(18, std::min(24, static_cast<int>(std::round(th.get_title_height() * 0.65))))),
-    button_spacing(8),
+    button_width(static_cast<int>(std::round(std::max(22, std::min(28, th.get_title_height() - 8)) * 1.24))),
+    button_height(std::max(22, std::min(28, th.get_title_height() - 8))),
+    button_spacing(4),
     theme(th),
     damage_callback(callback)
 {}
@@ -64,6 +64,18 @@ void decoration_layout_t::set_active(bool active)
         if (area->get_type() == DECORATION_AREA_BUTTON)
         {
             area->as_button().set_active(active);
+        }
+    }
+}
+
+void decoration_layout_t::set_maximized(bool maximized)
+{
+    is_maximized = maximized;
+    for (auto& area : layout_areas)
+    {
+        if (area->get_type() == DECORATION_AREA_BUTTON)
+        {
+            area->as_button().set_maximized(maximized);
         }
     }
 }
@@ -91,7 +103,7 @@ wf::geometry_t decoration_layout_t::create_buttons(int width, int)
         }
     }
 
-    const int right_edge_margin = 10;
+    const int right_edge_margin = 5;
     const int btn_y = border_size + (titlebar_size - button_height) / 2;
 
     int cur_x = width - border_size - right_edge_margin;
@@ -103,6 +115,7 @@ wf::geometry_t decoration_layout_t::create_buttons(int width, int)
             btn_geom, damage_callback, theme));
         auto& btn = this->layout_areas.back()->as_button();
         btn.set_active(is_active);
+        btn.set_maximized(is_maximized);
         btn.set_button_type(type);
         cur_x -= button_spacing;
     }
@@ -121,8 +134,8 @@ void decoration_layout_t::resize(int width, int height, int border_override)
 {
     this->titlebar_size = theme.get_title_height();
     this->border_size   = (border_override >= 0) ? border_override : theme.get_border_size();
-    this->button_width  = std::max(18, std::min(24, static_cast<int>(std::round(titlebar_size * 0.65))));
-    this->button_height = this->button_width;
+    this->button_height = std::max(22, std::min(28, titlebar_size - 8));
+    this->button_width  = static_cast<int>(std::round(this->button_height * 1.24));
 
     this->layout_areas.clear();
     if (this->titlebar_size > 0)

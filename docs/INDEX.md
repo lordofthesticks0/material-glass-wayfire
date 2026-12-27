@@ -70,7 +70,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `decor/deco-theme.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Cairo titlebar, borders, Pango text, 2x buttons |
 | `glass/glass.cpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Live compositor Liquid Glass plugin (`mg-glass`), UNIX socket server, layer matcher & two-way damage propagation |
 | `glass/protocol.hpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Shared `card_params_t` descriptor & optical margin helpers |
-| `glass/shader.hpp`, `glass/shader.cpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Shared GLES 3.00 ES `liquid_glass` shader, cropped Dual-Kawase blur pool & `liquid-glass.json` profile loader (used by `mg-glass`, `material-glass-decor`, `mg-switcher`, `mg-overview`) |
+| `glass/shader.hpp`, `glass/shader.cpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Shared GLES 3.00 ES `liquid_glass` shader, cropped Dual-Kawase blur pool & `liquid-glass.json` profile loader (used by `mg-glass`, `mg-switcher`, `mg-overview`) |
 | `overview/overview.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Custom Wayfire workspace overview plugin (`mg-overview`) |
 | `overview/spring.hpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Analytical damped spring physics for overview animations |
 | `overview/shader.hpp`, `overview/shader.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | GLES SDF rounded-window, glass panel & backdrop blur shaders |
@@ -193,7 +193,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `IpcHandler` methods in `quickshell/shell.qml` | `config/wayfire.ini` `[command]` bindings |
 | `config/wayfire.ini` `[decoration]` options | `decor/deco-theme.hpp` / `decor/deco-layout.hpp` / `decor/decoration.cpp` |
 | Any file in `decor/` | Rebuild via `./scripts/build-decor.sh` |
-| Any file in `glass/` | Rebuild via `./scripts/build-glass.sh` (plus `build-decor.sh`, `build-switcher.sh` & `build-overview.sh` when `glass/shader.*` or `glass/protocol.hpp` change) |
+| Any file in `glass/` | Rebuild via `./scripts/build-glass.sh` (plus `build-switcher.sh` & `build-overview.sh` when `glass/shader.*` or `glass/protocol.hpp` change) |
 | Any file in `overview/` | Rebuild via `./scripts/build-overview.sh` |
 | Any file in `animate/` | Rebuild via `./scripts/build-animate.sh` |
 | Any file in `switcher/` | Rebuild via `./scripts/build-switcher.sh` |

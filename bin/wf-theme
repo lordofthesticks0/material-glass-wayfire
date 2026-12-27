@@ -691,7 +691,7 @@ def find_wayfire_socket() -> str | None:
     return None
 
 
-def apply_wayfire_colors(colors: dict[str, str]) -> None:
+def apply_wayfire_colors(colors: dict[str, str], mode: str = "dark") -> None:
     sock_path = find_wayfire_socket()
     if not sock_path:
         return
@@ -699,13 +699,17 @@ def apply_wayfire_colors(colors: dict[str, str]) -> None:
     surf_lowest = colors.get("surface_container_lowest", "#0b0e12")
     on_surf = colors.get("on_surface", "#e0e2e8")
 
+    is_light = mode == "light"
+    deco_bg = "#ffffffff" if is_light else "#000000ff"
+    deco_fg = "#141414ff" if is_light else "#f2f2f2ff"
+
     payload = json.dumps(
         {
             "method": "wayfire/set-config-options",
             "data": {
-                "decoration/active_color": f"{surf_low}f2",
-                "decoration/inactive_color": f"{surf_lowest}e6",
-                "decoration/font_color": f"{on_surf}ff",
+                "decoration/active_color": deco_bg,
+                "decoration/inactive_color": deco_bg,
+                "decoration/font_color": deco_fg,
                 "core/background_color": f"{surf_lowest}ff",
                 "vswipe/background": f"{surf_lowest}ff",
                 "vswitch/background": f"{surf_lowest}ff",
@@ -769,7 +773,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
             apply_gtk_css(light_colors, dark_colors)
             apply_gtk_settings_ini(mode)
             apply_gnome_settings(gnome_accent, mode)
-            apply_wayfire_colors(colors)
+            apply_wayfire_colors(colors, mode)
         print(json.dumps(result))
         return 0
     except Exception as exc:

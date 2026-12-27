@@ -50,6 +50,7 @@ class decoration_theme_t
         double border;
         double hover_progress;
         bool active;
+        bool maximized;
     };
 
     cairo_surface_t *get_button_surface(button_type_t button,

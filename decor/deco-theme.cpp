@@ -120,50 +120,28 @@ cairo_surface_t *decoration_theme_t::render_titlebar(int width, int height,
     const double h = static_cast<double>(height);
     const double r = rounded ? std::min(12.0, std::min(w * 0.5, h * 0.85)) : 0.0;
 
-    wf::color_t base = active ? (wf::color_t)active_color : (wf::color_t)inactive_color;
-    const double alpha  = clamp01(base.a);
     const bool is_light = is_light_surface(active);
-    const double lift   = is_light ? (active ? 0.025 : 0.012) : (active ? 0.036 : 0.016);
+    const double bg     = is_light ? 1.0 : 0.0;
 
-    // 1. Material Glass vertical depth gradient
+    // 1. Clean flat pure white (light theme) or pure black (dark theme) titlebar
     add_top_rounded_rect_path(cr, 0.0, 0.0, w, h, r);
-    cairo_pattern_t *grad = cairo_pattern_create_linear(0.0, 0.0, 0.0, h);
-    cairo_pattern_add_color_stop_rgba(grad, 0.0,
-        clamp01(base.r + lift), clamp01(base.g + lift), clamp01(base.b + lift * 1.15), alpha);
-    cairo_pattern_add_color_stop_rgba(grad, 1.0,
-        clamp01(base.r), clamp01(base.g), clamp01(base.b), alpha);
-    cairo_set_source(cr, grad);
+    cairo_set_source_rgba(cr, bg, bg, bg, 1.0);
     cairo_fill(cr);
-    cairo_pattern_destroy(grad);
 
-    // 2. Subtle top specular glass sheen (brighter across center, fading toward corners)
+    // 2. Subtle 1px outer top/corner edge + bottom separator hairline
     cairo_save(cr);
     add_top_rounded_rect_path(cr, 0.0, 0.0, w, h, r);
     cairo_clip(cr);
 
-    cairo_pattern_t *spec = cairo_pattern_create_linear(0.0, 0.0, w, 0.0);
-    const double spec_peak = is_light ? (active ? 0.55 : 0.25) : (active ? 0.17 : 0.06);
-    const double spec_side = is_light ? (active ? 0.22 : 0.10) : (active ? 0.07 : 0.025);
-    cairo_pattern_add_color_stop_rgba(spec, 0.0, 1.0, 1.0, 1.0, spec_side);
-    cairo_pattern_add_color_stop_rgba(spec, 0.25, 1.0, 1.0, 1.0, spec_peak);
-    cairo_pattern_add_color_stop_rgba(spec, 0.50, 1.0, 1.0, 1.0, spec_peak * 1.15);
-    cairo_pattern_add_color_stop_rgba(spec, 0.75, 1.0, 1.0, 1.0, spec_peak);
-    cairo_pattern_add_color_stop_rgba(spec, 1.0, 1.0, 1.0, 1.0, spec_side);
-
-    cairo_set_source(cr, spec);
+    const double edge_ch = is_light ? 0.0 : 1.0;
+    const double rim_a   = is_light ? (active ? 0.11 : 0.07) : (active ? 0.11 : 0.06);
+    cairo_set_source_rgba(cr, edge_ch, edge_ch, edge_ch, rim_a);
     cairo_set_line_width(cr, 1.0);
     add_top_rounded_rect_path(cr, 0.5, 0.5, w - 1.0, h + 1.0, std::max(0.0, r - 0.5));
     cairo_stroke(cr);
-    cairo_pattern_destroy(spec);
 
-    // 3. Crisp 1px bottom hairline separating header from window content
-    if (is_light)
-    {
-        cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, active ? 0.12 : 0.07);
-    } else
-    {
-        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, active ? 0.08 : 0.04);
-    }
+    const double sep_a = is_light ? (active ? 0.09 : 0.06) : (active ? 0.08 : 0.05);
+    cairo_set_source_rgba(cr, edge_ch, edge_ch, edge_ch, sep_a);
     cairo_set_line_width(cr, 1.0);
     cairo_move_to(cr, 0.0, h - 0.5);
     cairo_line_to(cr, w, h - 0.5);
@@ -184,18 +162,16 @@ void decoration_theme_t::render_borders(const wf::scene::render_instruction_t& d
         return;
     }
 
-    wf::color_t base = active ? (wf::color_t)active_color : (wf::color_t)inactive_color;
-    // Translucent glass edge strip that flows cleanly from the Liquid Glass header
-    base.a = static_cast<float>(std::min(static_cast<double>(base.a), active ? 0.62 : 0.46));
     const bool is_light = is_light_surface(active);
+    const float bg      = is_light ? 1.0f : 0.0f;
+    wf::color_t base{bg, bg, bg, 1.0f};
     const double rim_target = is_light ? 0.0 : 1.0;
-    const double rim_a = is_light ? (active ? 0.18 : 0.09) : (active ? 0.22 : 0.08);
-    // Blend subtle glass rim color on top of base for the outer 1px edge
+    const double rim_a      = is_light ? (active ? 0.12 : 0.07) : (active ? 0.12 : 0.06);
     wf::color_t rim{
-        static_cast<float>(lerp(base.r, rim_target, rim_a)),
-        static_cast<float>(lerp(base.g, rim_target, rim_a)),
-        static_cast<float>(lerp(base.b, rim_target, rim_a)),
-        static_cast<float>(std::min(1.0, static_cast<double>(base.a) + 0.14))
+        static_cast<float>(lerp(bg, rim_target, rim_a)),
+        static_cast<float>(lerp(bg, rim_target, rim_a)),
+        static_cast<float>(lerp(bg, rim_target, rim_a)),
+        1.0f
     };
 
     const int body_y = frame_rect.y + titlebar_height;
@@ -280,23 +256,12 @@ cairo_surface_t *decoration_theme_t::render_text(const std::string& text,
         pango_layout_get_pixel_size(layout, &text_w, &text_h);
         const double text_y = std::max(0.0, (height - text_h) * 0.5);
 
-        wf::color_t color = font_color;
-        const bool is_light = is_light_surface(active);
-        const double text_alpha = color.a * (active ? 0.96 : 0.56);
-
-        // Subtle optical contrast shadow so titles stay crisp over live refracted backdrops
-        if (is_light)
-        {
-            cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, active ? 0.30 : 0.16);
-        } else
-        {
-            cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, active ? 0.32 : 0.18);
-        }
-        cairo_move_to(cr, box_x, text_y + 0.75);
-        pango_cairo_show_layout(cr, layout);
+        const bool is_light   = is_light_surface(active);
+        const double fg       = is_light ? 0.08 : 0.94;
+        const double text_alpha = active ? 0.94 : 0.48;
 
         cairo_move_to(cr, box_x, text_y);
-        cairo_set_source_rgba(cr, color.r, color.g, color.b, text_alpha);
+        cairo_set_source_rgba(cr, fg, fg, fg, text_alpha);
         pango_cairo_show_layout(cr, layout);
     }
 
@@ -331,90 +296,71 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
     const double h  = state.height;
     const double cx = w * 0.5;
     const double cy = h * 0.5;
-    const double r  = std::min(w, h) * 0.5 - 0.5;
+    const double r  = std::min(7.5, std::min(w, h) * 0.29);
 
     const double hov    = clamp01(state.hover_progress);
     const double press  = clamp01(-state.hover_progress);
     const bool active   = state.active;
     const bool is_light = is_light_surface(active);
-    const double base_ch = is_light ? 0.0 : 1.0;
 
-    // Circular Material Glass pill background
-    double bg_r = base_ch, bg_g = base_ch, bg_b = base_ch;
-    double bg_a  = is_light ? (active ? 0.095 : 0.045) : (active ? 0.11 : 0.05);
-    double rim_a = is_light ? (active ? 0.14 : 0.06) : (active ? 0.14 : 0.055);
+    // Borderless at rest; rounded-rectangle highlight on hover / press
+    double bg_r = is_light ? 0.0 : 1.0;
+    double bg_g = bg_r;
+    double bg_b = bg_r;
+    double bg_a = 0.0;
 
     if (button == BUTTON_CLOSE)
     {
         if (hov > 0.001)
         {
-            bg_r = lerp(base_ch, 0.89, hov);
-            bg_g = lerp(base_ch, 0.30, hov);
-            bg_b = lerp(base_ch, 0.36, hov);
-            bg_a = lerp(bg_a, 0.90, hov);
-            rim_a = lerp(rim_a, 0.24, hov);
+            // Deep muted crimson glow on dark bar (matches screenshot), soft blush-red on light bar
+            bg_r = is_light ? 0.84 : 0.80;
+            bg_g = is_light ? 0.16 : 0.16;
+            bg_b = is_light ? 0.16 : 0.16;
+            bg_a = (is_light ? 0.15 : 0.24) * hov;
         } else if (press > 0.001)
         {
-            bg_r = 0.76;
-            bg_g = 0.22;
-            bg_b = 0.28;
-            bg_a = 0.96;
-            rim_a = 0.18;
+            bg_r = is_light ? 0.80 : 0.82;
+            bg_g = is_light ? 0.14 : 0.15;
+            bg_b = is_light ? 0.14 : 0.15;
+            bg_a = (is_light ? 0.25 : 0.36) * press;
         }
     } else
     {
         if (hov > 0.001)
         {
-            bg_a  = lerp(bg_a, is_light ? 0.15 : 0.19, hov);
-            rim_a = lerp(rim_a, is_light ? 0.18 : 0.20, hov);
+            bg_a = (is_light ? 0.08 : 0.11) * hov;
         } else if (press > 0.001)
         {
-            bg_a  = is_light ? 0.11 : 0.12;
-            rim_a = is_light ? 0.14 : 0.14;
+            bg_a = (is_light ? 0.13 : 0.17) * press;
         }
     }
 
-    // Fill pill
-    cairo_set_source_rgba(cr, bg_r, bg_g, bg_b, bg_a);
-    cairo_arc(cr, cx, cy, r, 0.0, 2.0 * M_PI);
-    cairo_fill(cr);
+    if (bg_a > 0.001)
+    {
+        cairo_set_source_rgba(cr, bg_r, bg_g, bg_b, bg_a);
+        add_rounded_rect_path(cr, 0.5, 0.5, w - 1.0, h - 1.0, r);
+        cairo_fill(cr);
+    }
 
-    // Subtle glass rim
-    cairo_set_line_width(cr, 0.75);
-    cairo_set_source_rgba(cr, base_ch, base_ch, base_ch, rim_a);
-    cairo_arc(cr, cx, cy, r - 0.35, 0.0, 2.0 * M_PI);
-    cairo_stroke(cr);
-
-    // Crisp anti-aliased symbolic icon
-    double icon_a = active ? 0.86 : 0.44;
+    // Crisp monochrome symbolic icon
+    double icon_a = active ? 0.84 : 0.44;
     if (hov > 0.001 || press > 0.001)
     {
-        icon_a = lerp(icon_a, 1.0, std::max(hov, press));
+        icon_a = lerp(icon_a, 0.96, std::max(hov, press));
     }
 
-    wf::color_t fc = font_color;
-    double ic_r = is_light ? fc.r : 0.96;
-    double ic_g = is_light ? fc.g : 0.97;
-    double ic_b = is_light ? fc.b : 0.99;
-    if (button == BUTTON_CLOSE && (hov > 0.001 || press > 0.001))
-    {
-        const double red_t = std::max(hov, press);
-        ic_r = lerp(ic_r, 0.98, red_t);
-        ic_g = lerp(ic_g, 0.98, red_t);
-        ic_b = lerp(ic_b, 0.99, red_t);
-    }
-
-    cairo_set_source_rgba(cr, ic_r, ic_g, ic_b, icon_a);
+    const double ic = is_light ? 0.10 : 0.92;
+    cairo_set_source_rgba(cr, ic, ic, ic, icon_a);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
 
-    const double s = std::min(w, h);
     switch (button)
     {
       case BUTTON_CLOSE:
       {
-          const double d = s * 0.175;
-          cairo_set_line_width(cr, 1.45);
+          const double d = 4.6;
+          cairo_set_line_width(cr, 1.35);
           cairo_move_to(cr, cx - d, cy - d);
           cairo_line_to(cr, cx + d, cy + d);
           cairo_move_to(cr, cx + d, cy - d);
@@ -425,19 +371,49 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
 
       case BUTTON_TOGGLE_MAXIMIZE:
       {
-          const double box = s * 0.36;
-          cairo_set_line_width(cr, 1.35);
-          add_rounded_rect_path(cr, cx - box * 0.5, cy - box * 0.5, box, box, 1.5);
-          cairo_stroke(cr);
+          if (state.maximized)
+          {
+              // Overlapping double rounded squares (Restore icon)
+              const double sq  = 8.0;
+              const double rr  = 1.4;
+              const double off = 2.0;
+              const double fx  = cx - (sq + off) * 0.5;
+              const double fy  = cy - (sq - off) * 0.5;
+              const double bx  = fx + off;
+              const double by  = fy - off;
+
+              cairo_set_line_width(cr, 1.25);
+
+              // Clip out the front square interior so the back square peeks cleanly behind it
+              cairo_save(cr);
+              cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+              cairo_rectangle(cr, 0.0, 0.0, w, h);
+              add_rounded_rect_path(cr, fx, fy, sq, sq, rr);
+              cairo_clip(cr);
+              add_rounded_rect_path(cr, bx, by, sq, sq, rr);
+              cairo_stroke(cr);
+              cairo_restore(cr);
+
+              // Front square on top
+              add_rounded_rect_path(cr, fx, fy, sq, sq, rr);
+              cairo_stroke(cr);
+          } else
+          {
+              // Single crisp rounded square (Maximize icon)
+              const double sq = 9.4;
+              cairo_set_line_width(cr, 1.3);
+              add_rounded_rect_path(cr, cx - sq * 0.5, cy - sq * 0.5, sq, sq, 1.6);
+              cairo_stroke(cr);
+          }
           break;
       }
 
       case BUTTON_MINIMIZE:
       {
-          const double half_w = s * 0.19;
-          cairo_set_line_width(cr, 1.45);
-          cairo_move_to(cr, cx - half_w, cy + 0.5);
-          cairo_line_to(cr, cx + half_w, cy + 0.5);
+          const double half_w = 5.2;
+          cairo_set_line_width(cr, 1.35);
+          cairo_move_to(cr, cx - half_w, cy);
+          cairo_line_to(cr, cx + half_w, cy);
           cairo_stroke(cr);
           break;
       }

@@ -90,7 +90,6 @@ class liquid_glass_renderer_t
         GLint u_squircleSmooth = -1;
         GLint u_padPx = -1;
         GLint u_outerPad = -1;
-        GLint u_topCornersOnly = -1;
         GLint u_highQualityFrost = -1;
         GLint u_flipY = -1;
         GLint u_itemSize = -1;
@@ -155,7 +154,7 @@ class liquid_glass_config_t
   public:
     liquid_glass_config_t();
 
-    bool reload_if_changed();
+    void reload_if_changed();
 
     // Populate a card_params_t for a panel of logical rect (x, y, w, h) on a screen
     // of size (screen_w, screen_h) and scale `dpr`, resolving Dark/Light mode identically

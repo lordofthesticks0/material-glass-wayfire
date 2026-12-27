@@ -76,6 +76,18 @@ void button_t::set_active(bool active)
     }
 }
 
+void button_t::set_maximized(bool maximized)
+{
+    if (this->is_maximized != maximized)
+    {
+        this->is_maximized = maximized;
+        if (update_texture())
+        {
+            add_idle_damage(true);
+        }
+    }
+}
+
 void button_t::render(const wf::scene::render_instruction_t& data, wf::geometry_t geometry)
 {
     update_texture();
@@ -88,7 +100,8 @@ void button_t::render(const wf::scene::render_instruction_t& data, wf::geometry_
 
 bool button_t::update_texture()
 {
-    const double btn_size = std::max(18.0, std::min(24.0, theme.get_title_height() * 0.65));
+    const double btn_h    = std::max(22.0, std::min(28.0, static_cast<double>(theme.get_title_height() - 8)));
+    const double btn_w    = std::round(btn_h * 1.24);
     const bool is_light   = theme.is_light_surface(is_active);
     const wf::color_t fc  = theme.get_font_color();
     const bool fc_changed =
@@ -101,20 +114,23 @@ bool button_t::update_texture()
     if (has_texture &&
         quant_hover == last_quant_hover &&
         is_active == last_active &&
+        is_maximized == last_maximized &&
         is_light == last_is_light &&
         !fc_changed &&
         type == last_type &&
-        std::fabs(btn_size - last_btn_size) < 1e-3)
+        std::fabs(btn_w - last_btn_w) < 1e-3 &&
+        std::fabs(btn_h - last_btn_h) < 1e-3)
     {
         return false;
     }
 
     decoration_theme_t::button_state_t state = {
-        .width          = btn_size,
-        .height         = btn_size,
+        .width          = btn_w,
+        .height         = btn_h,
         .border         = 1.0,
         .hover_progress = static_cast<double>(quant_hover) / 16.0,
         .active         = is_active,
+        .maximized      = is_maximized,
     };
 
     auto surface = theme.get_button_surface(type, state);
@@ -124,9 +140,11 @@ bool button_t::update_texture()
     has_texture      = true;
     last_quant_hover = quant_hover;
     last_active      = is_active;
+    last_maximized   = is_maximized;
     last_is_light    = is_light;
     last_font_color  = fc;
-    last_btn_size    = btn_size;
+    last_btn_w       = btn_w;
+    last_btn_h       = btn_h;
     last_type        = type;
     return true;
 }

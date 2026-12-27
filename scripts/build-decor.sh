@@ -35,8 +35,8 @@ else
     )
 fi
 
-SYS_CFLAGS=($(pkg-config --cflags cairo pango pangocairo pixman-1 wayland-server libdrm glesv2))
-SYS_LIBS=($(pkg-config --libs cairo pango pangocairo pixman-1 wayland-server glesv2))
+SYS_CFLAGS=($(pkg-config --cflags cairo pango pangocairo pixman-1 wayland-server libdrm))
+SYS_LIBS=($(pkg-config --libs cairo pango pangocairo pixman-1 wayland-server))
 
 mkdir -p "$OUT_DIR"
 
@@ -50,7 +50,6 @@ g++ -std=c++17 -O2 -fPIC -shared -fno-gnu-unique -fvisibility=hidden -fvisibilit
     "$DECOR_DIR/deco-layout.cpp" \
     "$DECOR_DIR/deco-button.cpp" \
     "$DECOR_DIR/deco-theme.cpp" \
-    "$REPO_DIR/glass/shader.cpp" \
     "${SYS_LIBS[@]}" \
     -o "$OUT_SO.tmp"
 

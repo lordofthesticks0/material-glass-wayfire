@@ -155,10 +155,10 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 - `kawase_offset = 2.0`, `kawase_degrade = 2`, `kawase_iterations = 2`, `saturation = 1.18`
 
 ### `[decoration]` (read by custom `libmaterial-glass-decor.so`)
-- `font = Adwaita Sans`, `font_color = \#f4f6fbff`
+- `font = Adwaita Sans`, `font_color = \#f2f2f2ff`
 - `title_height = 34`, `border_size = 2`
 - `button_order = minimize maximize close`
-- `active_color = \#161923f2`, `inactive_color = \#10121ae6`
+- `active_color = \#000000ff`, `inactive_color = \#000000ff`
 - Note: Plugin also reads `decoration/ignore_views` and `decoration/forced_views` (not set in `wayfire.ini`, so Wayfire defaults apply).
 
 ### `[expo]`

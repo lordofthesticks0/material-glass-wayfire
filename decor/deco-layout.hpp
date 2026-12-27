@@ -68,6 +68,7 @@ class decoration_layout_t
     }
 
     void set_active(bool active);
+    void set_maximized(bool maximized);
 
     struct action_response_t
     {
@@ -91,8 +92,9 @@ class decoration_layout_t
     std::function<void(wlr_box)> damage_callback;
     std::vector<std::unique_ptr<decoration_area_t>> layout_areas;
 
-    bool is_grabbed = false;
-    bool is_active  = true;
+    bool is_grabbed   = false;
+    bool is_active    = true;
+    bool is_maximized = false;
     wf::point_t grab_origin{0, 0};
     std::optional<wf::point_t> current_input;
     wf::wl_timer<false> timer;

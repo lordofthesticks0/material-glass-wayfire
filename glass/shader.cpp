@@ -230,7 +230,6 @@ uniform float u_cornerRadius;
 uniform float u_squircleSmooth;
 uniform float u_padPx;
 uniform float u_outerPad;
-uniform float u_topCornersOnly;
 uniform float u_highQualityFrost;
 uniform float u_flipY;
 
@@ -391,24 +390,14 @@ float squircle(vec2 p, vec2 b, float r, float much) {
     return max((span - r * turn.x) * inversesqrt(1.0 + slope * slope), edge);
 }
 
-float topCapSDF(vec2 p, vec2 b, float r, float much) {
-    float padB = max(r, b.y) + 64.0;
-    vec2 bp = vec2(b.x, b.y + padB);
-    vec2 pp = vec2(p.x, p.y - padB);
-    if (much > 0.001) return squircle(pp, bp, r, much);
-    return roundRect(pp, bp, r);
-}
-
-float shapeSDF(vec2 p, vec2 halfSize, float cr, float smoothAmt, bool isBar, bool topOnly) {
+float shapeSDF(vec2 p, vec2 halfSize, float cr, float smoothAmt, bool isBar) {
     if (isBar) return p.y - halfSize.y;
-    if (topOnly) return topCapSDF(p, halfSize, cr, smoothAmt);
     if (smoothAmt > 0.001) return squircle(p, halfSize, cr, smoothAmt);
     return roundRect(p, halfSize, cr);
 }
 
-float fieldSDF(vec2 p, vec2 halfSize, float minCornerR, float smoothAmt, bool isBar, bool topOnly) {
+float fieldSDF(vec2 p, vec2 halfSize, float minCornerR, float smoothAmt, bool isBar) {
     if (isBar) return p.y - halfSize.y;
-    if (topOnly) return topCapSDF(p, halfSize, minCornerR, smoothAmt);
     if (smoothAmt > 0.001) return squircle(p, halfSize, minCornerR, smoothAmt);
     return roundRect(p, halfSize, minCornerR);
 }
@@ -517,7 +506,6 @@ void main() {
     float halfMin = min(halfSize.x, halfSize.y);
     float cr = min(u_cornerRadius, halfMin);
     bool isBar = (u_modeParams.w > 0.5);
-    bool topOnly = (u_topCornersOnly > 0.5);
     int stepInt = int(u_aimParams.w + 0.5);
 
     vec2 cropSize = max(u_cropRect.zw, vec2(1.0));
@@ -527,7 +515,7 @@ void main() {
     vec2 screenPx = u_cardCenter + local;
     vec2 bgUV = (screenPx - u_cropRect.xy) / cropSize;
 
-    float dist = shapeSDF(local, halfSize, cr, u_squircleSmooth, isBar, topOnly);
+    float dist = shapeSDF(local, halfSize, cr, u_squircleSmooth, isBar);
     float cover = isBar ? 1.0 : faceCover(dist, px);
 
     // Exterior analytical drop shadow + dark hairline + press glow halo
@@ -535,7 +523,7 @@ void main() {
     if (!isBar && cover < 1.0) {
         if (u_shadowParams.w > 0.004) {
             float sBlur = max(2.0, u_shadowParams.z);
-            float sDist = shapeSDF(local - u_shadowParams.xy, halfSize, cr, u_squircleSmooth, false, topOnly);
+            float sDist = shapeSDF(local - u_shadowParams.xy, halfSize, cr, u_squircleSmooth, false);
             float sFall = (1.0 - smoothstep(-sBlur * 0.25, sBlur * 1.15, sDist)) * exp(-max(sDist, 0.0) * 1.35 / sBlur);
             float sAlpha = clamp(sFall * u_shadowParams.w, 0.0, 0.85);
             outsidePremul = vec4(0.0, 0.0, 0.0, sAlpha);
@@ -545,8 +533,8 @@ void main() {
         if (dist < 2.5 && u_faceLight.z > 0.001 && u_modeParams.z > 0.5) {
             float e = 0.5;
             vec2 nOut = normalize(vec2(
-                shapeSDF(local + vec2(e, 0.0), halfSize, cr, u_squircleSmooth, false, topOnly) - dist,
-                shapeSDF(local + vec2(0.0, e), halfSize, cr, u_squircleSmooth, false, topOnly) - dist
+                shapeSDF(local + vec2(e, 0.0), halfSize, cr, u_squircleSmooth, false) - dist,
+                shapeSDF(local + vec2(0.0, e), halfSize, cr, u_squircleSmooth, false) - dist
             ) + 1e-6);
             float hAlpha = faceHairline(sampleBg(bgUV, 0.0), nOut, dist, px, u_faceLight.zw);
             rimOut = vec4(0.0, 0.0, 0.0, clamp(hAlpha, 0.0, 0.95));
@@ -580,8 +568,8 @@ void main() {
     } else if (within < maxRimReach || stepInt <= 2) {
         float e = 0.5;
         vec2 g = vec2(
-            shapeSDF(local + vec2(e, 0.0), halfSize, cr, u_squircleSmooth, false, topOnly) - shapeSDF(local - vec2(e, 0.0), halfSize, cr, u_squircleSmooth, false, topOnly),
-            shapeSDF(local + vec2(0.0, e), halfSize, cr, u_squircleSmooth, false, topOnly) - shapeSDF(local - vec2(0.0, e), halfSize, cr, u_squircleSmooth, false, topOnly)
+            shapeSDF(local + vec2(e, 0.0), halfSize, cr, u_squircleSmooth, false) - shapeSDF(local - vec2(e, 0.0), halfSize, cr, u_squircleSmooth, false),
+            shapeSDF(local + vec2(0.0, e), halfSize, cr, u_squircleSmooth, false) - shapeSDF(local - vec2(0.0, e), halfSize, cr, u_squircleSmooth, false)
         );
         float len = length(g);
         n = (len > 1e-6) ? (g / len) : vec2(0.0, -1.0);
@@ -591,10 +579,10 @@ void main() {
     if (!isBar && within < bezelPx && cr < bezelPx * 0.98) {
         float fieldR = min(max(cr, bezelPx), max(halfMin - 0.5, 0.5));
         float e = 0.5;
-        float fd = fieldSDF(local, halfSize, fieldR, u_squircleSmooth, false, topOnly);
+        float fd = fieldSDF(local, halfSize, fieldR, u_squircleSmooth, false);
         vec2 fg = vec2(
-            fieldSDF(local + vec2(e, 0.0), halfSize, fieldR, u_squircleSmooth, false, topOnly) - fd,
-            fieldSDF(local + vec2(0.0, e), halfSize, fieldR, u_squircleSmooth, false, topOnly) - fd
+            fieldSDF(local + vec2(e, 0.0), halfSize, fieldR, u_squircleSmooth, false) - fd,
+            fieldSDF(local + vec2(0.0, e), halfSize, fieldR, u_squircleSmooth, false) - fd
         );
         float flen = length(fg);
         if (flen > 1e-6) bendDir = fg / flen;
@@ -775,8 +763,8 @@ void main() {
                 float fresnel = 0.0;
                 if (u_liquidExtra.x > 0.001 && within < bezelPx) {
                     float eH = 1.25 * scale;
-                    float dX = shapeSDF(local + vec2(eH, 0.0), halfSize, cr, u_squircleSmooth, isBar, topOnly);
-                    float dY = shapeSDF(local + vec2(0.0, eH), halfSize, cr, u_squircleSmooth, isBar, topOnly);
+                    float dX = shapeSDF(local + vec2(eH, 0.0), halfSize, cr, u_squircleSmooth, isBar);
+                    float dY = shapeSDF(local + vec2(0.0, eH), halfSize, cr, u_squircleSmooth, isBar);
                     vec2 gradH = vec2(bevelHeight(dX, bezelPx) - h0, bevelHeight(dY, bezelPx) - h0) / max(eH, 1e-4);
                     vec3 n3 = normalize(vec3(-gradH * 42.0 * scale, 1.0));
                     fresnel = pow(clamp(1.0 - n3.z, 0.0, 1.0), 6.0);
@@ -973,7 +961,6 @@ bool liquid_glass_renderer_t::ensure_compiled()
     locs.u_squircleSmooth = glGetUniformLocation(glass_prog, "u_squircleSmooth");
     locs.u_padPx = glGetUniformLocation(glass_prog, "u_padPx");
     locs.u_outerPad = glGetUniformLocation(glass_prog, "u_outerPad");
-    locs.u_topCornersOnly = glGetUniformLocation(glass_prog, "u_topCornersOnly");
     locs.u_highQualityFrost = glGetUniformLocation(glass_prog, "u_highQualityFrost");
     locs.u_flipY = glGetUniformLocation(glass_prog, "u_flipY");
     locs.u_itemSize = glGetUniformLocation(glass_prog, "u_itemSize");
@@ -1214,7 +1201,6 @@ void liquid_glass_renderer_t::draw_glass_quad(
     glUniform1f(locs.u_squircleSmooth, card.squircle_smooth);
     glUniform1f(locs.u_padPx, card.bar_mode ? 0.0f : card.pad_px);
     glUniform1f(locs.u_outerPad, outer_pad);
-    glUniform1f(locs.u_topCornersOnly, card.top_corners_only ? 1.0f : 0.0f);
     glUniform1f(locs.u_highQualityFrost, card.high_quality_frost ? 1.0f : 0.0f);
     glUniform1f(locs.u_flipY, flip_y ? 1.0f : 0.0f);
 
@@ -1573,10 +1559,8 @@ void liquid_glass_config_t::load_theme_file(const std::string& path)
     }
 }
 
-bool liquid_glass_config_t::reload_if_changed()
+void liquid_glass_config_t::reload_if_changed()
 {
-    bool changed = false;
-
     struct stat st{};
     std::string active_cfg = config_path;
     if (stat(active_cfg.c_str(), &st) != 0)
@@ -1591,7 +1575,6 @@ bool liquid_glass_config_t::reload_if_changed()
     {
         last_config_mtime = st.st_mtime;
         load_config_file(active_cfg);
-        changed = true;
     }
 
     struct stat tst{};
@@ -1599,10 +1582,7 @@ bool liquid_glass_config_t::reload_if_changed()
     {
         last_theme_mtime = tst.st_mtime;
         load_theme_file(theme_path);
-        changed = true;
     }
-
-    return changed;
 }
 
 card_params_t liquid_glass_config_t::make_card(

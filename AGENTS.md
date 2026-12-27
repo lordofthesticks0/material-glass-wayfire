@@ -11,7 +11,7 @@ This repo keeps architecture, API, shader, config, and plugin docs in [`docs/`](
 
 - **Shaders:** After changing `quickshell/shaders/liquid_glass.frag`, run `./scripts/build-shaders.sh` to regenerate `quickshell/shaders/liquid_glass.frag.qsb`.
 - **Wayfire decor plugin:** After changing `decor/`, run `./scripts/build-decor.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so`.
-- **Wayfire live Liquid Glass plugin:** After changing `glass/`, run `./scripts/build-glass.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-glass.so` (and rebuild `material-glass-decor` / `mg-switcher` / `mg-overview` if `glass/shader.{hpp,cpp}` or `glass/protocol.hpp` changed).
+- **Wayfire live Liquid Glass plugin:** After changing `glass/`, run `./scripts/build-glass.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-glass.so` (and rebuild `mg-switcher` / `mg-overview` if `glass/shader.{hpp,cpp}` or `glass/protocol.hpp` changed).
 - **Wayfire overview plugin:** After changing `overview/`, run `./scripts/build-overview.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-overview.so`.
 - **Wayfire animation plugin:** After changing `animate/`, run `./scripts/build-animate.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-animate.so`.
 - **Wayfire Alt+Tab switcher plugin:** After changing `switcher/`, run `./scripts/build-switcher.sh` to rebuild and install `~/.local/share/wayfire/plugins/libmg-switcher.so`.

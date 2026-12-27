@@ -1,6 +1,6 @@
 # Wayfire Decoration Plugin (`decor/`)
 
-Custom C++17 server-side window decoration (SSD) plugin implementing a live GLES 3.00 ES **Liquid Glass** titlebar (sharing `glass/shader.{hpp,cpp}` with `mg-glass`, `mg-switcher`, and `mg-overview`), top-only Apple squircle corners, live `liquid-glass.json` + `theme.json` hot-reloading, two-way exterior damage propagation, seamless Cairo fallback for offscreen passes, HiDPI Pango title text, 2x-supersampled circular window control buttons, and translucent glass resize borders.
+Custom C++17 server-side window decoration (SSD) plugin implementing a crisp monochrome pure black (dark theme) / pure white (light theme) titlebar, rounded top corners, HiDPI Pango title text, borderless `2x`-supersampled symbolic window controls with rounded-rectangle hover highlights (including overlapping double-square restore icon when maximized and deep muted red close hover), and thin resize borders.
 
 Related docs:
 - [INDEX.md](INDEX.md) — Master file map
@@ -14,7 +14,7 @@ Related docs:
 - **Namespace:** `mg_decor`
 - **Plugin class:** `material_glass_decoration : public wf::plugin_interface_t`
 - **Compiled output:** `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so` (untracked; ignored via `.gitignore`).
-- **Build command:** `./scripts/build-decor.sh` (compiles `decor/*.cpp` + `glass/shader.cpp` with `glesv2`, auto-fetching Fedora `wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel` into `decor/.deps/` if not installed system-wide).
+- **Build command:** `./scripts/build-decor.sh` (auto-fetches Fedora `wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel` into `decor/.deps/` if not installed system-wide).
 - **Activation:** Listed as `material-glass-decor` in `config/wayfire.ini` `[core] plugins = ...`.
 - **Exported C ABI symbols (`extern "C"`, `visibility("default")`):**
   - `wf::plugin_interface_t *newInstance()` -> `new material_glass_decoration`
@@ -33,19 +33,19 @@ All options live under `[decoration]` in `config/wayfire.ini`:
 | `decoration/ignore_views` | `wf::view_matcher_t` | `decor/decoration.cpp` | (unset — Wayfire default) |
 | `decoration/forced_views` | `wf::view_matcher_t` | `decor/decoration.cpp` | (unset — Wayfire default) |
 | `decoration/font` | `std::string` | `decor/deco-theme.hpp` | `Adwaita Sans` |
-| `decoration/font_color` | `wf::color_t` | `decor/deco-theme.hpp` | `\#f4f6fbff` |
+| `decoration/font_color` | `wf::color_t` | `decor/deco-theme.hpp` | `\#f2f2f2ff` |
 | `decoration/title_height` | `int` | `decor/deco-theme.hpp` | `34` |
 | `decoration/border_size` | `int` | `decor/deco-theme.hpp` | `2` |
 | `decoration/button_order` | `std::string` | `decor/deco-layout.hpp` | `minimize maximize close` |
-| `decoration/active_color` | `wf::color_t` | `decor/deco-theme.hpp` | `\#161923f2` |
-| `decoration/inactive_color` | `wf::color_t` | `decor/deco-theme.hpp` | `\#10121ae6` |
+| `decoration/active_color` | `wf::color_t` | `decor/deco-theme.hpp` | `\#000000ff` |
+| `decoration/inactive_color` | `wf::color_t` | `decor/deco-theme.hpp` | `\#000000ff` |
 
 ---
 
 ## 3. File-by-File Architecture
 
-### `decor/decoration.cpp` (Plugin Entry, Shared Glass Context & Damage Propagation)
-Attaches/detaches `mg_decor::glass_decorator_t` as `wf::custom_data_t` on each `wf::toplevel_t`, owns the shared `mg_decor::glass_context_t` (`mg_glass::liquid_glass_renderer_t` + `mg_glass::liquid_glass_config_t`), and runs two-way exterior <-> titlebar damage propagation.
+### `decor/decoration.cpp` (Plugin Entry & Lifecycle)
+Attaches/detaches `mg_decor::glass_decorator_t` as `wf::custom_data_t` on each `wf::toplevel_t`.
 
 **Signal connections (`init()`):**
 - `wf::get_core().connect(&on_decoration_state_changed)` (`wf::view_decoration_state_updated_signal`) -> `update_view_decoration(ev->view)`
@@ -53,11 +53,10 @@ Attaches/detaches `mg_decor::glass_decorator_t` as `wf::custom_data_t` on each `
   - If already decorated: updates `toplevel->pending().margins = deco->get_margins(toplevel->pending())`.
   - Else if transitioning to mapped (`!current().mapped && pending().mapped`) and `should_decorate_view(view)`: calls `adjust_new_decorations(view)`.
 - `wf::get_core().connect(&on_view_tiled)` (`wf::view_tiled_signal`) -> `update_view_decoration(ev->view)`.
-- `wf::get_core().connect(&on_render_pass_begin)` (`wf::render_pass_begin_signal`) -> hot-reloads `liquid-glass.json` / `theme.json` via `glass_ctx->config.reload_if_changed()` (damaging all decorated titlebars when changed) and runs 2-pass asymmetric exterior <-> titlebar damage propagation (`optical_margin` on left/top/right, blur-only `bottom_margin` on bottom; 0 GPU work when idle).
 - Also iterates `wf::get_core().get_all_views()` on `init()` to decorate already-open views.
 
 **Methods:**
-- `fini()`: disconnects signals, removes decoration from all toplevels and schedules transaction updates, marks `glass_ctx->alive = false`, and frees GLES resources (`glass_ctx->renderer.free_resources()`).
+- `fini()`: removes decoration from all toplevels and schedules transaction updates.
 - `should_decorate_view(view)`: `!ignore_views.matches(view) && (forced_views.matches(view) || view->should_be_decorated())`.
 - `adjust_new_decorations(view)`: attaches `glass_decorator_t`, sets `pending.margins`, and if neither fullscreen nor tiled, expands `pending.geometry` by margins and clamps to `output->workarea->get_workarea()`.
 - `remove_decoration(view)`: erases `glass_decorator_t`, shrinks `pending.geometry` by margins if floating, resets margins to `{0, 0, 0, 0}`.
@@ -94,9 +93,9 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
   - `bg_texture` (`tex`, `active`, `rounded`, `color`): invalidated when pixel size, active state, rounded flag, or RGBA color changes (tolerance `1e-4`).
 - Registers `theme.set_color_changed_callback(...)` in constructor (guarded via `weak_from_this().lock()`) to damage the full bounding box immediately when `wf-theme` pushes live colors via Wayfire IPC.
 - **Render order (`render()`):**
-  1. **Live Liquid Glass titlebar:** When rendering directly to an output framebuffer (`is_direct_output_target(data.target)`), runs `ctx->renderer.draw_card_from_target(...)` inside `data.pass->custom_gles_subpass(...)` using `top_corners_only = true` (squircle top corners when floating, flush square when maximized/tiled; calmer/more frosted optics on inactive windows; capped `mirrorReach <= 36px`), followed by a `1px` bottom separator hairline. Automatically falls back to the Cairo `bg_texture` for offscreen transform passes (e.g. `mg-animate`, `mg-overview`, `mg-switcher`, `wobbly`, `vswitch`).
-  2. Side & bottom translucent glass border strips (`theme.render_borders`).
-  3. Renderable layout areas (`DECORATION_AREA_TITLE` text texture with subtle contrast shadow first, then `DECORATION_AREA_BUTTON` textures on top).
+  1. Titlebar background texture (`bg_texture`).
+  2. Side & bottom glass border strips (`theme.render_borders`).
+  3. Renderable layout areas (`DECORATION_AREA_TITLE` text texture first, then `DECORATION_AREA_BUTTON` textures on top).
 - **Scene integration:** Nested `decoration_render_instance_t` subscribes to `node_damage_signal`, intersects `damage & (cached_region + get_offset())`.
 - **Input handling:**
   - `find_node_at(at)`: tests `cached_region.contains_pointf(local) && view->is_mapped()`.
@@ -120,7 +119,7 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
 - `decoration_layout_action_t`: `NONE (0)`, `MOVE (1)`, `RESIZE (2)`, `CLOSE (3)`, `TOGGLE_MAXIMIZE (4)`, `MINIMIZE (5)`.
 
 #### `decoration_layout_t`
-- **Button sizing:** `button_width = button_height = clamp(round(title_height * 0.65), 18, 24)` (`22px` when `title_height = 34`). `button_spacing = 8`, `right_edge_margin = 10`.
+- **Button sizing:** `button_height = clamp(title_height - 8, 22, 28)` (`26px` when `title_height = 34`), `button_width = round(button_height * 1.24)` (`32px`), `button_spacing = 4`, `right_edge_margin = 5`. Tracks `set_maximized(...)` so the maximize control switches between a single rounded square (floating) and overlapping double rounded squares (maximized).
 - **Layout order (`resize`):**
   1. Buttons created right-to-left by iterating `wf::reverse(buttons)` parsed from `decoration/button_order` (`minimize`, `maximize`, `close`). Added to `layout_areas` **first** so hit-testing prioritizes buttons over overlapping title/move areas.
   2. `DECORATION_AREA_MOVE` covering button strip padding (`buttons_reserved_width`).
@@ -159,10 +158,10 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
 | `get_font_color()` | Returns `decoration/font_color` option value. |
 | `is_light_surface(active)` | Returns `true` when `0.2126*r + 0.7152*g + 0.0722*b > 0.55` for `active_color` (or `inactive_color`). |
 | `set_color_changed_callback(cb)` | Binds `cb` to `active_color`, `inactive_color`, and `font_color` option wrappers via `.set_callback(...)`. |
-| `render_titlebar(w, h, scale, active, rounded)` | HiDPI `CAIRO_FORMAT_ARGB32` (`ceil(w*scale) x ceil(h*scale)`). Corner radius `rounded ? min(12.0, min(w*0.5, h*0.85)) : 0.0`. Adapts to `is_light_surface(active)`: (1) vertical gradient with top RGB lift (light: `+0.025`/`+0.012`; dark: `+0.036`/`+0.016`, blue `*1.15`), (2) clipped `1px` white horizontal specular sheen stroke (light: `0.22->0.55->0.6325` active / `0.10->0.25->0.2875` inactive; dark: `0.07->0.17->0.1955` / `0.025->0.06->0.069`), (3) `1px` bottom hairline (light: dark `0.12`/`0.07`; dark: white `0.08`/`0.04`). |
-| `render_borders(data, frame_rect, titlebar_h, thickness, active)` | Pure `data.pass->add_rect(...)` (no Cairo surface). Draws left/right/bottom strips below titlebar in `active_color`/`inactive_color` plus `1px` outer rim blended toward black (`0.16`/`0.08`) in light mode or white (`0.14`/`0.05`) in dark mode. |
-| `render_text(text, w, h, scale, active, right_reserve)` | HiDPI Cairo + Pango (`PANGO_WEIGHT_SEMIBOLD`, `clamp(h * 0.37, 11.0, 13.5)` px, single-line, `PANGO_ELLIPSIZE_END`). If `width - 2 * max(14, right_reserve + 10) >= 120`, optically centers across full titlebar; otherwise left-pads (`14px`). Alpha: `font_color.a * (active ? 0.94 : 0.54)`. |
-| `get_button_surface(button, state)` | `2.0x` supersampled circular glass pill. Adapts pill fill & rim channel (`0.0` dark in light mode, `1.0` white in dark mode; light `bg_a = 0.075`/`0.035`, hover `0.15`, press `0.11`, `rim_a = 0.11`/`0.045`; dark `bg_a = 0.085`/`0.04`, hover `0.19`, press `0.12`, `rim_a = 0.09`/`0.035`). Close button tints red on hover `(0.89, 0.30, 0.36, 0.90)` and darker red on press `(0.76, 0.22, 0.28, 0.96)`. Symbolic round-capped icons use `font_color` in light mode or `(0.96, 0.97, 0.99)` in dark mode, interpolating toward crisp white `(0.98, 0.98, 0.99)` on close hover/press: `X` (close, `s*0.175`, `1.45px`), rounded box (maximize, `s*0.36`, `r=1.5`, `1.35px`), horizontal bar (minimize, `s*0.19`, `1.45px`). |
+| `render_titlebar(w, h, scale, active, rounded)` | HiDPI `CAIRO_FORMAT_ARGB32` (`ceil(w*scale) x ceil(h*scale)`). Corner radius `rounded ? min(12.0, min(w*0.5, h*0.85)) : 0.0`. Solid pure white (`#ffffff`) when `is_light_surface(active)` or pure black (`#000000`) in dark mode, with subtle `1px` outer edge hairline (`0.11`/`0.06` alpha) and `1px` bottom separator hairline (`0.09`/`0.06` light, `0.08`/`0.05` dark). |
+| `render_borders(data, frame_rect, titlebar_h, thickness, active)` | Pure `data.pass->add_rect(...)` (no Cairo surface). Draws solid black/white left/right/bottom strips below titlebar plus a subtle `1px` outer hairline (`0.12`/`0.07` light, `0.12`/`0.06` dark). |
+| `render_text(text, w, h, scale, active, right_reserve)` | HiDPI Cairo + Pango (`PANGO_WEIGHT_SEMIBOLD`, `clamp(h * 0.37, 11.0, 13.5)` px, single-line, `PANGO_ELLIPSIZE_END`). If `width - 2 * max(14, right_reserve + 10) >= 120`, optically centers across full titlebar; otherwise left-pads (`14px`). Monochrome charcoal (`0.08`) in light mode or off-white (`0.94`) in dark mode (`0.94` active / `0.48` inactive). |
+| `get_button_surface(button, state)` | `2.0x` supersampled borderless window controls (`32x26` on `34px` titlebar) with rounded-rectangle (`r = 7.5px`) hover/press fills. Transparent at rest; neutral hover fill (`0.11` white on dark / `0.08` black on light); close hovers with a deep muted crimson rounded rect (`rgba(205, 42, 42, 0.24)` on dark / `0.15` on light). Crisp monochrome round-capped icons: thin horizontal bar (minimize), single rounded square when floating or clipped overlapping double rounded squares when `state.maximized`, and diagonal `X` (close). |
 
 ---
 
