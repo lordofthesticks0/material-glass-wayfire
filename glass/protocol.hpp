@@ -29,6 +29,7 @@ struct card_params_t
     float squircle_smooth = 1.0f;
     float pad_px = 4.0f;
     bool bar_mode = false;
+    bool top_corners_only = false;
     bool high_quality_frost = false;
 
     // Resolved uniform vectors matching quickshell/shaders/liquid_glass.frag 1:1

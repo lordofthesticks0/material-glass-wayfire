@@ -185,15 +185,17 @@ void decoration_theme_t::render_borders(const wf::scene::render_instruction_t& d
     }
 
     wf::color_t base = active ? (wf::color_t)active_color : (wf::color_t)inactive_color;
+    // Translucent glass edge strip that flows cleanly from the Liquid Glass header
+    base.a = static_cast<float>(std::min(static_cast<double>(base.a), active ? 0.62 : 0.46));
     const bool is_light = is_light_surface(active);
     const double rim_target = is_light ? 0.0 : 1.0;
-    const double rim_a = is_light ? (active ? 0.16 : 0.08) : (active ? 0.14 : 0.05);
+    const double rim_a = is_light ? (active ? 0.18 : 0.09) : (active ? 0.22 : 0.08);
     // Blend subtle glass rim color on top of base for the outer 1px edge
     wf::color_t rim{
         static_cast<float>(lerp(base.r, rim_target, rim_a)),
         static_cast<float>(lerp(base.g, rim_target, rim_a)),
         static_cast<float>(lerp(base.b, rim_target, rim_a)),
-        base.a
+        static_cast<float>(std::min(1.0, static_cast<double>(base.a) + 0.14))
     };
 
     const int body_y = frame_rect.y + titlebar_height;
@@ -279,7 +281,19 @@ cairo_surface_t *decoration_theme_t::render_text(const std::string& text,
         const double text_y = std::max(0.0, (height - text_h) * 0.5);
 
         wf::color_t color = font_color;
-        const double text_alpha = color.a * (active ? 0.94 : 0.54);
+        const bool is_light = is_light_surface(active);
+        const double text_alpha = color.a * (active ? 0.96 : 0.56);
+
+        // Subtle optical contrast shadow so titles stay crisp over live refracted backdrops
+        if (is_light)
+        {
+            cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, active ? 0.30 : 0.16);
+        } else
+        {
+            cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, active ? 0.32 : 0.18);
+        }
+        cairo_move_to(cr, box_x, text_y + 0.75);
+        pango_cairo_show_layout(cr, layout);
 
         cairo_move_to(cr, box_x, text_y);
         cairo_set_source_rgba(cr, color.r, color.g, color.b, text_alpha);
@@ -327,8 +341,8 @@ cairo_surface_t *decoration_theme_t::get_button_surface(button_type_t button,
 
     // Circular Material Glass pill background
     double bg_r = base_ch, bg_g = base_ch, bg_b = base_ch;
-    double bg_a  = is_light ? (active ? 0.075 : 0.035) : (active ? 0.085 : 0.04);
-    double rim_a = is_light ? (active ? 0.11 : 0.045) : (active ? 0.09 : 0.035);
+    double bg_a  = is_light ? (active ? 0.095 : 0.045) : (active ? 0.11 : 0.05);
+    double rim_a = is_light ? (active ? 0.14 : 0.06) : (active ? 0.14 : 0.055);
 
     if (button == BUTTON_CLOSE)
     {

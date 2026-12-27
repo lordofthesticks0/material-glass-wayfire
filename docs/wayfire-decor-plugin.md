@@ -1,6 +1,6 @@
 # Wayfire Decoration Plugin (`decor/`)
 
-Custom C++17 server-side window decoration (SSD) plugin implementing the **Material Glass** adaptive dark/light frosted translucent titlebar, rounded top corners, 1px specular sheen, HiDPI Pango title text, 2x-supersampled circular window control buttons, and resize borders.
+Custom C++17 server-side window decoration (SSD) plugin implementing a live GLES 3.00 ES **Liquid Glass** titlebar (sharing `glass/shader.{hpp,cpp}` with `mg-glass`, `mg-switcher`, and `mg-overview`), top-only Apple squircle corners, live `liquid-glass.json` + `theme.json` hot-reloading, two-way exterior damage propagation, seamless Cairo fallback for offscreen passes, HiDPI Pango title text, 2x-supersampled circular window control buttons, and translucent glass resize borders.
 
 Related docs:
 - [INDEX.md](INDEX.md) — Master file map
@@ -14,7 +14,7 @@ Related docs:
 - **Namespace:** `mg_decor`
 - **Plugin class:** `material_glass_decoration : public wf::plugin_interface_t`
 - **Compiled output:** `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so` (untracked; ignored via `.gitignore`).
-- **Build command:** `./scripts/build-decor.sh` (auto-fetches Fedora `wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel` into `decor/.deps/` if not installed system-wide).
+- **Build command:** `./scripts/build-decor.sh` (compiles `decor/*.cpp` + `glass/shader.cpp` with `glesv2`, auto-fetching Fedora `wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel` into `decor/.deps/` if not installed system-wide).
 - **Activation:** Listed as `material-glass-decor` in `config/wayfire.ini` `[core] plugins = ...`.
 - **Exported C ABI symbols (`extern "C"`, `visibility("default")`):**
   - `wf::plugin_interface_t *newInstance()` -> `new material_glass_decoration`
@@ -44,8 +44,8 @@ All options live under `[decoration]` in `config/wayfire.ini`:
 
 ## 3. File-by-File Architecture
 
-### `decor/decoration.cpp` (Plugin Entry & Lifecycle)
-Attaches/detaches `mg_decor::glass_decorator_t` as `wf::custom_data_t` on each `wf::toplevel_t`.
+### `decor/decoration.cpp` (Plugin Entry, Shared Glass Context & Damage Propagation)
+Attaches/detaches `mg_decor::glass_decorator_t` as `wf::custom_data_t` on each `wf::toplevel_t`, owns the shared `mg_decor::glass_context_t` (`mg_glass::liquid_glass_renderer_t` + `mg_glass::liquid_glass_config_t`), and runs two-way exterior <-> titlebar damage propagation.
 
 **Signal connections (`init()`):**
 - `wf::get_core().connect(&on_decoration_state_changed)` (`wf::view_decoration_state_updated_signal`) -> `update_view_decoration(ev->view)`
@@ -53,10 +53,11 @@ Attaches/detaches `mg_decor::glass_decorator_t` as `wf::custom_data_t` on each `
   - If already decorated: updates `toplevel->pending().margins = deco->get_margins(toplevel->pending())`.
   - Else if transitioning to mapped (`!current().mapped && pending().mapped`) and `should_decorate_view(view)`: calls `adjust_new_decorations(view)`.
 - `wf::get_core().connect(&on_view_tiled)` (`wf::view_tiled_signal`) -> `update_view_decoration(ev->view)`.
+- `wf::get_core().connect(&on_render_pass_begin)` (`wf::render_pass_begin_signal`) -> hot-reloads `liquid-glass.json` / `theme.json` via `glass_ctx->config.reload_if_changed()` (damaging all decorated titlebars when changed) and runs 2-pass asymmetric exterior <-> titlebar damage propagation (`optical_margin` on left/top/right, blur-only `bottom_margin` on bottom; 0 GPU work when idle).
 - Also iterates `wf::get_core().get_all_views()` on `init()` to decorate already-open views.
 
 **Methods:**
-- `fini()`: removes decoration from all toplevels and schedules transaction updates.
+- `fini()`: disconnects signals, removes decoration from all toplevels and schedules transaction updates, marks `glass_ctx->alive = false`, and frees GLES resources (`glass_ctx->renderer.free_resources()`).
 - `should_decorate_view(view)`: `!ignore_views.matches(view) && (forced_views.matches(view) || view->should_be_decorated())`.
 - `adjust_new_decorations(view)`: attaches `glass_decorator_t`, sets `pending.margins`, and if neither fullscreen nor tiled, expands `pending.geometry` by margins and clamps to `output->workarea->get_workarea()`.
 - `remove_decoration(view)`: erases `glass_decorator_t`, shrinks `pending.geometry` by margins if floating, resets margins to `{0, 0, 0, 0}`.
@@ -93,9 +94,9 @@ Inherits `wf::scene::node_t`, `wf::pointer_interaction_t`, `wf::touch_interactio
   - `bg_texture` (`tex`, `active`, `rounded`, `color`): invalidated when pixel size, active state, rounded flag, or RGBA color changes (tolerance `1e-4`).
 - Registers `theme.set_color_changed_callback(...)` in constructor (guarded via `weak_from_this().lock()`) to damage the full bounding box immediately when `wf-theme` pushes live colors via Wayfire IPC.
 - **Render order (`render()`):**
-  1. Titlebar background texture (`bg_texture`).
-  2. Side & bottom glass border strips (`theme.render_borders`).
-  3. Renderable layout areas (`DECORATION_AREA_TITLE` text texture first, then `DECORATION_AREA_BUTTON` textures on top).
+  1. **Live Liquid Glass titlebar:** When rendering directly to an output framebuffer (`is_direct_output_target(data.target)`), runs `ctx->renderer.draw_card_from_target(...)` inside `data.pass->custom_gles_subpass(...)` using `top_corners_only = true` (squircle top corners when floating, flush square when maximized/tiled; calmer/more frosted optics on inactive windows; capped `mirrorReach <= 36px`), followed by a `1px` bottom separator hairline. Automatically falls back to the Cairo `bg_texture` for offscreen transform passes (e.g. `mg-animate`, `mg-overview`, `mg-switcher`, `wobbly`, `vswitch`).
+  2. Side & bottom translucent glass border strips (`theme.render_borders`).
+  3. Renderable layout areas (`DECORATION_AREA_TITLE` text texture with subtle contrast shadow first, then `DECORATION_AREA_BUTTON` textures on top).
 - **Scene integration:** Nested `decoration_render_instance_t` subscribes to `node_damage_signal`, intersects `damage & (cached_region + get_offset())`.
 - **Input handling:**
   - `find_node_at(at)`: tests `cached_region.contains_pointf(local) && view->is_mapped()`.

@@ -14,8 +14,10 @@
 
 #include <wayfire/nonstd/wlroots.hpp>
 #include <wayfire/output.hpp>
+#include <wayfire/output-layout.hpp>
 #include <wayfire/opengl.hpp>
 #include <wayfire/core.hpp>
+#include <wayfire/render-manager.hpp>
 #include <wayfire/view-transform.hpp>
 #include <wayfire/signal-definitions.hpp>
 #include <wayfire/toplevel-view.hpp>
@@ -29,10 +31,41 @@
 
 namespace mg_decor
 {
+mg_glass::card_params_t glass_context_t::make_titlebar_card(
+    float x, float y, float w, float h,
+    float dpr, bool active, bool rounded) const
+{
+    const float cr = rounded ? std::min(12.0f, std::min(w * 0.5f, h * 0.85f)) : 0.0f;
+    auto card = config.make_card(x, y, w, h, w, h, dpr, cr, 1.0f);
+    card.top_corners_only = true;
+    card.pad_px = 0.0f;
+    card.shadow_params = glm::vec4(0.0f);
+    // Keep optical reach snappy during window drag while retaining rich top/side reflection
+    card.mirror_params.z = std::min(card.mirror_params.z, 36.0f);
+
+    const bool is_light = config.is_light_mode();
+    if (!active)
+    {
+        // Slightly calmer, more frosted glass on unfocused windows so focus stays clear
+        card.tint_color.a = std::min(0.65f, card.tint_color.a + (is_light ? 0.14f : 0.16f));
+        card.frost_params.x = std::max(card.frost_params.x, 3.0f) * 1.15f;
+        card.face_light.x *= 0.65f;
+        card.face_light.y *= 0.65f;
+        card.liquid_light.y *= 0.55f;
+        card.liquid_extra.w *= 0.55f;
+        card.accent_rim.a *= 0.35f;
+        card.mirror_params.x *= 0.60f;
+        card.mirror_params.y *= 0.60f;
+    }
+
+    return card;
+}
+
 class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
     public wf::touch_interaction_t
 {
     std::weak_ptr<wf::toplevel_view_interface_t> _view;
+    std::weak_ptr<glass_context_t> _glass_ctx;
     wf::signal::connection_t<wf::view_title_changed_signal> title_set =
         [=] (wf::view_title_changed_signal *)
     {
@@ -128,6 +161,42 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
         wf::color_t color = {0, 0, 0, 0};
     } bg_texture;
 
+    bool is_direct_output_target(const wf::render_target_t& target) const
+    {
+        wlr_buffer *buf = target.get_buffer();
+        if (!buf)
+        {
+            return false;
+        }
+
+        if (auto view = _view.lock())
+        {
+            if (auto *o = view->get_output(); o && o->render)
+            {
+                auto out_fb = o->render->get_target_framebuffer();
+                if (out_fb.get_buffer() == buf && out_fb.get_size() == target.get_size())
+                {
+                    return true;
+                }
+            }
+        }
+
+        for (auto *o : wf::get_core().output_layout->get_outputs())
+        {
+            if (!o || !o->render)
+            {
+                continue;
+            }
+            auto out_fb = o->render->get_target_framebuffer();
+            if (out_fb.get_buffer() == buf && out_fb.get_size() == target.get_size())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
   public:
     mg_decor::decoration_theme_t theme;
     mg_decor::decoration_layout_t layout;
@@ -139,8 +208,9 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
     int current_titlebar  = 0;
     bool current_rounded  = true;
 
-    glass_decoration_node_t(wayfire_toplevel_view view) :
+    glass_decoration_node_t(wayfire_toplevel_view view, std::shared_ptr<glass_context_t> glass_ctx) :
         node_t(false),
+        _glass_ctx(std::move(glass_ctx)),
         theme{},
         layout{theme, [=] (wlr_box box)
         {
@@ -189,15 +259,61 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
             activated = view->activated;
         }
 
-        // 1. Glass titlebar header texture (with smooth rounded top corners when floating)
+        // 1. Live Liquid Glass titlebar (GLES 3.00 ES shader) with seamless Cairo fallback for offscreen passes
         if ((current_titlebar > 0) && (size.width > 0))
         {
-            update_titlebar_bg(size.width, current_titlebar, data.target.scale, activated, current_rounded);
-            if (bg_texture.tex.get_texture().texture != NULL)
+            wlr_box titlebar_box{origin.x, origin.y, size.width, current_titlebar};
+            bool drew_live_glass = false;
+
+            if (auto ctx = _glass_ctx.lock(); ctx && ctx->alive && is_direct_output_target(data.target))
             {
-                wlr_box titlebar_box{origin.x, origin.y, size.width, current_titlebar};
-                data.pass->add_texture(bg_texture.tex.get_texture(), data.target,
-                    titlebar_box, data.damage);
+                wf::region_t tb_damage = data.damage & titlebar_box;
+                if (!tb_damage.empty())
+                {
+                    const auto card = ctx->make_titlebar_card(
+                        static_cast<float>(titlebar_box.x),
+                        static_cast<float>(titlebar_box.y),
+                        static_cast<float>(titlebar_box.width),
+                        static_cast<float>(titlebar_box.height),
+                        data.target.scale,
+                        activated,
+                        current_rounded);
+
+                    bool subpass_ok = false;
+                    data.pass->custom_gles_subpass([&] {
+                        if (ctx->renderer.ensure_compiled())
+                        {
+                            ctx->renderer.draw_card_from_target(data.target, tb_damage, card);
+                            subpass_ok = true;
+                        }
+                    });
+                    drew_live_glass = subpass_ok;
+                } else
+                {
+                    drew_live_glass = true;
+                }
+
+                if (drew_live_glass)
+                {
+                    // Crisp 1px bottom hairline separating Liquid Glass header from client window
+                    const bool is_light = ctx->config.is_light_mode();
+                    wf::color_t sep = is_light
+                        ? wf::color_t{0.0f, 0.0f, 0.0f, activated ? 0.12f : 0.07f}
+                        : wf::color_t{1.0f, 1.0f, 1.0f, activated ? 0.10f : 0.05f};
+                    wlr_box sep_box{titlebar_box.x, titlebar_box.y + titlebar_box.height - 1,
+                        titlebar_box.width, 1};
+                    data.pass->add_rect(sep, data.target, sep_box, data.damage);
+                }
+            }
+
+            if (!drew_live_glass)
+            {
+                update_titlebar_bg(size.width, current_titlebar, data.target.scale, activated, current_rounded);
+                if (bg_texture.tex.get_texture().texture != NULL)
+                {
+                    data.pass->add_texture(bg_texture.tex.get_texture(), data.target,
+                        titlebar_box, data.damage);
+                }
             }
         }
 
@@ -440,10 +556,10 @@ class glass_decoration_node_t : public wf::scene::node_t, public wf::pointer_int
     }
 };
 
-glass_decorator_t::glass_decorator_t(wayfire_toplevel_view view)
+glass_decorator_t::glass_decorator_t(wayfire_toplevel_view view, std::shared_ptr<glass_context_t> glass_ctx)
 {
     this->view = view;
-    deco = std::make_shared<glass_decoration_node_t>(view);
+    deco = std::make_shared<glass_decoration_node_t>(view, std::move(glass_ctx));
     deco->resize(wf::dimensions(view->get_pending_geometry()));
     wf::scene::add_back(view->get_surface_root_node(), deco);
 
@@ -511,5 +627,24 @@ wf::decoration_margins_t glass_decorator_t::get_margins(const wf::toplevel_state
         .bottom = thickness,
         .top    = titlebar,
     };
+}
+
+int glass_decorator_t::get_titlebar_height() const
+{
+    return deco ? deco->current_titlebar : 0;
+}
+
+bool glass_decorator_t::is_rounded() const
+{
+    return deco ? deco->current_rounded : false;
+}
+
+void glass_decorator_t::damage_titlebar()
+{
+    if (deco && deco->current_titlebar > 0 && deco->size.width > 0)
+    {
+        auto origin = deco->get_offset();
+        wf::scene::damage_node(deco, wf::geometry_t{origin.x, origin.y, deco->size.width, deco->current_titlebar});
+    }
 }
 }
