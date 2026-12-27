@@ -116,8 +116,11 @@ cairo_surface_t *decoration_theme_t::render_titlebar(int width, int height,
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     cairo_scale(cr, scale, scale);
 
-    const double w = static_cast<double>(width);
-    const double h = static_cast<double>(height);
+    // Use exact physical surface extent in logical units so fractional scales
+    // (e.g. 34 * 1.25 = 42.5 -> ceil 43px) never leave a half-transparent 1px seam
+    // along the bottom or right edge of the titlebar texture.
+    const double w = static_cast<double>(px_w) / scale;
+    const double h = static_cast<double>(px_h) / scale;
     const double r = rounded ? std::min(12.0, std::min(w * 0.5, h * 0.85)) : 0.0;
 
     const bool is_light = is_light_surface(active);
