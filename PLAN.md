@@ -1,6 +1,6 @@
 # PLAN: Hybrid Live Liquid Glass (`mg-glass` Wayfire Plugin + Quickshell UI)
 
-> **Status:** Planned (not yet implemented)
+> **Status:** Implemented (live on `mg-glass`, `mg-switcher`, `mg-overview`, and Quickshell `GlassBridge`; rollback tag: `checkpoint-pre-mg-glass`)
 > **Goal:** Make Material Glass surfaces (`TopBar`, `Dock`, popovers, notification toasts, OSD, `mg-switcher`, `mg-overview`, and optionally `DesktopWidgets`) **genuinely live** to windows, video, and animations underneath — **preserving 100% of Quickshell's `liquid_glass.frag` optics** while keeping idle GPU cost at **0%** and avoiding `wlr-screencopy` self-capture feedback loops.
 
 ---

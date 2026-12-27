@@ -7,6 +7,7 @@ Related docs:
 - [quickshell-services.md](quickshell-services.md) — `GlassConfig.qml` & `GlassPhysics.qml`
 - [quickshell-components.md](quickshell-components.md) — `GlassCard.qml`, `LiquidGlassBackdrop.qml` & `SpringDriver.qml`
 - [architecture-and-lifecycle.md](architecture-and-lifecycle.md) — `scripts/build-shaders.sh`
+- [wayfire-glass-plugin.md](wayfire-glass-plugin.md) — Live compositor `mg-glass` GLES 3.00 ES pipeline & `GlassBridge`
 
 ---
 
@@ -19,14 +20,16 @@ config/liquid-glass.json (symlinked to ~/.config/material-glass/liquid-glass.jso
 GlassConfig.qml (singleton; resolves global Dark/Light profiles & celestial light)
   │
   ▼
-GlassCard.qml (computes padded uvRect, runs GlassPhysics FrameAnimation springs)
-  │                               ▲
-  │                               │ sharpSource (binding 1, mipmap) + blurredSource (binding 2)
-  │                               │
-  │                      LiquidGlassBackdrop.qml (wallpaper Image ± ScreencopyView -> MultiEffect)
-  ▼
-ShaderEffect -> quickshell/shaders/liquid_glass.frag.qsb
-  (compiled from liquid_glass.frag via ./scripts/build-shaders.sh)
+GlassCard.qml (computes padded uvRect / post-transform rect, runs GlassPhysics springs)
+  │
+  ├── (When mg-glass connected: primary live path)
+  │   ▼
+  │   GlassBridge.qml -> $XDG_RUNTIME_DIR/mg-glass.sock -> libmg-glass.so (GLES 3.00 ES)
+  │   (crops live underlying framebuffer + Dual-Kawase blur; zero self-capture, 0% idle GPU)
+  │
+  └── (Fallback when mg-glass disconnected/unloaded)
+      ▼                           ▲
+      ShaderEffect (liquid_glass.frag.qsb) ◄── LiquidGlassBackdrop.qml (wallpaper ± ScreencopyView -> MultiEffect)
 ```
 
 ---
@@ -79,7 +82,7 @@ Inputs: `layout(location = 0) in vec2 qt_TexCoord0`. Output: `layout(location = 
    Pulls the backdrop inward along the smooth-corner `fieldSDF` normal by `halfMin * pullStrength * (1 - sqrt(t*(2-t)))` where `t = clamp(within / bezelPx, 0, 1)`.
 4. **Gamma-Weighted Optical Frost (`faceFrost`) & 7-Tap Spectral Dispersion:**
    - Sharp (`blurSigma <= 0.05`): 7-tap spectral chromatic dispersion along the refraction vector.
-   - Frosted (`blurSigma <= 12`): 16-tap golden-angle spiral with mipmap LOD averaging `pow(col, gamma)` -> `pow(avg, 1/gamma)` (light `gamma = 1.4` lifts airy highlights; dark `gamma = 0.8` deepens obsidian glass), smoothly handing off to an 8-tap gamma-weighted gather over `blurredBgTex` for wide blurs (`> 12px`).
+   - Frosted (`blurSigma <= 12`): adaptive 8-tap (`blurSigma <= 4`) / 12-tap (`4 < blurSigma <= 12`) precomputed `const vec3` golden-angle spiral (with optional 16-tap `highQualityFrost` override via `modeParams.z > 1.5`) with mipmap LOD averaging `pow(col, gamma)` -> `pow(avg, 1/gamma)` (light `gamma = 1.4` lifts airy highlights; dark `gamma = 0.8` deepens obsidian glass), smoothly handing off to an 8-tap gamma-weighted gather over `blurredBgTex` for wide blurs (`> 12px`).
 5. **Tone Curve, Tint & Adaptive Scrim:**
    Applies quadratic luminance mapping (`lift + luma*(gain - curve*luma)`) with chroma-damped saturation (`1 - 0.38 * smoothstep(0.12, 0.72, chroma)`), 1px double-sided edge blending, luminance-preserving colored tint (`tintRGB * (0.75 + 0.5*luma)`), and mode-aware adaptive scrim.
 6. **Dual Lighting Branches (`faceFinish` vs Kit `liquid` Lighting):**

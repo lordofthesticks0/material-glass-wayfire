@@ -26,7 +26,7 @@ MarqueeText 1.0 MarqueeText.qml
 
 ## 1. `GlassCard` (`quickshell/components/GlassCard.qml`)
 
-Core surface container rendering either the live Qt 6 `liquid_glass.frag.qsb` optical `ShaderEffect` + `RectangularShadow`, or a classic translucent frosted `Rectangle` fallback when `liquidGlass` is off or backdrop isn't ready.
+Core surface container rendering either via the live Wayfire `mg-glass` compositor plugin (`useCompositorGlass: true` when `GlassBridge.connected` — transparent Qt surface with foreground text/icons composited over live compositor Liquid Glass + drop shadow), the local Qt 6 `liquid_glass.frag.qsb` `ShaderEffect` + `RectangularShadow` fallback when `mg-glass` is disconnected, or a classic translucent frosted `Rectangle` fallback when `liquidGlass` is off or backdrop isn't ready.
 
 ### Properties
 
@@ -43,8 +43,10 @@ Core surface container rendering either the live Qt 6 `liquid_glass.frag.qsb` op
 | `barMode` | `bool` | `false` | Flat full-width top bar mode (disables SDF rounding, shadow, dark edge, specular line; passes `backdrop.captureH` to shader when backdrop uses `cropHeight > 0`) |
 | `windowOffsetX` | `real` | `0` | Parent window's left offset on screen (added to `mapToItem(null, 0, 0).x` for UV alignment) |
 | `windowOffsetY` | `real` | `0` | Parent window's top offset on screen (added to `mapToItem(null, 0, 0).y` for UV alignment) |
+| `surfaceNamespace` | `string` | `""` | Optional layer-shell namespace override for `GlassBridge` (defaults to `backdrop.surfaceNamespace`) |
+| `useCompositorGlass` | `readonly bool` | `liquidGlass && GlassBridge.connected && _resolvedSurfaceNs !== ""` | Routes rendering to Wayfire `mg-glass` (suppresses local `ShaderEffect` & `RectangularShadow`) |
 | `_isRendered` | `readonly bool` | `root.visible && root.opacity > 0.001` | Gates `HoverHandler`, dynamic shadow math, and `updateScreenCoords()` when card is hidden |
-| `useShader` | `readonly bool` | `liquidGlass && backdrop !== null && backdrop.ready` | Switches between shader path and fallback |
+| `useShader` | `readonly bool` | `liquidGlass && !useCompositorGlass && backdrop !== null && backdrop.ready` | Switches between local Qt shader fallback and `Rectangle` fallback |
 
 ### Visual Stack
 1. **`RectangularShadow` (`z: -2`)** — visible when `useShader && !barMode && _shadowFactor > 0.01`. Uses `radius`, `blur: Math.max(2, _shadowExpand)`, `offset: Qt.vector2d(_effectiveShadowPosition.x, -_effectiveShadowPosition.y)` (negates Y to convert WebGL Y-up to Qt Y-down), `color: rgba(0, 0, 0, clamp(shadowFactor/100 * 0.95, 0, 0.85))` (using the mode-blended `_shadowFactor`). When `_timeOfDayEnabled && _timeOfDayDynamicShadow && !barMode`, `_effectiveShadowPosition` is computed per-card via `GlassConfig.computeDynamicShadow(...)` from the card's screen center and active celestial lights; otherwise falls back to `_shadowPosition`.
@@ -86,6 +88,8 @@ Offscreen full-screen texture producer feeding both sharp and pre-blurred `Shade
 |---|---|---|---|---|
 | `targetScreen` | property | `var` | `null` | `ShellScreen` to capture/size against (falls back to `Quickshell.screens[0]`) |
 | `useScreencopy` | property | `bool` | `false` | `false`: static wallpaper `Image` only (used by `TopBar`, `DesktopWidgets`). `true`: live DMABUF `ScreencopyView` layered over wallpaper (used by `Dock`, `OverlayHost`). |
+| `surfaceNamespace` | property | `string` | `""` | Layer-shell namespace of the owning `PanelWindow` (`material-glass-{bar,dock,popover,widget}`), consumed by `GlassCard` -> `GlassBridge`. |
+| `suspended` | property | `bool` | `false` | Bound to `GlassBridge.connected`; skips `ScreencopyView` and offscreen `MultiEffect` FBO updates while `mg-glass` is active, restoring immediately on disconnect. |
 | `cropHeight` | property | `real` | `0` | Optional top-strip logical crop height for static wallpaper backdrops at full 1:1 native DPR (e.g., `128` for `TopBar`; `0` = full screen) |
 | `blurStrength` | property | `real` | `clamp(_effectiveBlurRadius / 20.0, 0, 1)` | Drives `MultiEffect.blur`; smoothly blends global dark vs light `blurRadius` from `GlassConfig` via `Theme.lightProgress` |
 | `blurMax` | property | `int` | `24` | `MultiEffect.blurMax` |

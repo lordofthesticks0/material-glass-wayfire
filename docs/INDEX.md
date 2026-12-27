@@ -40,6 +40,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `install.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#4-installation-script-installsh) | Builds shader/decor, symlinks configs/scripts |
 | `scripts/build-shaders.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-shaderssh) | Compiles `liquid_glass.frag` via `qsb-qt6` |
 | `scripts/build-decor.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-decorsh) | Builds & installs `libmaterial-glass-decor.so` |
+| `scripts/build-glass.sh` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md#1-build--installation) | Builds & installs `libmg-glass.so` |
 | `scripts/build-overview.sh` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md#1-build--installation) | Builds & installs `libmg-overview.so` |
 | `scripts/build-animate.sh` | [wayfire-animate-plugin.md](wayfire-animate-plugin.md#1-build--installation) | Builds & installs `libmg-animate.so` |
 | `scripts/build-switcher.sh` | [wayfire-switcher-plugin.md](wayfire-switcher-plugin.md#1-build--installation) | Builds & installs `libmg-switcher.so` |
@@ -67,6 +68,9 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `decor/deco-button.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-buttonhpp--decordeco-buttoncpp-animated-window-buttons) | Animated hover/press window buttons |
 | `decor/deco-theme.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Theme renderer header & option wrappers |
 | `decor/deco-theme.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-themehpp--decordeco-themecpp-cairo--pango-rendering) | Cairo titlebar, borders, Pango text, 2x buttons |
+| `glass/glass.cpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Live compositor Liquid Glass plugin (`mg-glass`), UNIX socket server, layer matcher & two-way damage propagation |
+| `glass/protocol.hpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Shared `card_params_t` descriptor & optical margin helpers |
+| `glass/shader.hpp`, `glass/shader.cpp` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md) | Shared GLES 3.00 ES `liquid_glass` shader, cropped Dual-Kawase blur pool & `liquid-glass.json` profile loader (used by `mg-glass`, `mg-switcher`, `mg-overview`) |
 | `overview/overview.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Custom Wayfire workspace overview plugin (`mg-overview`) |
 | `overview/spring.hpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | Analytical damped spring physics for overview animations |
 | `overview/shader.hpp`, `overview/shader.cpp` | [wayfire-overview-plugin.md](wayfire-overview-plugin.md) | GLES SDF rounded-window, glass panel & backdrop blur shaders |
@@ -85,6 +89,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/services/Theme.qml` | [quickshell-services.md](quickshell-services.md#1-theme-quickshellservicesthemeqml) | Material 3 dynamic colors (`wf-theme`/`matugen`), typography, radii |
 | `quickshell/services/ShellState.qml` | [quickshell-services.md](quickshell-services.md#2-shellstate-quickshellservicesshellstateqml) | UI state, popovers, OSD, pinned apps, wobbly |
 | `quickshell/services/GlassConfig.qml` | [quickshell-services.md](quickshell-services.md#3-glassconfig-quickshellservicesglassconfigqml) | Live `liquid-glass.json` store (`bilalgursen/liquid-glass` optics & motion) |
+| `quickshell/services/GlassBridge.qml` | [wayfire-glass-plugin.md](wayfire-glass-plugin.md#5-socket-protocol--diagnostics) | Persistent UNIX socket client to `$XDG_RUNTIME_DIR/mg-glass.sock`, card registry & fallback flag |
 | `quickshell/services/GlassPhysics.qml` | [quickshell-services.md](quickshell-services.md#3b-glassphysics-quickshellservicesglassphysicsqml) | Analytical damped spring oscillator & rubber-band gel pull presets |
 | `quickshell/services/ShellConfig.qml` | [quickshell-services.md](quickshell-services.md#4-shellconfig-quickshellservicesshellconfigqml) | Live `shell.json` store |
 | `quickshell/services/WayfireService.qml` | [quickshell-services.md](quickshell-services.md#5-wayfireservice-quickshellserviceswayfireserviceqml) | `wf-ipc` bridge & dynamic workspaces |
@@ -120,6 +125,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `decor/.deps/` — auto-fetched Fedora dev RPM headers (`wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel`)
 - `decor/build/`, `decor/*.so` — local build outputs
 - `~/.local/share/wayfire/plugins/libmaterial-glass-decor.so` — installed Wayfire SSD plugin
+- `~/.local/share/wayfire/plugins/libmg-glass.so` — installed Wayfire live Liquid Glass plugin
 - `~/.local/share/wayfire/plugins/libmg-overview.so` — installed Wayfire workspace overview plugin
 - `~/.local/share/wayfire/plugins/libmg-animate.so` — installed Wayfire spring animation plugin
 - `~/.local/share/wayfire/plugins/libmg-switcher.so` — installed Wayfire Alt+Tab overlay plugin
@@ -187,6 +193,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `IpcHandler` methods in `quickshell/shell.qml` | `config/wayfire.ini` `[command]` bindings |
 | `config/wayfire.ini` `[decoration]` options | `decor/deco-theme.hpp` / `decor/deco-layout.hpp` / `decor/decoration.cpp` |
 | Any file in `decor/` | Rebuild via `./scripts/build-decor.sh` |
+| Any file in `glass/` | Rebuild via `./scripts/build-glass.sh` (plus `build-switcher.sh` & `build-overview.sh` when `glass/shader.*` or `glass/protocol.hpp` change) |
 | Any file in `overview/` | Rebuild via `./scripts/build-overview.sh` |
 | Any file in `animate/` | Rebuild via `./scripts/build-animate.sh` |
 | Any file in `switcher/` | Rebuild via `./scripts/build-switcher.sh` |

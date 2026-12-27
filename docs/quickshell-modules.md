@@ -56,7 +56,7 @@ Bottom-edge floating Liquid Glass dock (`implicitHeight: 112`, `implicitWidth: m
 ### Auto-Hide & Capture State Machine
 - **Hot edge:** `14px` tall bottom strip with subtle `96x3.5` pill indicator when hidden.
 - **Hover detection:** Root `dockStage` wraps both `hotEdge` and `dockPill` with `HoverHandler` (`stageHover`, `edgeHover`) plus `dockBgMouse.containsMouse` and an `activeSlotHovers > 0` counter (paired via `onContainsMouseChanged` + `Component.onDestruction` cleanup so dynamic delegate recreation never leaks hover state).
-- **Show flow:** On `pointerInside` becoming true while hidden -> calls `dockBackdrop.capture(0)` (grabs live screen immediately *before* dock slides in — zero feedback loop) -> starts `revealDelayTimer` (`46ms` fallback). `dockBackdrop.onCaptured` reveals immediately (~42ms) if pointer is still inside.
+- **Show flow:** When `GlassBridge.connected` is `true`, reveals immediately (`dockRevealed = true`, zero capture delay) with live `mg-glass` compositor refraction. Otherwise (fallback), on `pointerInside` becoming true while hidden -> calls `dockBackdrop.capture(0)` (grabs live screen immediately *before* dock slides in — zero feedback loop) -> starts `revealDelayTimer` (`46ms` fallback). `dockBackdrop.onCaptured` reveals immediately (~42ms) if pointer is still inside.
 - **Hide flow:** When `!pointerInside && !menuOpen` -> `hideTimer` (`520ms`) sets `dockRevealed = false` and clears `hoveredIndex = -1`.
 - **Slide animation:** Analytical spring (`_dockSpring` initialized in `Component.onCompleted`, driven by `GlassPhysics.dockOpen`/`dockClose`) animates `dockPill.slideY` `96 <-> 0` while `opacity` transitions `0 <-> 1` (`160ms OutCubic`).
 - **On startup (`Component.onCompleted`):** If `!dockAutoHide`, `initialCaptureTimer` (`250ms`) captures backdrop.
@@ -87,7 +87,9 @@ Bottom-edge floating Liquid Glass dock (`implicitHeight: 112`, `implicitWidth: m
 ## 3. `OverlayHost.qml`
 
 > [!WARNING]
-> **Critical Invariant (Qt 6.11.3 Crash Workaround):** `OverlayHost` **MUST stay `visible: true` permanently**. Destroying/recreating the Wayland layer surface triggers a Qt 6.11.3 `QWaylandWindow::calculateScreenFromSurfaceEvents` crash, and keeping it mapped keeps `ScreencopyView` warm.
+> **Critical Invariant (Qt 6.11.3 Crash Workaround):** `OverlayHost` **MUST stay `visible: true` permanently**. Destroying/recreating the Wayland layer surface triggers a Qt 6.11.3 `QWaylandWindow::calculateScreenFromSurfaceEvents` crash, and keeping it mapped keeps `ScreencopyView` warm (fallback mode) and its `mg-glass` transformer attached.
+>
+> **Live `mg-glass` fast-path:** When `GlassBridge.connected` is `true`, `overlayBackdrop` is `suspended`, `ScreencopyView` / `_recapturing` hides are bypassed, and popovers, toasts, and OSD reveal immediately without the `~42ms` capture delay (using `Qt.callLater` for modal popovers so lazy `PopoverLoader` cards still play their bouncy spring reveal).
 
 - Single shared `LiquidGlassBackdrop { id: overlayBackdrop; useScreencopy: true }`.
 - **Two-phase overlay reveal (popovers, toasts, and OSD):**
