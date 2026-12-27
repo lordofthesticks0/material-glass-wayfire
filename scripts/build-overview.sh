@@ -50,6 +50,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -fPIC -shared \
     "$OVERVIEW_DIR/layout.cpp" \
     "$OVERVIEW_DIR/theme.cpp" \
     "$OVERVIEW_DIR/shader.cpp" \
+    "$REPO_DIR/glass/shader.cpp" \
     "${SYS_LIBS[@]}" \
     -o "$OUT_SO.tmp"
 

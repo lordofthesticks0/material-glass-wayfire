@@ -231,6 +231,7 @@ bool overview_shaders_t::ensure_compiled()
     backdrop_blur_prog.compile(VERTEX_SRC, BACKDROP_BLUR_FRAG_SRC);
     GLuint panel_id = OpenGL::compile_program(VERTEX_SRC, PANEL_FRAG_SRC);
     panel_prog.set_simple(panel_id, wf::TEXTURE_TYPE_RGBA);
+    liquid_glass.ensure_compiled();
     compiled = true;
     return true;
 }
@@ -247,7 +248,17 @@ void overview_shaders_t::free_resources()
         backdrop_blur_prog.free_resources();
         panel_prog.free_resources();
     });
+    liquid_glass.free_resources();
     compiled = false;
+}
+
+void overview_shaders_t::draw_liquid_glass_panel(
+    const wf::render_target_t& target,
+    const wf::region_t& damage,
+    const mg_glass::card_params_t& card)
+{
+    ensure_compiled();
+    liquid_glass.draw_card_from_target(target, damage, card);
 }
 
 void overview_shaders_t::draw_rounded_texture(

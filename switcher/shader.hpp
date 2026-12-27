@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spring.hpp"
+#include "../glass/shader.hpp"
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 #include <wayfire/opengl.hpp>
@@ -39,23 +40,13 @@ class switcher_shaders_t
         float clip_max_x = 1e6f,
         float clip_fade_px = 0.0f);
 
-    // Renders the floating frosted Material Glass overlay panel by blurring the live
-    // desktop snapshot strictly inside the SDF rounded box, with glass tint, sheen, rim & shadow.
-    void draw_frosted_panel(
+    // Renders the floating Material Glass overlay panel using the shared GLES 3.00 ES
+    // live Liquid Glass shader (squircle, quarter-lens bezel refraction, dispersion,
+    // gamma-weighted faceFrost, curved 3-point mirror, lighting & drop shadow).
+    void draw_liquid_glass_panel(
         const wf::render_target_t& target,
         const wf::region_t& damage,
-        const wf::gles_texture_t& backdrop_tex,
-        const frect_t& rect,
-        float screen_w,
-        float screen_h,
-        float radius_px,
-        float blur_px,
-        float alpha,
-        const glm::vec4& fill_color,
-        const glm::vec4& border_color,
-        float border_width_px,
-        float shadow_strength,
-        float shadow_pad_px);
+        const mg_glass::card_params_t& card);
 
     // Renders a procedural anti-aliased SDF rounded glass panel (selection highlight plate / fallback).
     void draw_rounded_panel(
@@ -76,8 +67,8 @@ class switcher_shaders_t
   private:
     bool compiled = false;
     OpenGL::program_t rounded_tex_prog;
-    OpenGL::program_t frosted_panel_prog;
     OpenGL::program_t panel_prog;
+    mg_glass::liquid_glass_renderer_t liquid_glass;
 };
 
 } // namespace mg_switcher

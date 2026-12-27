@@ -308,10 +308,8 @@ class switcher_output_t
     int repeat_delta = 0;
     uint32_t repeat_keycode = 0;
 
-    // Single-snapshot live desktop backdrop behind the frosted panel
-    wf::auxilliary_buffer_t backdrop_buf;
-    std::unique_ptr<wf::scene::render_instance_manager_t> backdrop_mgr;
-    bool backdrop_dirty = false;
+    // Live Liquid Glass profile synced with ~/.config/material-glass/liquid-glass.json + theme.json
+    mg_glass::liquid_glass_config_t glass_config;
 
     // Bottom full-title pill cache
     cached_label_t footer_pill;
@@ -743,31 +741,7 @@ class switcher_output_t
 
     void setup_captures()
     {
-        // 1. Capture live desktop layers below OVERLAY (front-to-back!) once for frosted glass blur
-        std::vector<wf::scene::node_ptr> bg_layers;
-        for (auto layer : {
-            wf::scene::layer::TOP,
-            wf::scene::layer::WORKSPACE,
-            wf::scene::layer::BOTTOM,
-            wf::scene::layer::BACKGROUND})
-        {
-            if (auto node = output->node_for_layer(layer))
-            {
-                bg_layers.push_back(node);
-            }
-        }
-        if (!bg_layers.empty())
-        {
-            backdrop_dirty = true;
-            backdrop_mgr = std::make_unique<wf::scene::render_instance_manager_t>(
-                bg_layers,
-                [](const wf::region_t&) {
-                    // Intentionally one-shot backdrop snapshot on show for zero steady-state fillrate cost
-                },
-                output);
-        }
-
-        // 2. Capture live candidate window surfaces
+        // Capture live candidate window surfaces (floating panel samples live target FB directly!)
         for (auto& c : cards)
         {
             auto v = c->view.lock();
@@ -948,9 +922,6 @@ class switcher_output_t
             render_node.reset();
         }
         cards.clear();
-        backdrop_mgr.reset();
-        backdrop_buf.free();
-        backdrop_dirty = false;
         footer_pill = cached_label_t{};
         output->render->damage_whole();
     }
@@ -1156,36 +1127,31 @@ class switcher_output_t
     // -------------------------------------------------------------------------
     // Offscreen Buffer Preparation & Rendering
     // -------------------------------------------------------------------------
+    void expand_panel_damage(const wf::render_target_t& target, wf::region_t& damage) const
+    {
+        if (state != state_t::VISIBLE && state != state_t::CLOSING) return;
+        const frect_t ap = apply_overlay_transform(panel_rect);
+        if (ap.w < 1.0 || ap.h < 1.0) return;
+        constexpr int margin = 72;
+        wf::geometry_t pbox{
+            static_cast<int>(std::floor(ap.x)) - margin,
+            static_cast<int>(std::floor(ap.y)) - margin,
+            static_cast<int>(std::ceil(ap.w)) + margin * 2,
+            static_cast<int>(std::ceil(ap.h)) + margin * 2,
+        };
+        if (!(damage & pbox).empty())
+        {
+            damage |= (wf::region_t{pbox} & target.geometry);
+        }
+    }
+
     void prepare_offscreen_buffers()
     {
         if (state != state_t::VISIBLE && state != state_t::CLOSING) return;
         ensure_theme_fresh();
+        glass_config.reload_if_changed();
 
-        // 1. Capture live desktop snapshot at full native output_scale for crisp frosted glass blur
-        if (backdrop_dirty && backdrop_mgr)
-        {
-            int bw = std::max(1, static_cast<int>(std::round(screen_w)));
-            int bh = std::max(1, static_cast<int>(std::round(screen_h)));
-            float cap_scale = output_scale;
-            backdrop_buf.allocate({bw, bh}, cap_scale);
-
-            wf::render_target_t bg_target{backdrop_buf};
-            bg_target.geometry = {0, 0, bw, bh};
-            bg_target.scale = cap_scale;
-
-            const auto& pal = theme.palette();
-            wf::render_pass_params_t params;
-            params.instances = &backdrop_mgr->get_instances();
-            params.target = bg_target;
-            params.damage = wf::region_t{bg_target.geometry};
-            params.background_color = {pal.surface_lowest.r, pal.surface_lowest.g, pal.surface_lowest.b, 1.0};
-            params.reference_output = output;
-            params.flags = wf::RPASS_CLEAR_BACKGROUND;
-            wf::render_pass_t::run(params);
-            backdrop_dirty = false;
-        }
-
-        // 2. Capture any dirty live window preview
+        // Capture any dirty live window preview
         for (auto& c : cards)
         {
             if (!c->dirty || !c->instance_mgr) continue;
@@ -1310,28 +1276,21 @@ class switcher_output_t
         const float clip_fade = scrollable ? static_cast<float>(18.0 * overlay_scale.value) : 0.0f;
 
         // ---------------------------------------------------------------------
-        // PASS 1 (GLES): Floating Frosted Glass Panel + Sliding Selection Plate + Window Cards
+        // PASS 1 (GLES): Live Liquid Glass Floating Panel + Sliding Selection Plate + Window Cards
         // ---------------------------------------------------------------------
         data.pass->custom_gles_subpass([&] {
-            // 1. Frosted floating Material Glass overlay panel (true blur of live desktop behind it)
-            glm::vec4 panel_fill = pal.panel_bg();
-            glm::vec4 panel_bdr = pal.glass_border(0.28f);
-            if (backdrop_buf.get_buffer())
-            {
-                auto bg_tex = wf::gles_texture_t::from_aux(backdrop_buf);
-                shaders.draw_frosted_panel(
-                    data.target, data.damage, bg_tex, anim_panel,
-                    static_cast<float>(screen_w), static_cast<float>(screen_h),
-                    static_cast<float>(PANEL_CORNER_RADIUS_PX * overlay_scale.value),
-                    15.0f, oa, panel_fill, panel_bdr, 1.2f, 0.95f, 28.0f);
-            }
-            else
-            {
-                shaders.draw_rounded_panel(
-                    data.target, data.damage, anim_panel,
-                    static_cast<float>(PANEL_CORNER_RADIUS_PX * overlay_scale.value),
-                    oa, panel_fill, panel_bdr, 1.2f, 0.95f, 28.0f);
-            }
+            // 1. Live Liquid Glass floating panel (reads live desktop framebuffer directly underneath)
+            mg_glass::card_params_t panel_card = glass_config.make_card(
+                static_cast<float>(anim_panel.x),
+                static_cast<float>(anim_panel.y),
+                static_cast<float>(anim_panel.w),
+                static_cast<float>(anim_panel.h),
+                static_cast<float>(screen_w),
+                static_cast<float>(screen_h),
+                output_scale,
+                static_cast<float>(PANEL_CORNER_RADIUS_PX * overlay_scale.value),
+                oa);
+            shaders.draw_liquid_glass_panel(data.target, data.damage, panel_card);
 
             // 2. Sliding Material Glass selection highlight plate behind the selected card
             frect_t sel_screen = strip_to_screen(sel_rect.current());
@@ -1674,6 +1633,7 @@ class switcher_render_instance_t : public wf::scene::simple_render_instance_t<sw
         if (self->owner)
         {
             self->owner->prepare_offscreen_buffers();
+            self->owner->expand_panel_damage(target, damage);
         }
         simple_render_instance_t::schedule_instructions(instructions, target, damage);
     }

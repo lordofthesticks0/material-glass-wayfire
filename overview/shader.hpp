@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spring.hpp"
+#include "../glass/shader.hpp"
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 #include <wayfire/opengl.hpp>
@@ -58,11 +59,18 @@ class overview_shaders_t
         float shadow_strength,
         float shadow_pad_px);
 
+    // Renders a live Liquid Glass panel using the shared GLES 3.00 ES shader pass.
+    void draw_liquid_glass_panel(
+        const wf::render_target_t& target,
+        const wf::region_t& damage,
+        const mg_glass::card_params_t& card);
+
   private:
     bool compiled = false;
     OpenGL::program_t rounded_tex_prog;
     OpenGL::program_t backdrop_blur_prog;
     OpenGL::program_t panel_prog;
+    mg_glass::liquid_glass_renderer_t liquid_glass;
 };
 
 } // namespace mg_overview

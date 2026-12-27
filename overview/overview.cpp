@@ -148,6 +148,7 @@ class overview_output_t
 
     overview_theme_t theme;
     overview_shaders_t shaders;
+    mg_glass::liquid_glass_config_t glass_config;
 
     // Output & workspace state
     double screen_w = 1920.0;
@@ -1518,15 +1519,21 @@ class overview_output_t
         // ---------------------------------------------------------------------
         if (strip_t > 0.01f)
         {
+            glass_config.reload_if_changed();
             data.pass->custom_gles_subpass([&] {
-                // Frosted glass pill bar behind workspace thumbnails
+                // Live Liquid Glass pill bar behind workspace thumbnails (refracts live overview backdrop)
                 frect_t bar_r = animated_strip_rect(strip_layout.strip_bar_rect, 1.0);
-                glm::vec4 bar_fill = pal.strip_bg();
-                bar_fill.a *= strip_t;
-                glm::vec4 bar_bdr = pal.glass_border(0.24f * strip_t);
-                shaders.draw_rounded_panel(
-                    data.target, data.damage, bar_r, 20.0f,
-                    bar_fill, bar_bdr, 1.1f, 0.85f * strip_t, 20.0f);
+                mg_glass::card_params_t bar_card = glass_config.make_card(
+                    static_cast<float>(bar_r.x),
+                    static_cast<float>(bar_r.y),
+                    static_cast<float>(bar_r.w),
+                    static_cast<float>(bar_r.h),
+                    static_cast<float>(screen_w),
+                    static_cast<float>(screen_h),
+                    output_scale,
+                    20.0f,
+                    strip_t);
+                shaders.draw_liquid_glass_panel(data.target, data.damage, bar_card);
 
                 // Miniature workspace preview cards
                 for (int i = 0; i < static_cast<int>(strip_layout.ws_rects.size()); ++i)
@@ -1604,22 +1611,34 @@ class overview_output_t
                     }
                 }
 
-                // '+' New Workspace rounded glass card
+                // '+' New Workspace rounded Liquid Glass card
                 if (strip_layout.has_add_btn)
                 {
                     frect_t ar = animated_strip_rect(strip_layout.add_btn_rect, add_btn_scale.value);
                     bool hi = (hovered_add_btn || drop_target_add);
-                    glm::vec4 fill = drop_target_add
-                        ? glm::vec4(pal.primary.r, pal.primary.g, pal.primary.b, 0.28f * strip_t)
-                        : (hi
-                            ? glm::vec4(pal.surface_high.r, pal.surface_high.g, pal.surface_high.b, 0.78f * strip_t)
-                            : glm::vec4(pal.surface_container.r, pal.surface_container.g, pal.surface_container.b, 0.56f * strip_t));
-                    glm::vec4 bdr = hi
-                        ? glm::vec4(pal.primary.r, pal.primary.g, pal.primary.b, 0.92f * strip_t)
-                        : pal.glass_border(0.24f * strip_t);
-                    shaders.draw_rounded_panel(
-                        data.target, data.damage, ar, static_cast<float>(THUMB_CORNER_RADIUS_PX),
-                        fill, bdr, hi ? 2.2f : 1.1f, hi ? 0.65f : 0.35f, 10.0f);
+                    mg_glass::card_params_t add_card = glass_config.make_card(
+                        static_cast<float>(ar.x),
+                        static_cast<float>(ar.y),
+                        static_cast<float>(ar.w),
+                        static_cast<float>(ar.h),
+                        static_cast<float>(screen_w),
+                        static_cast<float>(screen_h),
+                        output_scale,
+                        static_cast<float>(THUMB_CORNER_RADIUS_PX),
+                        strip_t);
+                    if (hi)
+                    {
+                        add_card.accent_rim.a = std::max(add_card.accent_rim.a, 0.38f);
+                    }
+                    shaders.draw_liquid_glass_panel(data.target, data.damage, add_card);
+                    if (drop_target_add)
+                    {
+                        shaders.draw_rounded_panel(
+                            data.target, data.damage, ar, static_cast<float>(THUMB_CORNER_RADIUS_PX),
+                            glm::vec4(pal.primary.r, pal.primary.g, pal.primary.b, 0.24f * strip_t),
+                            glm::vec4(pal.primary.r, pal.primary.g, pal.primary.b, 0.92f * strip_t),
+                            2.2f, 0.0f, 0.0f);
+                    }
                 }
             });
 

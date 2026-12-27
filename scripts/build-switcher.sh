@@ -49,6 +49,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -fPIC -shared \
     "$SWITCHER_DIR/switcher.cpp" \
     "$SWITCHER_DIR/theme.cpp" \
     "$SWITCHER_DIR/shader.cpp" \
+    "$REPO_DIR/glass/shader.cpp" \
     "${SYS_LIBS[@]}" \
     -o "$OUT_SO.tmp"
 
