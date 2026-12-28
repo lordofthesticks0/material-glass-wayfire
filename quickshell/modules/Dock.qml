@@ -706,19 +706,19 @@ PanelWindow {
                 color: Theme.glassBorderStrong
             }
 
-            // Mission Control (Expo) Button
+            // Overview Button
             Item {
-                id: expoSlot
+                id: overviewSlot
                 width: 42
                 height: 46
-                readonly property bool isHovered: expoMouse.containsMouse
+                readonly property bool isHovered: overviewMouse.containsMouse
 
                 Rectangle {
-                    visible: expoSlot.isHovered && !dockWin.menuOpen
+                    visible: overviewSlot.isHovered && !dockWin.menuOpen
                     anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: expoBox.top
+                    anchors.bottom: overviewBox.top
                     anchors.bottomMargin: 10
-                    width: 108
+                    width: Math.max(74, overviewTooltipText.implicitWidth + 20)
                     height: 24
                     radius: Theme.radiusPill
                     color: Theme.glassElevated
@@ -726,8 +726,9 @@ PanelWindow {
                     border.color: Theme.glassBorderStrong
 
                     Text {
+                        id: overviewTooltipText
                         anchors.centerIn: parent
-                        text: "Mission Control"
+                        text: "Overview"
                         font.family: Theme.fontSans
                         font.pixelSize: 12
                         color: Theme.textPrimary
@@ -735,17 +736,17 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    id: expoBox
+                    id: overviewBox
                     width: 38
                     height: 38
                     radius: 11
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: expoSlot.isHovered ? 10 : 4
-                    scale: expoSlot.isHovered ? 1.15 : 1.0
-                    color: expoSlot.isHovered ? Theme.accentSoft : Theme.glassTile
+                    anchors.bottomMargin: overviewSlot.isHovered ? 10 : 4
+                    scale: overviewSlot.isHovered ? 1.15 : 1.0
+                    color: overviewSlot.isHovered ? Theme.accentSoft : Theme.glassTile
                     border.width: 1
-                    border.color: expoSlot.isHovered ? Theme.accentBorder : Theme.glassBorder
+                    border.color: overviewSlot.isHovered ? Theme.accentBorder : Theme.glassBorder
 
                     Behavior on anchors.bottomMargin { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                     Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -754,12 +755,12 @@ PanelWindow {
                         anchors.centerIn: parent
                         icon: "view_cozy"
                         size: 20
-                        color: expoSlot.isHovered ? Theme.accent : Theme.textPrimary
+                        color: overviewSlot.isHovered ? Theme.accent : Theme.textPrimary
                     }
                 }
 
                 MouseArea {
-                    id: expoMouse
+                    id: overviewMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -772,9 +773,9 @@ PanelWindow {
                     }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton) {
-                            dockWin.openContextMenu(expoSlot, { mode: "dock" });
+                            dockWin.openContextMenu(overviewSlot, { mode: "dock" });
                         } else {
-                            WayfireService.toggleExpo();
+                            WayfireService.toggleOverview();
                         }
                     }
                 }

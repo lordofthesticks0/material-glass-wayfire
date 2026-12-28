@@ -174,7 +174,7 @@ Runs `systemctl --user daemon-reload || true` after symlinking when `systemctl` 
 4. **Printed optional sudo steps (not run automatically):**
    - `sudo install -Dm755 "$REPO_DIR/session/material-glass-session" /usr/local/bin/material-glass-session`
    - `sudo install -Dm644 "$REPO_DIR/session/material-glass.desktop" /usr/share/wayland-sessions/material-glass.desktop`
-   - `sudo usermod -aG input "$USER"` (required for `wf-touchpad-gestures`; comment in `install.sh` says "swipe-down" though the script implements 3-finger swipe **up**).
+   - `sudo usermod -aG input "$USER"` (required for `wf-touchpad-gestures` 3-finger swipe-up Overview).
 
 ---
 

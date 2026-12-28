@@ -193,9 +193,9 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 |---|---|---|
 | `Super+Q` / `Alt+F4` | `[core]` | Close active window (`close_top_view`) |
 | `Ctrl+Alt+Backspace` | `[core]` | Exit Wayfire |
-| `Super+A` / `Super+Tab` | `[expo]` | Toggle Mission Control workspace overview |
+| `Super+A` / `Super+Tab` | `[expo]` | Toggle stock Wayfire Expo workspace grid |
 | `Super+S` | `[scale]` | Toggle window spread (current workspace) |
-| `Super+\`` / `3-finger swipe up` | `[command]` + `wf-touchpad-gestures` | Toggle custom Material Glass workspace overview (`mg-overview/toggle`, rounded cards, bouncy springs, workspace drag-and-drop & close buttons) |
+| `Super+\`` / `3-finger swipe up` | `[command]` + `wf-touchpad-gestures` | Toggle Material Glass **Overview** (`mg-overview/toggle`, rounded cards, active-window spring bounce, workspace drag-and-drop & close buttons) |
 | `3-finger swipe L/R` | `[vswipe]` | Smooth horizontal workspace swipe |
 | `Super+Alt+Left/Right` / `Ctrl+Alt+Left/Right` | `[vswitch]` | Switch workspace left/right |
 | `Super+Shift+Left/Right` / `Ctrl+Alt+Shift+Left/Right` | `[vswitch]` | Move window to workspace left/right |

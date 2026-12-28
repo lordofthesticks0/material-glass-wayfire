@@ -97,39 +97,41 @@ struct spring_t
 
 struct spring_rect_t
 {
-    spring_t x, y, w, h;
+    spring_t cx, cy, w, h;
 
     void snap(const frect_t& r)
     {
-        x.snap(r.x);
-        y.snap(r.y);
+        cx.snap(r.x + r.w * 0.5);
+        cy.snap(r.y + r.h * 0.5);
         w.snap(r.w);
         h.snap(r.h);
     }
 
     void set_target(const frect_t& r)
     {
-        x.set_target(r.x);
-        y.set_target(r.y);
+        cx.set_target(r.x + r.w * 0.5);
+        cy.set_target(r.y + r.h * 0.5);
         w.set_target(r.w);
         h.set_target(r.h);
     }
 
     frect_t current() const
     {
-        return frect_t{x.value, y.value, std::max(1.0, w.value), std::max(1.0, h.value)};
+        double cw = std::max(1.0, w.value);
+        double ch = std::max(1.0, h.value);
+        return frect_t{cx.value - cw * 0.5, cy.value - ch * 0.5, cw, ch};
     }
 
     frect_t target_rect() const
     {
-        return frect_t{x.target, y.target, w.target, h.target};
+        return frect_t{cx.target - w.target * 0.5, cy.target - h.target * 0.5, w.target, h.target};
     }
 
     bool step(double dt, const spring_params_t& pos_p, const spring_params_t& size_p)
     {
         bool moving = false;
-        moving |= x.step(dt, pos_p, 3e-4);
-        moving |= y.step(dt, pos_p, 3e-4);
+        moving |= cx.step(dt, pos_p, 3e-4);
+        moving |= cy.step(dt, pos_p, 3e-4);
         moving |= w.step(dt, size_p, 3e-4);
         moving |= h.step(dt, size_p, 3e-4);
         return moving;
@@ -137,7 +139,7 @@ struct spring_rect_t
 
     bool is_settled() const
     {
-        return x.is_settled(4e-4) && y.is_settled(4e-4) &&
+        return cx.is_settled(4e-4) && cy.is_settled(4e-4) &&
                w.is_settled(4e-4) && h.is_settled(4e-4);
     }
 };

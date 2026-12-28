@@ -85,7 +85,7 @@ Item {
             // MENU ACTIONS
             Repeater {
                 model: [
-                    { label: "Mission Control", hint: "Super+A", ic: "view_cozy", act: "expo" },
+                    { label: "Overview", hint: "Super+`", ic: "view_cozy", act: "overview" },
                     { label: "Window Spread", hint: "Super+S", ic: "grid_view", act: "scale" },
                     { label: "Toggle Widgets", hint: "Super+W", ic: "widgets", act: "widgets" },
                     { label: "Wayfire Config Manager", hint: "WCM", ic: "tune", act: "wcm" },
@@ -131,7 +131,7 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             ShellState.closePopovers();
-                            if (modelData.act === "expo") WayfireService.toggleExpo();
+                            if (modelData.act === "overview") WayfireService.toggleOverview();
                             else if (modelData.act === "scale") WayfireService.toggleScale();
                             else if (modelData.act === "widgets") ShellState.widgetsVisible = !ShellState.widgetsVisible;
                             else if (modelData.act === "wcm") Quickshell.execDetached(["wcm"]);

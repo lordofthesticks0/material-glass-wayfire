@@ -272,7 +272,7 @@ Item {
 
                 Repeater {
                     model: [
-                        { label: "Mission Control", ic: "view_cozy", act: "expo" },
+                        { label: "Overview", ic: "view_cozy", act: "overview" },
                         { label: "Window Spread", ic: "grid_view", act: "scale" },
                         { label: "Screenshot", ic: "screenshot_region", act: "shot" },
                         { label: "Wayfire Settings", ic: "tune", act: "wcm" }
@@ -298,7 +298,7 @@ Item {
                             id: chipM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 ShellState.closePopovers();
-                                if (modelData.act === "expo") WayfireService.toggleExpo();
+                                if (modelData.act === "overview") WayfireService.toggleOverview();
                                 else if (modelData.act === "scale") WayfireService.toggleScale();
                                 else if (modelData.act === "shot") Quickshell.execDetached([ShellState.homeDir + "/.local/bin/wf-screenshot", "area"]);
                                 else if (modelData.act === "wcm") Quickshell.execDetached(["wcm"]);

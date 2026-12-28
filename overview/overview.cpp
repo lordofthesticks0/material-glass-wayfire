@@ -158,6 +158,7 @@ class overview_output_t
     int orig_ws_x = 0;
     int viewed_ws_x = 0;
     int closing_target_ws_x = 0;
+    uint64_t active_entry_card_id = 0;
     uint64_t closing_focus_card_id = 0;
     std::weak_ptr<wf::toplevel_view_interface_t> closing_focus_view;
     double closing_elapsed = 0.0;
@@ -399,14 +400,16 @@ class overview_output_t
     void collect_initial_views()
     {
         cards.clear();
+        active_entry_card_id = 0;
         auto wset = output->wset();
         if (!wset) return;
 
         auto cur_ws = wset->get_current_workspace();
         auto views = wset->get_views(wf::WSET_MAPPED_ONLY | wf::WSET_SORT_STACKING);
+        auto active_view = wf::toplevel_cast(wf::get_core().seat->get_active_view());
+        uint64_t fallback_activated_id = 0;
 
-        // WSET_SORT_STACKING returns topmost first; reverse so layout order is stable bottom-to-top
-        // or keep most-recently-focused first (topmost first is very intuitive in Mission Control!).
+        // WSET_SORT_STACKING returns topmost first so most-recently-focused windows appear first.
         for (auto& v : views)
         {
             if (!v || !v->is_mapped()) continue;
@@ -420,6 +423,19 @@ class overview_output_t
 
             wf::point_t vws = wset->get_view_main_workspace(v);
             card->ws_x = std::clamp(vws.x, 0, ws_count - 1);
+
+            bool on_orig_ws = (card->ws_x == orig_ws_x || card->sticky);
+            if (on_orig_ws && !card->minimized)
+            {
+                if (active_view && active_view.get() == v.get())
+                {
+                    active_entry_card_id = card->id;
+                }
+                else if (fallback_activated_id == 0 && v->activated)
+                {
+                    fallback_activated_id = card->id;
+                }
+            }
 
             wf::geometry_t g = v->get_geometry();
             if (g.width <= 0 || g.height <= 0)
@@ -447,6 +463,11 @@ class overview_output_t
 
             setup_card_capture(*card, v);
             cards.push_back(std::move(card));
+        }
+
+        if (active_entry_card_id == 0)
+        {
+            active_entry_card_id = fallback_activated_id;
         }
     }
 
@@ -528,24 +549,32 @@ class overview_output_t
                 }
                 if (snap_initial)
                 {
-                    if (wx == orig_ws_x && !c->minimized)
+                    if (c->id == active_entry_card_id)
                     {
-                        // Start from actual screen geometry so opening bounces straight from desktop
+                        // Only the active visible window springs/bounces from its desktop geometry
                         c->rect_spring.snap(c->ws_local_geom);
+                        c->rect_spring.set_target(slots[i]);
+
+                        // Ensure a subtle tactile bounce even if a floating active window already sits near its slot
+                        const double rel_scale_delta = std::max(
+                            std::abs(c->ws_local_geom.w - slots[i].w) / std::max(1.0, slots[i].w),
+                            std::abs(c->ws_local_geom.h - slots[i].h) / std::max(1.0, slots[i].h));
+                        const double center_dist = std::hypot(
+                            c->ws_local_geom.cx() - slots[i].cx(),
+                            c->ws_local_geom.cy() - slots[i].cy());
+                        if (rel_scale_delta < 0.16 && center_dist < 60.0)
+                        {
+                            double boost = (0.16 - rel_scale_delta) * 14.0;
+                            c->rect_spring.w.vel -= slots[i].w * boost;
+                            c->rect_spring.h.vel -= slots[i].h * boost;
+                        }
                     }
                     else
                     {
-                        // Minimized or off-workspace cards gently pop in from slightly zoomed-out slot
-                        frect_t start = slots[i];
-                        double dw = start.w * 0.08;
-                        double dh = start.h * 0.08;
-                        start.x += dw * 0.5;
-                        start.y += dh * 0.5 + 18.0;
-                        start.w -= dw;
-                        start.h -= dh;
-                        c->rect_spring.snap(start);
+                        // All other windows (background, minimized, off-workspace) appear in place with no bounce
+                        c->rect_spring.snap(slots[i]);
+                        c->rect_spring.set_target(slots[i]);
                     }
-                    c->rect_spring.set_target(slots[i]);
                 }
                 else
                 {
@@ -580,6 +609,7 @@ class overview_output_t
         hovered_card_id = 0;
         hovered_close_id = 0;
         selected_card_id = 0;
+        active_entry_card_id = 0;
         closing_focus_card_id = 0;
         hovered_ws_idx = -1;
         hovered_add_btn = false;
@@ -589,7 +619,6 @@ class overview_output_t
         pressed_add_btn = false;
         dragging = false;
         dragged_card_id = 0;
-        closing_focus_card_id = 0;
         drop_target_ws = -1;
         drop_target_add = false;
         edge_dwell_dir = 0;
@@ -610,10 +639,10 @@ class overview_output_t
         stage_scroll_x.set_target(viewed_ws_x * screen_w);
         add_btn_scale.snap(1.0);
         add_btn_highlight.snap(0.0);
-        for (auto& wa : ws_anims)
+        for (int i = 0; i < static_cast<int>(ws_anims.size()); ++i)
         {
-            wa.hover_scale.snap(1.0);
-            wa.highlight.snap(0.0);
+            ws_anims[i].hover_scale.snap(1.0);
+            ws_anims[i].highlight.snap(i == viewed_ws_x ? 0.45 : 0.0);
         }
 
         recompute_all_layouts(true);
@@ -644,7 +673,6 @@ class overview_output_t
         }
 
         cursor_pos = output->get_cursor_position();
-        update_hover_state();
         output->render->damage_whole();
     }
 
@@ -654,13 +682,13 @@ class overview_output_t
 
         dragging = false;
         dragged_card_id = 0;
+        active_entry_card_id = 0;
         closing_focus_card_id = 0;
         drop_target_ws = -1;
         drop_target_add = false;
         wf::get_core().set_cursor("default");
 
         closing_target_ws_x = std::clamp(target_ws_x, 0, ws_count - 1);
-        closing_focus_card_id = 0;
         closing_focus_view = focus_view ? focus_view->weak_from_this() : std::weak_ptr<wf::toplevel_view_interface_t>{};
         closing_elapsed = 0.0;
 
@@ -764,6 +792,7 @@ class overview_output_t
 
         dragging = false;
         dragged_card_id = 0;
+        active_entry_card_id = 0;
         closing_focus_card_id = 0;
         wf::get_core().set_cursor("default");
 
@@ -904,6 +933,10 @@ class overview_output_t
                     c->close_elapsed = 0.0;
                     c->alpha.set_target(0.0);
                     c->drag_scale.set_target(0.78);
+                }
+                if (active_entry_card_id == c->id)
+                {
+                    active_entry_card_id = 0;
                 }
                 if (dragging && dragged_card_id == c->id)
                 {
@@ -1446,17 +1479,23 @@ class overview_output_t
                     glm::vec4(0.0f), 0.0f, 0.0f, 0.0f);
             }
 
-            // Draw all non-dragged window cards in bottom-to-top stacking order
-            // so the topmost/active window stays in front during open/close animations.
-            // If closing onto a selected window, draw that window strictly LAST (on top of all others).
-            view_card_t *closing_top_card = nullptr;
+            // Draw all non-dragged window cards in bottom-to-top stacking order.
+            // Keep the bouncing active entry card on top while opening, and the selected focus card
+            // strictly last while closing.
+            view_card_t *top_priority_card = nullptr;
             for (auto it = cards.rbegin(); it != cards.rend(); ++it)
             {
                 auto& c = *it;
                 if (dragging && c->id == dragged_card_id) continue;
                 if (state == state_t::CLOSING && closing_focus_card_id != 0 && c->id == closing_focus_card_id)
                 {
-                    closing_top_card = c.get();
+                    top_priority_card = c.get();
+                    continue;
+                }
+                if (state == state_t::OPENING_OR_ACTIVE && active_entry_card_id != 0 &&
+                    c->id == active_entry_card_id && !c->rect_spring.is_settled())
+                {
+                    top_priority_card = c.get();
                     continue;
                 }
                 frect_t r = card_screen_rect(*c);
@@ -1466,18 +1505,24 @@ class overview_output_t
                 bool is_hi = (!dragging && state != state_t::CLOSING &&
                     (c->id == hovered_card_id || c->id == selected_card_id));
                 float a = static_cast<float>(c->alpha.value);
-                if (state == state_t::CLOSING && c->ws_x != closing_target_ws_x && !c->sticky)
+                if (state == state_t::OPENING_OR_ACTIVE && c->id != active_entry_card_id)
+                {
+                    a *= open_t;
+                }
+                else if (state == state_t::CLOSING && c->ws_x != closing_target_ws_x && !c->sticky)
                 {
                     a *= open_t;
                 }
                 render_card_body(data, *c, r, card_radius, a, is_hi, false);
             }
 
-            if (closing_top_card)
+            if (top_priority_card)
             {
-                frect_t r = card_screen_rect(*closing_top_card);
-                render_card_body(data, *closing_top_card, r, card_radius,
-                    static_cast<float>(closing_top_card->alpha.value), false, false);
+                frect_t r = card_screen_rect(*top_priority_card);
+                bool is_hi = (!dragging && state != state_t::CLOSING &&
+                    (top_priority_card->id == hovered_card_id || top_priority_card->id == selected_card_id));
+                render_card_body(data, *top_priority_card, r, card_radius,
+                    static_cast<float>(top_priority_card->alpha.value), is_hi, false);
             }
         });
 

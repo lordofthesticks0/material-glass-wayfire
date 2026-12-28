@@ -21,7 +21,7 @@ material-glass/
 │   ├── material-glass-session.target # User target bound to graphical-session.target for portals (-> ~/.config/systemd/user/)
 │   └── wayfire-portals.conf     # xdg-desktop-portal backend config (-> ~/.config/xdg-desktop-portal/)
 ├── decor/                       # Custom C++17 Wayfire SSD plugin (-> ~/.local/share/wayfire/plugins/)
-├── overview/                    # Custom C++17 Wayfire workspace overview plugin (`mg-overview`)
+├── overview/                    # Custom C++17 Wayfire Overview plugin (`mg-overview`)
 ├── animate/                     # Custom C++17 Wayfire spring animation plugin (`mg-animate`)
 ├── switcher/                    # Custom C++17 Wayfire Material Glass Alt+Tab overlay plugin (`mg-switcher`)
 ├── quickshell/                  # Quickshell config (-> ~/.config/quickshell/material-glass)
@@ -34,7 +34,7 @@ material-glass/
 │   ├── wf-ipc                   # Wayfire UNIX socket IPC client
 │   ├── wf-wallpaper             # Per-mode wallpaper persistence & smooth IPC/swaybg switcher
 │   ├── wf-screenshot            # Area/full screenshot helper (slurp + grim + wl-copy)
-│   ├── wf-touchpad-gestures     # 3-finger touchpad swipe-up daemon (libinput -> scale-all)
+│   ├── wf-touchpad-gestures     # 3-finger touchpad swipe-up daemon for Overview (libinput -> mg-overview/toggle)
 │   └── wf-theme                 # Material 3 dynamic color scheme engine (matugen -> Quickshell, GTK, GNOME, Wayfire)
 ├── session/                     # GDM Wayland session launcher & desktop entry
 │   ├── material-glass-session
@@ -69,7 +69,7 @@ After editing C++ sources in `decor/`, `overview/`, or `animate/`:
 ./scripts/build-animate.sh
 ```
 
-### Touchpad 3-Finger Swipe Up (All Windows)
+### Touchpad 3-Finger Swipe Up (Overview)
 
 `wf-touchpad-gestures` reads touchpad swipe events via `libinput debug-events`. Grant access once and re-login:
 

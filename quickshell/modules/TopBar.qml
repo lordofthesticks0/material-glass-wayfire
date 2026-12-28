@@ -109,7 +109,7 @@ PanelWindow {
                 }
             }
 
-            // GNOME Activities / Workspaces Pill
+            // Overview / Workspaces Pill
             Rectangle {
                 id: wsPill
                 implicitWidth: wsRow.implicitWidth + 16
@@ -128,7 +128,7 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.RightButton
-                    onClicked: WayfireService.toggleExpo()
+                    onClicked: WayfireService.toggleOverview()
                     onWheel: wheel => {
                         if (wheel.angleDelta.y > 0) WayfireService.stepWorkspace(-1);
                         else if (wheel.angleDelta.y < 0) WayfireService.stepWorkspace(1);

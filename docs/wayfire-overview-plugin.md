@@ -1,6 +1,6 @@
 # Custom Wayfire Overview Plugin (`overview/`)
 
-Native C++17 Wayfire 0.10.1 compositor plugin (`mg-overview`) providing a macOS Mission Control / GNOME Activities-inspired workspace overview with SDF rounded window cards, analytical damped spring animations, per-workspace separation, drag-and-drop window transfer between workspaces, and inline close buttons.
+Native C++17 Wayfire 0.10.1 compositor plugin (`mg-overview`) providing Material Glass **Overview** with SDF rounded window cards, analytical damped spring animations, per-workspace separation, drag-and-drop window transfer between workspaces, and inline close buttons.
 
 Related docs:
 - [INDEX.md](INDEX.md) — Master file map
@@ -24,7 +24,7 @@ Related docs:
 | File | Responsibility |
 |---|---|
 | `overview/overview.cpp` | `wf::per_output_plugin_t<overview_output_t>`, IPC registration (`mg-overview/{toggle,open,close,status}`), `overview_render_node_t` on `wf::scene::layer::OVERLAY`, offscreen live capture of `BACKGROUND` & toplevel views in `schedule_instructions()`, pointer/touch/keyboard/3-finger-swipe handling, drag-and-drop between workspaces, and window closing. |
-| `overview/spring.hpp` | Closed-form analytical damped harmonic oscillator (`spring_t`, `spring_rect_t`) matching `GlassPhysics.qml`, plus curated bouncy presets (`open_pos`, `open_size`, `ws_slide`, `strip_open`, `card_hover`, `hover_bounce`, `drag_scale`). |
+| `overview/spring.hpp` | Closed-form analytical damped harmonic oscillator (`spring_t`, center+size `spring_rect_t`) matching `GlassPhysics.qml`, plus curated bouncy presets (`open_pos`, `open_size`, `ws_slide`, `strip_open`, `card_hover`, `hover_bounce`, `drag_scale`). |
 | `overview/shader.hpp` / `overview/shader.cpp` | GLSL ES 1.00 (`#version 100` + Wayfire `@builtin_ext@`/`@builtin@`) shaders via `OpenGL::program_t`: SDF anti-aliased rounded window cards with drop shadow & glass border, 21-tap Gaussian disc blurred full-res wallpaper backdrop scrim, and procedural rounded glass panels. |
 | `overview/layout.hpp` / `overview/layout.cpp` | Computes top frosted workspace strip geometry (thumbnails + `+` new-workspace card) and balanced aspect-ratio-preserving multi-row window spreads per workspace. |
 | `overview/theme.hpp` / `overview/theme.cpp` | Watches `~/.local/state/material-glass/theme.json` (`mtime`) for live Material 3 Light/Dark palette tokens and renders HiDPI Cairo/Pango title pills, circular `×` close buttons, and `+` icons. |
@@ -34,5 +34,6 @@ Related docs:
 ## 3. IPC & Controls
 
 - **IPC methods:** `mg-overview/toggle`, `mg-overview/open`, `mg-overview/close`, `mg-overview/status` (invoked by `wf-touchpad-gestures` on 3-finger swipe up and `wf-ipc overview` on `Super+\``).
-- **Window cards:** Left-click focuses & exits (for minimized windows, calls `set_minimized(false)` directly in `finish_close()` after the overview spring lands so there is no redundant dock unminimize animation); left-drag (`> 8px`) detaches card above everything to drop onto any workspace thumbnail, the `+` new-workspace card, or edge-switch after `380ms`; top-right `×` button or middle-click closes the window in place with bouncy reflow of remaining cards.
+- **Opening animation:** Only the currently active, non-minimized window on the active workspace springs with a bouncy overshoot from its desktop geometry into its Overview slot (drawn on top while in flight, using center+size `spring_rect_t` so overshoot is symmetric across all slot positions). All other windows (background, minimized, and off-workspace) appear cleanly in place at their target slots without bouncing (and if all windows are minimized on the desktop, none bounce).
+- **Window cards:** Left-click focuses & exits (for minimized windows, calls `set_minimized(false)` directly in `finish_close()` after the Overview spring lands so there is no redundant dock unminimize animation); left-drag (`> 8px`) detaches card above everything to drop onto any workspace thumbnail, the `+` new-workspace card, or edge-switch after `380ms`; top-right `×` button or middle-click closes the window in place with bouncy reflow of remaining cards.
 - **Workspace navigation:** Click workspace thumbnail (click active workspace or empty background to exit), click `+` to create & switch to a new workspace (syncs `core/vwidth` up to 9 workspaces), mouse scroll wheel, 3-finger swipe L/R (switch workspace) or Down (close), keyboard `Left`/`Right`, `1`-`9`, `Tab`/`Up`/`Down`, `Enter`, `Delete`/`Backspace`/`W`/`Q` (close hovered/selected), `Esc`/`Super+\`` (exit).

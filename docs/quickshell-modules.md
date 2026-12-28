@@ -39,7 +39,7 @@ Full-width `34px` top bar (`Theme.barHeight`). Uses static top-cropped wallpaper
 
 - **Left Cluster (`spacing: 8`, `leftMargin: 10`):**
   1. **System Menu button (`32x24` pill):** Adaptive vector `FedoraLogo` (`size: 17`, badge tracks `Theme.accent`, inner `"f"` stays white). Click toggles `"system"` popover.
-  2. **Workspaces pill (`24px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click pill calls `WayfireService.toggleExpo()`; wheel steps workspace `±1`.
+  2. **Workspaces pill (`24px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click pill calls `WayfireService.toggleOverview()`; wheel steps workspace `±1`.
   3. **Weather pill (`24px` tall, styled identically to `wsPill` and `statusPill`):** Displays `SystemService.weatherIcon` (`15px`) and `SystemService.weatherTemp` (`12px` DemiBold). Left-click stores pill screen X and calls `ShellState.openWeatherPopover(pos.x)` to expand `WeatherPopover`; right-click calls `SystemService.refreshWeather()`.
 - **Center Cluster:**
   - **Clock pill (`24px` tall):** Optional date (`ShellConfig.clockShowDate` + `clockDateFormat`), `Font.DemiBold` time with OpenType tabular figures (`font.features: ({ "tnum": 1 })`) and `TextMetrics`-stabilized width (so changing digits never shift the pill horizontally) styled by `ShellConfig.effectiveTimeFormat`, `clockFontFamily`, `clockFontSize`, `clockLetterSpacing`. Click toggles `"calendar"` (`CalendarNotifPopover`).
@@ -78,7 +78,7 @@ Bottom-edge floating Liquid Glass dock (`implicitHeight: 112`, `implicitWidth: m
    - Right-click: opens `DockContextMenu` with `mode: "pinned"`.
 2. **Divider + Unpinned Open Windows (`unpinnedToplevels`):** Same interaction except middle-click closes the window and right-click opens `mode: "unpinned"`.
 3. **Divider + Utility Buttons:**
-   - **Mission Control (`view_cozy`):** left-click `WayfireService.toggleExpo()`, right-click Dock Settings (`mode: "dock"`).
+   - **Overview (`view_cozy`):** left-click `WayfireService.toggleOverview()`, right-click Dock Settings (`mode: "dock"`).
    - **Applications (`apps`):** left-click `ShellState.togglePopover("spotlight")`, right-click Dock Settings (`mode: "dock"`).
 - Right-clicking the dock background also opens `mode: "dock"`.
 
@@ -106,7 +106,7 @@ Bottom-edge floating Liquid Glass dock (`implicitHeight: 112`, `implicitWidth: m
 
 Top-left popover (`w: 274`, `t: Theme.barHeight + 10`, `l: 12`, `transformOrigin: TopLeft`).
 - **About card (`h: 62`):** Adaptive vector `FedoraLogo` (`size: 26`), `"Fedora 44"`, and `userName@hostName`.
-- **Menu actions (6):** Mission Control (`Super+A`), Window Spread (`Super+S`), Toggle Widgets (`Super+W`), Wayfire Config Manager (`wcm`), System Settings (`gnome-control-center`), Reload Shell (`Quickshell.reload(false)`).
+- **Menu actions (6):** Overview (`Super+\``), Window Spread (`Super+S`), Toggle Widgets (`Super+W`), Wayfire Config Manager (`wcm`), System Settings (`gnome-control-center`), Reload Shell (`Quickshell.reload(false)`).
 
 ---
 
@@ -145,7 +145,7 @@ Centered launcher modal (`w: 580`, `topMargin: 14% * height`, `radius: 22`, `tra
 - Opening (`Component.onCompleted` and `onVisibleChanged`) clears `query` / `searchInput.text`, resets `selectedIndex = 0`, and immediately focuses `searchInput` (`focus: true` + `forceActiveFocus()` on open, `onRevealedChanged`, `Window.activeChanged`, and `16ms` `focusDelay` fallback) so typing starts inside the search box immediately after `Super+R`.
 - **Keyboard shortcuts:** `Escape` closes; `Enter`/`Return` launches selected (or copies calc result); `Up`/`Down` wraps selection.
 - **Inline Calculator (`calcResult`):** Activates for queries of length `>= 2` starting with `=` or matching pure arithmetic `/^[0-9+\-*/().%\s^]+$/` containing an operator. Replaces `^` with `**`, evaluates via `Function('"use strict"; return (...)')()`, rounds non-integers to 6 decimals. Pressing Enter copies result via `wl-copy`.
-- **Empty-query Quick Chips:** Mission Control (`expo`), Window Spread (`scale`), Screenshot (`wf-screenshot area`), Wayfire Settings (`wcm`).
+- **Empty-query Quick Chips:** Overview (`overview`), Window Spread (`scale`), Screenshot (`wf-screenshot area`), Wayfire Settings (`wcm`).
 - **Fuzzy App Search (`filteredApps`):** Filters `DesktopEntries.applications` excluding `noDisplay`. Scoring: exact name `100`, prefix `80`, name substring `60`, genericName `40`, keywords/comment `25`. Sorted by score desc then alpha, capped at **9** results.
 - **Inline Pin/Unpin:** Each row shows a `keep`/`keep_off` button (when selected, hovered, or already pinned) calling `ShellState.pinApp`/`unpinApp`.
 
