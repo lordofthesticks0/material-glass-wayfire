@@ -246,7 +246,7 @@ Item {
                         + powerWin.secondsLeft
                         + (powerWin.secondsLeft === 1 ? " second" : " seconds")
                     font.family: Theme.fontSans
-                    font.pixelSize: 12.5
+                    font.pixelSize: 13
                     font.features: ({ "tnum": 1 })
                     color: Theme.textSecondary
                 }
