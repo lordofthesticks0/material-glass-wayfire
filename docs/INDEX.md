@@ -114,6 +114,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/NotificationsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#14-notificationspopoverqml) | Standalone Notification Center & DND popover (below desktop bell button) |
 | `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |
 | `quickshell/modules/ClipboardPopover.qml` | [quickshell-modules.md](quickshell-modules.md#16-clipboardpopoverqml) | Searchable `cliphist` clipboard history popup with image previews |
+| `quickshell/modules/PowerCountdownOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#17-powercountdownoverlayqml) | 5-second Shutdown / Restart countdown confirmation overlay |
 | `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
 | `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero day & date card, bell & gear icon buttons, compact telemetry/quota rings, media |
 | `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |

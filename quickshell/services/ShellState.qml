@@ -6,8 +6,12 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Mutually exclusive popover state: "", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings"
+    // Mutually exclusive popover state: "", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings", "power"
     property string activePopover: ""
+    property string powerAction: ""          // "" | "shutdown" | "reboot"
+    property int powerCountdownSec: 5
+    property double powerCountdownDeadlineMs: 0
+    readonly property int powerCountdownTotalMs: 5000
     property var dockMenuData: null
     property real dockMenuAnchorX: 0
     property real weatherAnchorX: 112
@@ -163,7 +167,41 @@ Singleton {
     }
 
     function closePopovers() {
+        if (powerAction !== "") {
+            cancelPowerAction();
+            return;
+        }
         activePopover = "";
+    }
+
+    function requestPowerAction(action) {
+        if (action !== "shutdown" && action !== "reboot") return;
+        powerAction = action;
+        powerCountdownSec = 5;
+        powerCountdownDeadlineMs = Date.now() + powerCountdownTotalMs;
+        activePopover = "power";
+        powerCountdownTimer.restart();
+    }
+
+    function cancelPowerAction() {
+        powerCountdownTimer.stop();
+        powerAction = "";
+        powerCountdownDeadlineMs = 0;
+        if (activePopover === "power") {
+            activePopover = "";
+        }
+    }
+
+    function executePowerActionNow() {
+        const act = powerAction;
+        if (act === "") return;
+        powerCountdownTimer.stop();
+        powerAction = "";
+        powerCountdownDeadlineMs = 0;
+        if (activePopover === "power") {
+            activePopover = "";
+        }
+        Quickshell.execDetached(act === "reboot" ? ["systemctl", "reboot"] : ["systemctl", "poweroff"]);
     }
 
     function showOsd(icon, label, value, muted, textOverride, showBar) {
@@ -232,8 +270,31 @@ Singleton {
     }
 
     onActivePopoverChanged: {
+        if (activePopover !== "power" && powerAction !== "") {
+            powerCountdownTimer.stop();
+            powerAction = "";
+            powerCountdownDeadlineMs = 0;
+        }
         if (activePopover === "settings" && wallpapers.length === 0) {
             refreshWallpapers();
+        }
+    }
+
+    Timer {
+        id: powerCountdownTimer
+        interval: 100
+        repeat: true
+        onTriggered: {
+            if (root.powerAction === "") {
+                stop();
+                return;
+            }
+            const remaining = root.powerCountdownDeadlineMs - Date.now();
+            if (remaining <= 0) {
+                root.executePowerActionNow();
+                return;
+            }
+            root.powerCountdownSec = Math.max(1, Math.ceil(remaining / 1000));
         }
     }
 

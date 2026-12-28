@@ -103,7 +103,11 @@ Central mutable UI state, popover exclusivity, OSD HUD, pinned Dock apps, prefer
 
 | Property | Type | Default | Persistence |
 |---|---|---|---|
-| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"system"`, `"weather"`, `"calendar"`, `"notifications"`, `"control"`, `"spotlight"`, `"clipboard"`, `"dockmenu"`, `"settings"` |
+| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"system"`, `"weather"`, `"calendar"`, `"notifications"`, `"control"`, `"spotlight"`, `"clipboard"`, `"dockmenu"`, `"settings"`, `"power"` |
+| `powerAction` | `string` | `""` | Ephemeral; active countdown action (`""`, `"shutdown"`, `"reboot"`) |
+| `powerCountdownSec` | `int` | `5` | Ephemeral; remaining whole seconds (`5..1`) for `PowerCountdownOverlay` |
+| `powerCountdownDeadlineMs` | `double` | `0` | Ephemeral; wall-clock epoch deadline (`Date.now() + 5000`) |
+| `powerCountdownTotalMs` | `readonly int` | `5000` | Ephemeral; total countdown duration in milliseconds |
 | `dockMenuData` | `var` | `null` | Ephemeral; `{ mode: "dock"|"pinned"|"unpinned", appId?, label?, icon?, fallbackCmd?, pinnedIndex?, toplevels?, toplevel? }` |
 | `dockMenuAnchorX` | `real` | `0` | Ephemeral; logical screen X center of right-clicked dock item |
 | `weatherAnchorX` | `real` | `112` | Ephemeral; logical screen left X of the TopBar weather pill (used by `WeatherPopover`) |
@@ -151,7 +155,10 @@ Default 8 apps: `org.gnome.Nautilus`, `helium`, `kitty`, `dev.zed.Zed`, `antigra
 | `togglePopover(name)` | Sets `activePopover = (activePopover === name) ? "" : name` |
 | `openWeatherPopover(anchorX)` | Updates `weatherAnchorX` (if finite `> 0`) and calls `togglePopover("weather")` |
 | `openDockMenu(data, anchorX)` | Sets `dockMenuData`, `dockMenuAnchorX`, `activePopover = "dockmenu"` |
-| `closePopovers()` | Sets `activePopover = ""` |
+| `closePopovers()` | Cancels any pending power countdown (`cancelPowerAction()`) and sets `activePopover = ""` |
+| `requestPowerAction(action)` | Starts a 5-second countdown (`"shutdown"` or `"reboot"`), opens `"power"` overlay, and starts `powerCountdownTimer` |
+| `cancelPowerAction()` | Stops `powerCountdownTimer`, clears `powerAction`, and closes `"power"` overlay |
+| `executePowerActionNow()` | Immediately cancels timer, clears state, and runs `systemctl poweroff` or `systemctl reboot` |
 | `showOsd(icon, label, value, muted, textOverride, showBar)` | Sets OSD props (clamps `value` to `0..1`, optional `textOverride` and `showBar` defaulting to `""` / `true`), sets `osdVisible = true`, restarts `osdHideTimer` (`1700ms`) |
 | `_syncCurrentWallpaper()` | Sets `currentWallpaper` to `lightWallpaper \|\| darkWallpaper` in light mode, else `darkWallpaper \|\| lightWallpaper` |
 | `syncActiveWallpaperState()` | Persists `currentWallpaper` for `activeThemeMode` via `wf-wallpaper set --mode <activeThemeMode> --state-only` |
@@ -161,6 +168,7 @@ Default 8 apps: `org.gnome.Nautilus`, `helium`, `kitty`, `dev.zed.Zed`, `antigra
 
 ### FileViews, Processes & Timers
 - `osdHideTimer`: `1700ms`, sets `osdVisible = false`.
+- `powerCountdownTimer`: `100ms` repeating wall-clock timer updating `powerCountdownSec` and firing `executePowerActionNow()` at deadline (auto-cancelled if `activePopover` leaves `"power"`).
 - `pinnedFile`, `settingsFile`, `darkWpStateFile`, `lightWpStateFile` (`preload: true`), and `legacyWpStateFile` (`preload: false`): native `FileView` startup hydrators. `darkWpStateFile` falls back to `legacyWpStateFile`, then `darkWpCurrentProc` (`wf-wallpaper current dark`); `lightWpStateFile` falls back to `lightWpCurrentProc` (`wf-wallpaper current light`).
 - `pinnedSaver`, `settingsSaver`, `wpSetter`, `wpActiveMirror`, `wobblyToggleProc`: on-demand `Process` instances (`wpActiveMirror` updates `wallpaper-<mode>` and mirrors `wallpaper` immediately on `onActiveThemeModeChanged`).
 - `wpScanner`: lazy-scanned (`running: false` at startup); runs automatically on first `activePopover === "settings"` (when `wallpapers.length === 0`) or explicit `refreshWallpapers()`. Scans `~/Pictures/Wallpapers`, `~/.local/share/backgrounds`, `/usr/share/backgrounds/gnome` for `.png`/`.jpg`/`.jpeg`/`.webp`, deduplicates, returns first 16 sorted paths.
