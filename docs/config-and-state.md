@@ -105,6 +105,7 @@ Symlinked to `~/.config/material-glass/shell.json` (gitignored locally; tracked 
 | `topBar.island.peekAgentDone` | bool | `true` | `true` | — | `IslandService` Antigravity completion peek banner gate |
 | `topBar.island.peekAgentQuestion` | bool | `true` | `true` | — | `IslandService` Antigravity `ask_question` peek banner gate |
 | `topBar.island.expandedWidth` | int | `420` | `420` | clamped `340..560` px | `DynamicIslandExpanded.qml` expanded width |
+| `media.allowedPlayers` | string[] | `["Aeri"]` | `["Aeri"]` | Case-insensitive match on MPRIS `identity`, `desktopEntry`, `dbusName`, or bus prefix; empty `[]` (or `"*"`/`"all"`) allows all players; order sets priority | `SystemService.activePlayer` (all music widgets, Dynamic Island, `Theme.dynamicFromAudio`) |
 | `workspaces.dynamic` | bool | `true` | `true` | — | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.minCount` | int | `3` | `2` | clamped `1..12` | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.maxCount` | int | `9` | `9` | clamped `minCount..12` | `WayfireService.reconcileDynamicWorkspaces()` |

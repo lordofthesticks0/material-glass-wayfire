@@ -28,6 +28,9 @@ Singleton {
     // Top bar media pill settings
     property bool mediaAnimate: true
 
+    // Music widget MPRIS player filter (empty array = allow all players; order sets priority)
+    property var mediaAllowedPlayers: ["Aeri"]
+
     // Dynamic Island settings
     property string islandCompactActivity: "antigravity"   // "antigravity" | "media"
     property int islandPeekHoldMs: 3500
@@ -73,6 +76,30 @@ Singleton {
         return (typeof v === "string") ? v : fallback;
     }
 
+    function _playerList(v, fallback) {
+        let items = null;
+        if (Array.isArray(v)) {
+            items = v;
+        } else if (typeof v === "string") {
+            items = v.split(",");
+        } else {
+            return fallback;
+        }
+        const out = [];
+        const seen = {};
+        for (let i = 0; i < items.length; i++) {
+            const s = String(items[i] === undefined || items[i] === null ? "" : items[i]).trim();
+            if (s.length === 0) continue;
+            const low = s.toLowerCase();
+            if (low === "*" || low === "all") return [];
+            if (!seen[low]) {
+                seen[low] = true;
+                out.push(s);
+            }
+        }
+        return out;
+    }
+
     function _timeStr(v, fallback) {
         if (typeof v !== "string") return fallback;
         const m = v.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
@@ -95,6 +122,7 @@ Singleton {
             const topBar = (parsed.topBar && typeof parsed.topBar === "object") ? parsed.topBar : parsed;
             const clock = (topBar.clock && typeof topBar.clock === "object") ? topBar.clock : topBar;
             const media = (topBar.media && typeof topBar.media === "object") ? topBar.media : {};
+            const mediaCfg = (parsed.media && typeof parsed.media === "object") ? parsed.media : {};
             const island = (topBar.island && typeof topBar.island === "object")
                 ? topBar.island
                 : ((parsed.island && typeof parsed.island === "object") ? parsed.island : {});
@@ -112,6 +140,8 @@ Singleton {
             clockFontFamily = _str(clock.fontFamily, clockFontFamily);
 
             mediaAnimate = _bool(media.animate, mediaAnimate);
+            const rawAllowedPlayers = mediaCfg.allowedPlayers !== undefined ? mediaCfg.allowedPlayers : media.allowedPlayers;
+            mediaAllowedPlayers = _playerList(rawAllowedPlayers, mediaAllowedPlayers);
 
             const rawCompactAct = _str(island.compactActivity, islandCompactActivity);
             if (rawCompactAct === "antigravity" || rawCompactAct === "media") islandCompactActivity = rawCompactAct;
@@ -169,6 +199,8 @@ Singleton {
             value = Math.max(1500, Math.min(10000, Math.round(value)));
         } else if (key === "islandExpandedWidth") {
             value = Math.max(340, Math.min(560, Math.round(value)));
+        } else if (key === "mediaAllowedPlayers") {
+            value = _playerList(value, mediaAllowedPlayers);
         }
         root[key] = value;
         revision += 1;
@@ -202,6 +234,9 @@ Singleton {
                     peekAgentQuestion: islandPeekAgentQuestion,
                     expandedWidth: islandExpandedWidth
                 }
+            },
+            media: {
+                allowedPlayers: mediaAllowedPlayers
             },
             workspaces: {
                 dynamic: workspacesDynamic,

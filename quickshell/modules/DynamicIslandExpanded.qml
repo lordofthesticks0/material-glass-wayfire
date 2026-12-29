@@ -1144,25 +1144,14 @@ Item {
                         radius: 12
                         color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.18)
 
-                        MaterialIcon {
-                            anchors.centerIn: parent
-                            icon: "album"
-                            size: 26
-                            color: Theme.m3Primary
-                            visible: root.effMediaArtUrl === "" || expArtImg.status !== Image.Ready
-                        }
-
-                        Image {
-                            id: expArtImg
+                        MediaArtImage {
                             anchors.fill: parent
-                            source: root.effMediaArtUrl
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            smooth: false
-                            mipmap: false
-                            sourceSize.width: Math.max(52, Math.round(52 * Screen.devicePixelRatio))
-                            sourceSize.height: Math.max(52, Math.round(52 * Screen.devicePixelRatio))
-                            visible: root.effMediaArtUrl !== "" && status === Image.Ready
+                            artUrl: root.effMediaArtUrl
+                            fallbackIcon: "album"
+                            iconSize: 26
+                            iconColor: Theme.m3Primary
+                            pixelSize: 52
+                            crispSmall: true
                         }
                     }
                 }

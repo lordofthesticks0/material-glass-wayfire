@@ -114,6 +114,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/IslandProgressBar.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Spring-eased M3 progress bar with step glint & indeterminate mode |
 | `quickshell/components/IslandCircularProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact `18x18` circular M3 progress ring & morphing breathing working dot |
 | `quickshell/components/IslandAudioProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Expanded 48-bar real CAVA visualizer + interactive scrubbable progress bar |
+| `quickshell/components/MediaArtImage.qml` | [quickshell-components.md](quickshell-components.md#10-mediaartimage-quickshellcomponentsmediaartimageqml) | Resilient album art image with `Image.Ready` fallback icon & transient error retry |
 | `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
 | `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, Dynamic Island, tray, status) |
 | `quickshell/modules/DynamicIslandBar.qml` | [quickshell-modules.md](quickshell-modules.md#18-dynamicislandbarqml--dynamicislandexpandedqml) | Compact Apple-style Dynamic Island pill (clock, media, Antigravity agents & peek banners) |

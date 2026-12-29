@@ -24,6 +24,11 @@
       "expandedWidth": 420
     }
   },
+  "media": {
+    "allowedPlayers": [
+      "Aeri"
+    ]
+  },
   "workspaces": {
     "dynamic": true,
     "minCount": 2,

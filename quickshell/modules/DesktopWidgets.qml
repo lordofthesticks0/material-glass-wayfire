@@ -360,19 +360,13 @@ PanelWindow {
                     border.width: 1
                     border.color: Theme.glassBorder
 
-                    Image {
+                    MediaArtImage {
                         anchors.fill: parent
-                        source: SystemService.mediaArtUrl
-                        fillMode: Image.PreserveAspectCrop
-                        visible: SystemService.mediaArtUrl !== ""
-                    }
-
-                    MaterialIcon {
-                        anchors.centerIn: parent
-                        visible: SystemService.mediaArtUrl === ""
-                        icon: "album"
-                        size: 36
-                        color: Theme.accent
+                        artUrl: SystemService.mediaArtUrl
+                        fallbackIcon: "album"
+                        iconSize: 36
+                        iconColor: Theme.accent
+                        pixelSize: 84
                     }
                 }
 

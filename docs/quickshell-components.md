@@ -279,3 +279,21 @@ Single-line text component that stays static when short and engages a seamless h
 - **`IslandProgressBar.qml`:** M3 progress bar (`value`, `indeterminate`, `barWidth`, `barHeight`, `glintSeq`) with `GlassPhysics.sliderThumb` fill spring, sweeping completion glint, and sliding indeterminate capsule when no checklist exists.
 - **`IslandCircularProgress.qml`:** Compact `18x18` circular M3 progress indicator (`value`, `indeterminate`, `working`, `size`, `strokeWidth`, `trackColor`, `fillColor`) keeping the compact pill's right slot identical in size (`20x20`) across Media and Antigravity activities. When `indeterminate` (no checklist), hides the ring and renders a full-size breathing dot while `working` (settling calmly when idle/waiting/error); when a checklist is active (`!indeterminate`), blooms the determinate progress ring around the dot as it smoothly springs down inside the ring, and tucks the dot away smoothly when not working.
 - **`IslandAudioProgress.qml`:** Expanded 48-bar real CAVA audio visualizer + scrubbable progress bar (`progress`, `playing`, `canSeek`, `spectrum`, `spectrumActive`, `seekRequested(fraction)`). Colors bars left-to-right with `m3Primary` and smooth fractional blending at the exact playhead bar, lifts `+2px` with ghost hover tint when seeking, and collapses to staggered `3px` dots while paused.
+
+---
+
+## 10. `MediaArtImage` (`quickshell/components/MediaArtImage.qml`)
+
+Resilient album art container used inside `ClippingRectangle` across `DesktopWidgets.qml`, `ControlCenter.qml`, `DynamicIslandBar.qml`, and `DynamicIslandExpanded.qml`.
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `artUrl` | `string` | `""` | Target MPRIS `trackArtUrl` |
+| `fallbackIcon` | `string` | `"album"` | `MaterialIcon` shown whenever `!ready` (empty URL, loading, or error) |
+| `iconSize` | `int` | `24` | Fallback icon size (px) |
+| `iconColor` | `color` | `Theme.accent` | Fallback icon color |
+| `pixelSize` | `int` | `96` | Logical size hint scaled by `Screen.devicePixelRatio` for `Image.sourceSize` |
+| `crispSmall` | `bool` | `false` | Disables `smooth`/`mipmap` for sharp small Dynamic Island thumbnails |
+| `ready` | `readonly bool` | — | `true` only when `artImg.status === Image.Ready && _activeSource !== ""` |
+
+- Loads asynchronously and automatically retries up to 3 times with exponential backoff (`600ms`, `1200ms`, `2400ms`, clearing `source` and bypassing cache on retry) if an `https://` artwork fetch transiently enters `Image.Error`.

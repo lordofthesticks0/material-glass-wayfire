@@ -20,6 +20,76 @@ Item {
     property string glassMode: Theme.effectiveMode
     // Active wallpaper editor target mode: "dark" | "light"
     property string wpEditMode: Theme.effectiveMode
+    // Remembers last specific allowed-players list when toggling to "All Apps"
+    property var _lastAllowedPlayers: ["Aeri"]
+
+    readonly property var _mediaPlayerChips: {
+        const running = SystemService.availableMediaPlayers || [];
+        const allowed = Array.isArray(ShellConfig.mediaAllowedPlayers) ? ShellConfig.mediaAllowedPlayers : [];
+        const isFiltered = allowed.length > 0;
+        const chips = [];
+        const matchedAllowed = {};
+
+        for (let i = 0; i < running.length; i++) {
+            const p = running[i];
+            const keys = [
+                SystemService._normPlayerKey(p.identity),
+                SystemService._normPlayerKey(p.desktopEntry),
+                SystemService._normPlayerKey(p.busBase),
+                SystemService._normPlayerKey(p.label)
+            ];
+            let matchedIdx = -1;
+            for (let j = 0; j < allowed.length; j++) {
+                const tok = SystemService._normPlayerKey(allowed[j]);
+                if (tok !== "" && keys.indexOf(tok) !== -1) {
+                    matchedIdx = j;
+                    matchedAllowed[j] = true;
+                    break;
+                }
+            }
+            chips.push({
+                label: p.label,
+                token: p.identity || p.desktopEntry || p.busBase || p.label,
+                running: true,
+                isPlaying: !!p.isPlaying,
+                selected: isFiltered ? (matchedIdx >= 0) : false,
+                keys: keys
+            });
+        }
+
+        for (let j = 0; j < allowed.length; j++) {
+            if (matchedAllowed[j]) continue;
+            const tok = String(allowed[j] || "").trim();
+            if (tok === "") continue;
+            chips.push({
+                label: tok,
+                token: tok,
+                running: false,
+                isPlaying: false,
+                selected: true,
+                keys: [SystemService._normPlayerKey(tok)]
+            });
+        }
+        return chips;
+    }
+
+    function _toggleAllowedPlayerChip(chip) {
+        if (!chip) return;
+        const cur = Array.isArray(ShellConfig.mediaAllowedPlayers) ? ShellConfig.mediaAllowedPlayers.slice() : [];
+        if (cur.length === 0) {
+            // In "All Apps" mode, clicking a player narrows immediately to that app
+            _lastAllowedPlayers = [chip.token];
+            ShellConfig.setSetting("mediaAllowedPlayers", [chip.token]);
+            return;
+        }
+        const keys = chip.keys || [SystemService._normPlayerKey(chip.token)];
+        const next = cur.filter(item => keys.indexOf(SystemService._normPlayerKey(item)) === -1);
+        if (next.length === cur.length) {
+            next.push(chip.token);
+        }
+        if (next.length > 0) _lastAllowedPlayers = next.slice();
+        ShellConfig.setSetting("mediaAllowedPlayers", next);
+    }
 
     function _basename(p) {
         if (!p || p === "") return "None";
@@ -1320,6 +1390,143 @@ Item {
                                 decimals: 0
                                 suffix: " px"
                                 onValueEdited: v => ShellConfig.setSetting("islandExpandedWidth", v)
+                            }
+                        }
+
+                        SectionCard {
+                            title: "Music & Media"
+                            icon: "music_note"
+
+                            ChoiceRow {
+                                label: "Music Source"
+                                currentValue: ShellConfig.mediaAllowedPlayers.length === 0 ? "all" : "specific"
+                                choices: [
+                                    { label: "Specific Apps", value: "specific" },
+                                    { label: "All Apps", value: "all" }
+                                ]
+                                onSelected: val => {
+                                    if (val === "all") {
+                                        if (ShellConfig.mediaAllowedPlayers.length > 0) {
+                                            settingsWin._lastAllowedPlayers = ShellConfig.mediaAllowedPlayers.slice();
+                                        }
+                                        ShellConfig.setSetting("mediaAllowedPlayers", []);
+                                    } else if (ShellConfig.mediaAllowedPlayers.length === 0) {
+                                        const restore = (settingsWin._lastAllowedPlayers && settingsWin._lastAllowedPlayers.length > 0)
+                                            ? settingsWin._lastAllowedPlayers
+                                            : ["Aeri"];
+                                        ShellConfig.setSetting("mediaAllowedPlayers", restore);
+                                    }
+                                }
+                            }
+
+                            TextFieldRow {
+                                visible: ShellConfig.mediaAllowedPlayers.length > 0
+                                label: "Allowed Apps"
+                                value: ShellConfig.mediaAllowedPlayers.join(", ")
+                                placeholder: "Aeri, Spotify, ..."
+                                onTextCommitted: t => {
+                                    const parsed = ShellConfig._playerList(t, []);
+                                    if (parsed.length > 0) settingsWin._lastAllowedPlayers = parsed.slice();
+                                    ShellConfig.setSetting("mediaAllowedPlayers", parsed);
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: ShellConfig.mediaAllowedPlayers.length === 0
+                                            ? "Detected Players (click to filter)"
+                                            : "Active & Configured Players"
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.textSecondary
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Text {
+                                        text: SystemService.hasActiveMedia
+                                            ? ("Using: " + (SystemService.mediaIdentity || "Player"))
+                                            : "No matching player"
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        color: SystemService.hasActiveMedia ? Theme.accent : Theme.textMuted
+                                    }
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    visible: settingsWin._mediaPlayerChips.length > 0
+
+                                    Repeater {
+                                        model: settingsWin._mediaPlayerChips
+
+                                        Rectangle {
+                                            required property var modelData
+                                            readonly property bool isSel: !!modelData.selected
+
+                                            implicitWidth: chipRow.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: Theme.radiusPill
+                                            color: isSel
+                                                ? Theme.accentSoft
+                                                : (chipM.containsMouse ? Theme.glassTileHover : Theme.trackBg)
+                                            border.width: 1
+                                            border.color: isSel ? Theme.accentBorder : Theme.glassBorder
+
+                                            Row {
+                                                id: chipRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+
+                                                Rectangle {
+                                                    visible: !!modelData.running
+                                                    width: 6
+                                                    height: 6
+                                                    radius: 3
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    color: modelData.isPlaying
+                                                        ? Theme.accent
+                                                        : Theme.textMuted
+                                                }
+
+                                                Text {
+                                                    text: modelData.label
+                                                    font.family: Theme.fontSans
+                                                    font.pixelSize: 11
+                                                    font.weight: isSel ? Font.DemiBold : Font.Medium
+                                                    color: isSel ? Theme.accent : Theme.textSecondary
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: chipM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: settingsWin._toggleAllowedPlayerChip(modelData)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: "Applies to all music widgets & album-art theming. Matches MPRIS app name, desktop entry, or bus name; order sets priority."
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 10
+                                    color: Theme.textMuted
+                                }
                             }
                         }
 

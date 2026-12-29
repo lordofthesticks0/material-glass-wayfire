@@ -847,16 +847,13 @@ Item {
                     ClippingRectangle {
                         width: 46; height: 46; radius: 10
                         color: Theme.glassTileHover
-                        Image {
+                        MediaArtImage {
                             anchors.fill: parent
-                            source: SystemService.mediaArtUrl
-                            fillMode: Image.PreserveAspectCrop
-                            visible: SystemService.mediaArtUrl !== ""
-                        }
-                        MaterialIcon {
-                            anchors.centerIn: parent
-                            visible: SystemService.mediaArtUrl === ""
-                            icon: "music_note"; size: 22; color: Theme.accent
+                            artUrl: SystemService.mediaArtUrl
+                            fallbackIcon: "music_note"
+                            iconSize: 22
+                            iconColor: Theme.accent
+                            pixelSize: 46
                         }
                     }
 

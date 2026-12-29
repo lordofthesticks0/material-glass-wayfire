@@ -624,25 +624,14 @@ Item {
                     y: (1.0 - Math.min(1.0, root._lArtVal)) * (root._lArtDir * 7.0)
                 }
 
-                MaterialIcon {
-                    anchors.centerIn: parent
-                    icon: "music_note"
-                    size: 12
-                    color: Theme.m3Primary
-                    visible: root.displayArtUrl === "" || artImg.status !== Image.Ready
-                }
-
-                Image {
-                    id: artImg
+                MediaArtImage {
                     anchors.fill: parent
-                    source: root.displayArtUrl
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    smooth: false
-                    mipmap: false
-                    sourceSize.width: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
-                    sourceSize.height: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
-                    visible: root.displayArtUrl !== "" && status === Image.Ready
+                    artUrl: root.displayArtUrl
+                    fallbackIcon: "music_note"
+                    iconSize: 12
+                    iconColor: Theme.m3Primary
+                    pixelSize: 20
+                    crispSmall: true
                 }
             }
 

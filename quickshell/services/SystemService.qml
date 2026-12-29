@@ -441,15 +441,132 @@ Singleton {
         }
     }
 
-    // Active MPRIS Player
+    // Active MPRIS Player (filtered by ShellConfig.mediaAllowedPlayers; empty list = allow all)
+    function _normPlayerKey(s) {
+        return String(s || "").trim().toLowerCase().replace(/_/g, "-");
+    }
+
+    function _playerBusShort(dbusName) {
+        return String(dbusName || "").trim().replace(/^org\.mpris\.MediaPlayer2\./i, "");
+    }
+
+    function mediaPlayerMatchIndex(player, allowedList) {
+        if (!player) return -1;
+        const id = _normPlayerKey(player.identity);
+        const de = _normPlayerKey(player.desktopEntry);
+        const bus = String(player.dbusName || "").trim().toLowerCase();
+        const busShort = _normPlayerKey(_playerBusShort(bus));
+        const busBase = busShort.split(".")[0];
+
+        if (!allowedList || allowedList.length === 0) return 0;
+        for (let i = 0; i < allowedList.length; i++) {
+            const raw = String(allowedList[i] || "").trim().toLowerCase();
+            if (raw === "") continue;
+            if (raw === "*" || raw === "all") return 0;
+            const tok = _normPlayerKey(raw);
+            if ((id !== "" && id === tok)
+                || (de !== "" && de === tok)
+                || (bus !== "" && bus === raw)
+                || (busShort !== "" && busShort === tok)
+                || (busBase !== "" && busBase === tok)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Live detected MPRIS players for Settings UI chips & diagnostics
+    readonly property var availableMediaPlayers: {
+        const list = Mpris.players ? Mpris.players.values : [];
+        const allowed = ShellConfig.mediaAllowedPlayers;
+        const out = [];
+        if (!list) return out;
+        for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            if (!p) continue;
+            const id = p.identity ? String(p.identity).trim() : "";
+            const de = p.desktopEntry ? String(p.desktopEntry).trim() : "";
+            const bus = p.dbusName ? String(p.dbusName).trim() : "";
+            const busShort = _playerBusShort(bus);
+            const busBase = busShort.split(".")[0];
+            const label = id || de || busBase || busShort || "Player";
+            const matchIdx = mediaPlayerMatchIndex(p, allowed);
+            out.push({
+                label: label,
+                identity: id,
+                desktopEntry: de,
+                dbusName: bus,
+                busBase: busBase,
+                isPlaying: !!p.isPlaying,
+                allowed: matchIdx >= 0
+            });
+        }
+        return out;
+    }
+
     readonly property var activePlayer: {
         const list = Mpris.players ? Mpris.players.values : [];
+        const allowed = ShellConfig.mediaAllowedPlayers;
         if (!list || list.length === 0) return null;
+
+        const isFiltered = Array.isArray(allowed) && allowed.length > 0;
+        const candidates = [];
+
+        // Read reactive properties on every player up front so QML tracks changes on all of them
         for (let i = 0; i < list.length; i++) {
-            if (list[i] && list[i].isPlaying) return list[i];
+            const p = list[i];
+            if (!p) continue;
+            const playing = !!p.isPlaying;
+            const state = p.playbackState;
+            const title = p.trackTitle ? String(p.trackTitle).trim() : "";
+            const art = p.trackArtUrl ? String(p.trackArtUrl).trim() : "";
+            const matchIdx = mediaPlayerMatchIndex(p, allowed);
+            if (matchIdx < 0) continue;
+            candidates.push({
+                player: p,
+                matchIdx: matchIdx,
+                playing: playing,
+                stopped: state === MprisPlaybackState.Stopped,
+                hasTitle: title !== "",
+                hasArt: art !== "",
+                origIdx: i
+            });
         }
-        return list[0];
+
+        if (candidates.length === 0) return null;
+
+        let best = candidates[0];
+        for (let i = 1; i < candidates.length; i++) {
+            const c = candidates[i];
+            if (c.playing !== best.playing) {
+                if (c.playing) best = c;
+                continue;
+            }
+            if (isFiltered && c.matchIdx !== best.matchIdx) {
+                if (c.matchIdx < best.matchIdx) best = c;
+                continue;
+            }
+            if (!isFiltered) {
+                const cRich = c.hasTitle && c.hasArt;
+                const bRich = best.hasTitle && best.hasArt;
+                if (cRich !== bRich) {
+                    if (cRich) best = c;
+                    continue;
+                }
+                if (c.hasTitle !== best.hasTitle) {
+                    if (c.hasTitle) best = c;
+                    continue;
+                }
+            }
+            if (c.stopped !== best.stopped) {
+                if (!c.stopped) best = c;
+                continue;
+            }
+            if (c.origIdx < best.origIdx) best = c;
+        }
+        return best.player;
     }
+
     readonly property bool hasActiveMedia: activePlayer !== null
     readonly property bool mediaPlaying: activePlayer ? !!activePlayer.isPlaying : false
     readonly property int mediaPlaybackState: activePlayer ? activePlayer.playbackState : MprisPlaybackState.Stopped
@@ -457,7 +574,39 @@ Singleton {
     readonly property string mediaArtist: (activePlayer && activePlayer.trackArtist) ? activePlayer.trackArtist : (activePlayer ? (activePlayer.identity || "") : "")
     readonly property string mediaAlbum: (activePlayer && activePlayer.trackAlbum) ? activePlayer.trackAlbum : ""
     readonly property string mediaIdentity: (activePlayer && activePlayer.identity) ? activePlayer.identity : ""
-    readonly property string mediaArtUrl: (activePlayer && activePlayer.trackArtUrl) ? activePlayer.trackArtUrl : ""
+
+    // Stabilize album art across transient empty-artUrl metadata updates on the same track
+    readonly property string rawMediaArtUrl: (activePlayer && activePlayer.trackArtUrl) ? String(activePlayer.trackArtUrl).trim() : ""
+    readonly property string mediaTrackKey: activePlayer
+        ? ((activePlayer.dbusName || activePlayer.identity || "") + "||" + (activePlayer.trackTitle || "") + "||" + (activePlayer.trackArtist || ""))
+        : ""
+    property string _stableArtTrackKey: ""
+    property string _stableArtUrl: ""
+
+    function _syncStableMediaArt() {
+        const raw = root.rawMediaArtUrl;
+        const key = root.mediaTrackKey;
+        if (!root.activePlayer || key === "") {
+            _stableArtTrackKey = "";
+            _stableArtUrl = "";
+            return;
+        }
+        if (raw !== "") {
+            _stableArtTrackKey = key;
+            _stableArtUrl = raw;
+        } else if (key !== _stableArtTrackKey) {
+            _stableArtTrackKey = key;
+            _stableArtUrl = "";
+        }
+    }
+
+    onRawMediaArtUrlChanged: _syncStableMediaArt()
+    onMediaTrackKeyChanged: _syncStableMediaArt()
+    onActivePlayerChanged: _syncStableMediaArt()
+
+    readonly property string mediaArtUrl: rawMediaArtUrl !== ""
+        ? rawMediaArtUrl
+        : (mediaTrackKey !== "" && mediaTrackKey === _stableArtTrackKey ? _stableArtUrl : "")
     readonly property real mediaLength: (activePlayer && activePlayer.lengthSupported && activePlayer.length > 0) ? activePlayer.length : 0
     readonly property bool mediaCanSeek: activePlayer ? (!!activePlayer.canSeek && !!activePlayer.positionSupported && mediaLength > 0) : false
     readonly property bool mediaCanRaise: activePlayer ? !!activePlayer.canRaise : false
