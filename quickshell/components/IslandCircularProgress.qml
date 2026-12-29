@@ -249,31 +249,8 @@ Item {
         }
     }
 
-    // Soft breathing aura behind the dot (subtle living pulse while working)
-    // Positioned directly from (_cx, _cy) without anchors.centerIn so Qt Quick never snaps center to an odd pixel.
-    Rectangle {
-        id: breathHalo
-        readonly property real baseDiam: Math.max(10.0, root.size * 0.84)
-        x: root._cx - baseDiam * 0.5
-        y: root._cy - baseDiam * 0.5
-        width: baseDiam
-        height: baseDiam
-        radius: baseDiam * 0.5
-        color: root._animFillColor
-        antialiasing: true
-        visible: opacity > 0.005
-        opacity: root._dotVisClamped * root._breathAmp * (0.08 + 0.20 * root._breathWave)
-
-        transform: Scale {
-            readonly property real s: root._dotSize * root._dotVis * (0.78 + 0.34 * root._breathWave)
-            xScale: s
-            yScale: s
-            origin.x: breathHalo.baseDiam * 0.5
-            origin.y: breathHalo.baseDiam * 0.5
-        }
-    }
-
     // Center breathing dot (full size when no to-do list; shrinks inside the ring when to-do list exists)
+    // Positioned directly from (_cx, _cy) without anchors.centerIn so Qt Quick never snaps center to an odd pixel.
     Rectangle {
         id: breathDot
         readonly property real baseDiam: Math.max(6.0, root.size * 0.50)
