@@ -10,4 +10,5 @@ SpringDriver 1.0 SpringDriver.qml
 IslandOrb 1.0 IslandOrb.qml
 IslandFauxVisualizer 1.0 IslandFauxVisualizer.qml
 IslandProgressBar 1.0 IslandProgressBar.qml
+IslandCircularProgress 1.0 IslandCircularProgress.qml
 IslandAudioProgress 1.0 IslandAudioProgress.qml

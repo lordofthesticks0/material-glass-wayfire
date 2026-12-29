@@ -1,7 +1,7 @@
 import QtQuick
 import "../services"
 
-// Compact 5-bar faux audio visualizer (rounded caps, capsule envelope matching reference).
+// Compact 4-bar punchy faux audio visualizer (fits cleanly inside the 20x20 right slot).
 // Animates via a zero-idle-CPU FrameAnimation while playing; springs down to 3px dots
 // left-to-right staggered by 30ms when paused. Tapping directly toggles playback.
 Item {
@@ -15,25 +15,24 @@ Item {
 
     signal toggled()
 
-    readonly property int barCount: 5
+    readonly property int barCount: 4
     readonly property real barWidth: 2.5
-    readonly property real barGap: 2.0
-    readonly property real maxBarHeight: 14.0
+    readonly property real barGap: 1.8
+    readonly property real maxBarHeight: 15.0
     readonly property real dotHeight: 3.0
 
-    // Capsule envelope (outer short -> center tallest) matching reference aesthetic
-    readonly property var _envelope: [0.58, 0.84, 1.0, 0.84, 0.58]
-    readonly property var _freqs: [5.4, 7.1, 6.2, 7.8, 5.9]
-    readonly property var _phases: [0.2, 1.7, 3.1, 4.6, 2.3]
+    // Balanced 4-bar capsule envelope
+    readonly property var _envelope: [0.74, 1.0, 0.94, 0.70]
+    readonly property var _freqs: [7.4, 9.8, 8.6, 10.5]
+    readonly property var _phases: [0.2, 1.9, 3.5, 5.1]
 
-    implicitWidth: 26
+    implicitWidth: 20
     implicitHeight: 20
 
     property real _time: 0.0
     property real _stateElapsed: 10.0
     property bool _settling: false
     property var _springs: [
-        { x: 3.0, v: 0.0 },
         { x: 3.0, v: 0.0 },
         { x: 3.0, v: 0.0 },
         { x: 3.0, v: 0.0 },
@@ -49,8 +48,8 @@ Item {
         id: tapSpring
         hovered: root.clickable && hitArea.containsMouse
         pressed: root.clickable && hitArea.pressed
-        hoverScaleX: 1.08; hoverScaleY: 1.08
-        pressScaleX: 0.88; pressScaleY: 0.88
+        hoverScaleX: 1.10; hoverScaleY: 1.10
+        pressScaleX: 0.86; pressScaleY: 0.86
     }
 
     Item {
@@ -91,8 +90,8 @@ Item {
             root._time += dt;
             root._stateElapsed += dt;
 
-            const b = GlassConfig.bouncy ? GlassConfig.bounceIntensity : 0.0;
-            const sp = root.playing ? GlassPhysics.dockIcon(b) : GlassPhysics.popoverClose();
+            const spOmega = root.playing ? 32.0 : 28.0;
+            const spZeta = root.playing ? 0.58 : 0.94;
             let anyMoving = false;
 
             for (let i = 0; i < root.barCount; i++) {
@@ -104,10 +103,12 @@ Item {
                     if (root._stateElapsed >= stagger) {
                         const f = root._freqs[i];
                         const p = root._phases[i];
-                        const wave = 0.5 + 0.30 * Math.sin(root._time * f + p)
-                            + 0.20 * Math.sin(root._time * (f * 1.63) + p * 2.1);
+                        const raw = 0.5 + 0.34 * Math.sin(root._time * f + p)
+                            + 0.24 * Math.sin(root._time * (f * 1.71) + p * 2.3);
+                        // High contrast punchy peaks & valleys
+                        const punch = Math.pow(Math.max(0.0, Math.min(1.0, raw)), 1.35);
                         const env = root._envelope[i];
-                        target = root.dotHeight + (root.maxBarHeight * env - root.dotHeight) * Math.max(0.12, Math.min(1.0, wave));
+                        target = root.dotHeight + (root.maxBarHeight * env - root.dotHeight) * (0.08 + 0.92 * punch);
                     } else {
                         target = s.x;
                         anyMoving = true;
@@ -121,7 +122,7 @@ Item {
                     }
                 }
 
-                const moving = GlassPhysics.stepSpring(s, target, sp.omega, sp.zeta, dt);
+                const moving = GlassPhysics.stepSpring(s, target, spOmega, spZeta, dt);
                 if (moving) anyMoving = true;
 
                 const bar = barRep.itemAt(i);
@@ -139,6 +140,7 @@ Item {
     MouseArea {
         id: hitArea
         anchors.fill: parent
+        anchors.margins: -3
         enabled: root.clickable
         hoverEnabled: root.clickable
         cursorShape: root.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor

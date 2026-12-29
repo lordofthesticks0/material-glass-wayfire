@@ -22,7 +22,7 @@ Item {
     readonly property int barCount: 48
     readonly property real barWidth: 4.0
     readonly property real maxBarHeight: 28.0
-    readonly property real minActiveHeight: 4.0
+    readonly property real minActiveHeight: 3.0
     readonly property real dotHeight: 3.0
 
     implicitWidth: 380
@@ -123,8 +123,10 @@ Item {
             }
             root._hoverLift = root._liftSpring.x;
 
-            const riseSp = GlassPhysics.glowRise();
-            const fallSp = GlassPhysics.glowFade();
+            const riseOmega = 96.0;
+            const riseZeta = 0.84;
+            const fallOmega = 21.0;
+            const fallZeta = 0.92;
             const spec = root.spectrum;
             const hasReal = root.spectrumActive && spec && spec.length >= root.barCount;
 
@@ -135,22 +137,24 @@ Item {
 
                 if (root.playing) {
                     if (hasReal) {
-                        // Gentle slight arch boost so edge frequency bins stay lively
+                        // Punchy transient shaping: strip low noise floor and boost peaks cleanly
                         const raw = spec[i] || 0.0;
-                        const shaped = Math.pow(Math.max(0.0, Math.min(1.0, raw)), 0.82);
+                        const gated = Math.max(0.0, (raw - 0.04) / 0.96);
+                        const shaped = Math.min(1.0, Math.pow(gated, 0.72) * 1.18);
                         target = root.minActiveHeight + (root.maxBarHeight - root.minActiveHeight) * shaped;
                     } else {
-                        // Graceful faux audio fallback if CAVA is absent or quiet
+                        // Graceful punchy faux audio fallback if CAVA is absent or quiet
                         const normX = i / (root.barCount - 1);
-                        const arch = 0.55 + 0.45 * Math.sin(normX * Math.PI);
-                        const w = 0.48
-                            + 0.28 * Math.sin(root._time * 4.8 + i * 0.42)
-                            + 0.16 * Math.sin(root._time * 8.3 - i * 0.67)
-                            + 0.08 * Math.cos(root._time * 12.1 + i * 1.13);
-                        target = root.minActiveHeight + (root.maxBarHeight - root.minActiveHeight) * arch * Math.max(0.1, Math.min(1.0, w));
+                        const arch = 0.50 + 0.50 * Math.sin(normX * Math.PI);
+                        const w = 0.45
+                            + 0.34 * Math.sin(root._time * 6.4 + i * 0.48)
+                            + 0.22 * Math.sin(root._time * 10.7 - i * 0.73)
+                            + 0.12 * Math.cos(root._time * 15.2 + i * 1.19);
+                        const punch = Math.pow(Math.max(0.0, Math.min(1.0, w)), 1.3);
+                        target = root.minActiveHeight + (root.maxBarHeight - root.minActiveHeight) * arch * punch;
                     }
-                    const sp = (target >= s.x) ? riseSp : fallSp;
-                    if (GlassPhysics.stepSpring(s, target, sp.omega, sp.zeta, dt)) anyMoving = true;
+                    const rising = target >= s.x;
+                    if (GlassPhysics.stepSpring(s, target, rising ? riseOmega : fallOmega, rising ? riseZeta : fallZeta, dt)) anyMoving = true;
                 } else {
                     if (root._pauseElapsed >= stagger) {
                         target = root.dotHeight;

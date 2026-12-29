@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Shapes
 import "../services"
 
-// Playful anti-gravity "levitating orb" loader for Antigravity agent states.
+// Playful zero-gravity bouncy orb loader for Antigravity agent states.
+// Bounces symmetrically up and down with elastic turnaround squash/stretch (no shadow, no floor).
 // States: "thinking" | "tool" | "needs_input" | "error" | "done" | "idle"
 Item {
     id: root
@@ -23,7 +24,7 @@ Item {
 
     property real _phase: 0.0
     property real _orbitDeg: 0.0
-    property real _bobNorm: 0.5        // 0 = bottom, 1 = top
+    property real _bounceOffset: 0.0   // -1 = top peak, +1 = bottom peak (symmetric)
     property real _squashX: 1.0
     property real _squashY: 1.0
     property real _pulseScale: 1.0
@@ -55,43 +56,46 @@ Item {
             const st = root.stateName;
 
             if (st === "thinking" || st === "tool") {
-                const period = (st === "tool") ? 0.8 : 1.4;
+                // Energetic symmetric up-and-down zero-gravity bounce
+                const period = (st === "tool") ? 0.56 : 0.88;
                 root._phase = (root._phase + (dt * Math.PI * 2.0) / period) % (Math.PI * 2.0);
-                // Smooth levitation curve (0 at bottom, 1 at apex)
-                const s = 0.5 - 0.5 * Math.cos(root._phase);
-                root._bobNorm = s;
 
-                // Subtle squash at bottom, slight stretch on ascent
-                const bottomProx = Math.pow(Math.max(0.0, 1.0 - s * 2.4), 2.0);
-                const liftVel = Math.sin(root._phase);
-                root._squashX = 1.0 + bottomProx * 0.14 - Math.abs(liftVel) * 0.04;
-                root._squashY = 1.0 - bottomProx * 0.14 + Math.abs(liftVel) * 0.06;
+                // Steepened harmonic bounce: zips briskly through center, elastic turnaround at BOTH peaks
+                const raw = Math.sin(root._phase);
+                const shaped = Math.sign(raw) * Math.pow(Math.abs(raw), 0.78);
+                root._bounceOffset = shaped;
+
+                // Symmetric squash at both top & bottom turnarounds, crisp vertical stretch mid-flight
+                const peakProx = Math.pow(Math.abs(raw), 3.0);
+                const midSpeed = Math.abs(Math.cos(root._phase));
+                root._squashX = 1.0 + peakProx * 0.24 - midSpeed * 0.14;
+                root._squashY = 1.0 - peakProx * 0.22 + midSpeed * 0.18;
                 root._pulseScale = 1.0;
                 root._shakeX = 0.0;
 
                 if (st === "tool") {
-                    root._orbitDeg = (root._orbitDeg + dt * 260.0) % 360.0;
+                    root._orbitDeg = (root._orbitDeg + dt * 310.0) % 360.0;
                 }
             } else if (st === "needs_input") {
-                root._phase = (root._phase + (dt * Math.PI * 2.0) / 1.1) % (Math.PI * 2.0);
-                root._bobNorm = 0.86;
+                root._phase = (root._phase + (dt * Math.PI * 2.0) / 1.0) % (Math.PI * 2.0);
+                root._bounceOffset = 0.0;
                 root._squashX = 1.0;
                 root._squashY = 1.0;
-                root._pulseScale = 1.0 + 0.125 * (1.0 + Math.sin(root._phase));
+                root._pulseScale = 1.0 + 0.14 * (1.0 + Math.sin(root._phase));
                 root._shakeX = 0.0;
             } else if (st === "error") {
                 root._shakeTime += dt;
-                root._bobNorm = 0.45;
+                root._bounceOffset = 0.0;
                 root._squashX = 1.0;
                 root._squashY = 1.0;
                 root._pulseScale = 1.0;
                 const decay = Math.exp(-root._shakeTime * 9.5);
-                root._shakeX = Math.sin(root._shakeTime * 54.0) * 3.2 * decay;
+                root._shakeX = Math.sin(root._shakeTime * 54.0) * 3.4 * decay;
                 if (root._shakeTime >= 0.55) root._shakeX = 0.0;
             } else if (st === "done") {
                 root._doneTime += dt;
-                const t = Math.min(1.0, root._doneTime / 0.28);
-                root._bobNorm = 0.5 + 0.5 * Math.sin(t * Math.PI);
+                const t = Math.min(1.0, root._doneTime / 0.26);
+                root._bounceOffset = -Math.sin(t * Math.PI);
                 root._squashX = 1.0;
                 root._squashY = 1.0;
                 root._pulseScale = 1.0;
@@ -100,28 +104,17 @@ Item {
         }
     }
 
-    readonly property real _orbDia: Math.max(6, Math.round(root.size * 0.36))
-    readonly property real _travel: Math.max(3.0, root.size * 0.26)
-    readonly property real _orbCenterY: root.size * 0.58 - root._bobNorm * _travel
-
-    // Dynamic ground shadow ellipse (shrinks & fades as orb rises)
-    Rectangle {
-        visible: !root._isDone
-        width: Math.max(4, root.size * (0.50 - 0.22 * root._bobNorm))
-        height: Math.max(2, root.size * 0.13)
-        radius: height * 0.5
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.size - height - 1
-        color: Qt.rgba(root.surfaceFg.r, root.surfaceFg.g, root.surfaceFg.b, 0.26 - 0.15 * root._bobNorm)
-    }
+    readonly property real _orbDia: Math.max(7, Math.round(root.size * 0.38))
+    readonly property real _halfTravel: Math.max(3.5, (root.size - _orbDia) * 0.42)
+    readonly property real _orbCenterY: root.size * 0.5 + root._bounceOffset * _halfTravel
 
     // Spinning orbital ring (shown only while a tool is actively executing)
     Item {
         id: orbitWrap
         anchors.centerIn: orbDot
-        width: root.size * 0.92
-        height: root.size * 0.54
-        opacity: root.stateName === "tool" ? 0.92 : 0.0
+        width: root.size * 0.90
+        height: root.size * 0.52
+        opacity: root.stateName === "tool" ? 0.90 : 0.0
         scale: root.stateName === "tool" ? 1.0 : 0.65
         rotation: -20
 
@@ -164,7 +157,7 @@ Item {
         border.color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, Math.max(0, 1.0 - _prog))
     }
 
-    // The levitating orb itself
+    // The bouncy zero-gravity orb
     Rectangle {
         id: orbDot
         width: root._orbDia

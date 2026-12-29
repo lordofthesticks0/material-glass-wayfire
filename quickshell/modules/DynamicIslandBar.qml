@@ -58,10 +58,10 @@ Item {
         ? Math.max(0.0, Math.min(1.0, (agentSum.percent || 0) / 100.0))
         : 0.0
 
-    // Compute target compact pill width
-    readonly property real _padH: showLeftSlot || showRightSlot ? 8 : 13
-    readonly property real _leftW: showLeftSlot ? 22 : 0
-    readonly property real _rightW: showRightSlot ? (isAgentMode ? 30 : 26) : 0
+    // Compute target compact pill width (symmetric 20px left & right slots across both activities)
+    readonly property real _padH: showLeftSlot || showRightSlot ? 7 : 13
+    readonly property real _leftW: showLeftSlot ? 20 : 0
+    readonly property real _rightW: showRightSlot ? 20 : 0
     readonly property real _gapL: showLeftSlot ? 8 : 0
     readonly property real _gapR: showRightSlot ? 8 : 0
     readonly property real _maxCenterW: Math.max(96, 360 - (_padH * 2 + _leftW + _rightW + _gapL + _gapR))
@@ -351,19 +351,19 @@ Item {
             }
         }
 
-        // LEFT SLOT (20x20 glyph: album art, levitating orb, or peek override icon)
+        // LEFT SLOT (20x20 glyph: circular album art, bouncy orb, or peek override icon)
         Item {
             id: leftSlot
             anchors.left: parent.left
             anchors.leftMargin: root._padH
             anchors.verticalCenter: parent.verticalCenter
-            width: 22
-            height: 22
+            width: 20
+            height: 20
             visible: root._leftScale > 0.02
             opacity: Math.min(1.0, root._leftScale)
             scale: root._leftScale
 
-            // Album Art (20x20, radius 6)
+            // Circular Album Art (20x20)
             Item {
                 id: artBox
                 anchors.centerIn: parent
@@ -375,21 +375,21 @@ Item {
                 Rectangle {
                     id: artMask
                     anchors.fill: parent
-                    radius: 6
+                    radius: width * 0.5
                     visible: false
                     layer.enabled: true
                 }
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 6
+                    radius: width * 0.5
                     color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
                     visible: root.effectiveArtUrl === "" || artImg.status !== Image.Ready
 
                     MaterialIcon {
                         anchors.centerIn: parent
                         icon: "music_note"
-                        size: 13
+                        size: 12
                         color: Theme.m3Primary
                     }
                 }
@@ -571,19 +571,19 @@ Item {
             }
         }
 
-        // RIGHT SLOT (faux visualizer for media; real progress bar for Antigravity)
+        // RIGHT SLOT (fixed 20x20: 4-bar faux visualizer for media; circular progress ring for Antigravity)
         Item {
             id: rightSlot
             anchors.right: parent.right
             anchors.rightMargin: root._padH
             anchors.verticalCenter: parent.verticalCenter
-            width: root.isAgentMode ? 30 : 26
-            height: 22
+            width: 20
+            height: 20
             visible: root._rightScale > 0.02
             opacity: Math.min(1.0, root._rightScale)
             scale: root._rightScale
 
-            // Media faux visualizer (tap directly pauses/plays!)
+            // Media 4-bar faux visualizer (tap directly pauses/plays!)
             IslandFauxVisualizer {
                 anchors.centerIn: parent
                 visible: root.isMediaMode
@@ -599,13 +599,13 @@ Item {
                 }
             }
 
-            // Antigravity task progress bar
-            IslandProgressBar {
+            // Antigravity circular task progress ring (same 20x20 footprint)
+            IslandCircularProgress {
                 anchors.centerIn: parent
                 visible: root.isAgentMode
                 active: visible && !IslandService.morphActive
-                barWidth: 28
-                barHeight: 4
+                size: 18
+                strokeWidth: 2.4
                 value: root.agentStepsFrac
                 indeterminate: root.agentStepsTotal === 0
                 trackColor: root.islandTrack

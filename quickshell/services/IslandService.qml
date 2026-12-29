@@ -386,9 +386,9 @@ Singleton {
             "framerate = 60\n" +
             "bars = 48\n" +
             "autosens = 1\n" +
-            "sensitivity = 78\n" +
-            "lower_cutoff_freq = 45\n" +
-            "higher_cutoff_freq = 14000\n" +
+            "sensitivity = 120\n" +
+            "lower_cutoff_freq = 40\n" +
+            "higher_cutoff_freq = 12000\n" +
             "sleep_timer = 2\n" +
             "[input]\n" +
             "method = pulse\n" +
@@ -400,9 +400,9 @@ Singleton {
             "ascii_max_range = 100\n" +
             "bar_delimiter = 59\n" +
             "[smoothing]\n" +
-            "monstercat = 1\n" +
+            "monstercat = 0\n" +
             "waves = 0\n" +
-            "noise_reduction = 70\n" +
+            "noise_reduction = 28\n" +
             "EOF"
         ]
         running: root.shouldRunExpandedCava
