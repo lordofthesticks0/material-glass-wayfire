@@ -617,7 +617,7 @@ Item {
             // Center ghost clock (matches DynamicIslandBar date + time layout & asymmetric _gapR)
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.horizontalCenterOffset: compactGhost.gHasSides ? 1 : 0
+                anchors.horizontalCenterOffset: compactGhost.gHasSides ? 1.5 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 7
 

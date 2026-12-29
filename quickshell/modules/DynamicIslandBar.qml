@@ -107,7 +107,7 @@ Item {
     readonly property real _leftW: showLeftSlot ? 20 : 0
     readonly property real _rightW: showRightSlot ? 20 : 0
     readonly property real _gapL: showLeftSlot ? 8 : 0
-    readonly property real _gapR: showRightSlot ? 6 : 0
+    readonly property real _gapR: showRightSlot ? 5 : 0
     readonly property real _maxCenterW: Math.max(96, 360 - (_padH * 2 + _leftW + _rightW + _gapL + _gapR))
     readonly property real _activeBannerNaturalW: {
         if (!hasBanner) return 0;
@@ -135,7 +135,7 @@ Item {
     readonly property real _rFrac: Math.max(0.0, Math.min(1.0, _rightScale))
     readonly property real _effPadH: 13.0 + (7.0 - 13.0) * Math.max(_lFrac, _rFrac)
     readonly property real _effLeftInset: _effPadH + _lFrac * 28.0
-    readonly property real _effRightInset: _effPadH + _rFrac * 26.0
+    readonly property real _effRightInset: _effPadH + _rFrac * 25.0
 
     // Per-variant cross-morph state for Left Slot ("art" | "orb" | "step_check" | "question")
     // Keeps outgoing glyph visible during collapse-to-idle AND smoothly cross-morphs between activities/banners
