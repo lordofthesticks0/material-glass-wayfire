@@ -112,7 +112,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/IslandOrb.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Static system-themed Antigravity symbol indicator for agent states |
 | `quickshell/components/IslandFauxVisualizer.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact 4-bar tap-to-pause faux audio visualizer (`20x20`) |
 | `quickshell/components/IslandProgressBar.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Spring-eased M3 progress bar with step glint & indeterminate mode |
-| `quickshell/components/IslandCircularProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact `18x18` circular M3 progress ring matching the `20x20` right slot |
+| `quickshell/components/IslandCircularProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact `18x18` circular M3 progress ring & morphing breathing working dot |
 | `quickshell/components/IslandAudioProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Expanded 48-bar real CAVA visualizer + interactive scrubbable progress bar |
 | `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
 | `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, Dynamic Island, tray, status) |

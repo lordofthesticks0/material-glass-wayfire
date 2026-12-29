@@ -63,7 +63,7 @@ Item {
     }
     readonly property string displayArtUrl: effectiveArtUrl !== "" ? effectiveArtUrl : _cachedArtUrl
 
-    // Agent progress summary
+    // Agent progress summary (cached while agent exits so compact slot doesn't flash during fade-out)
     readonly property var agentSum: (AntigravityService.primaryAgent && AntigravityService.primaryAgent.stepsSummary)
         ? AntigravityService.primaryAgent.stepsSummary
         : null
@@ -71,6 +71,36 @@ Item {
     readonly property real agentStepsFrac: (agentSum && agentStepsTotal > 0)
         ? Math.max(0.0, Math.min(1.0, (agentSum.percent || 0) / 100.0))
         : 0.0
+    readonly property bool agentWorking: AntigravityService.primaryOrbState === "thinking"
+        || AntigravityService.primaryOrbState === "tool"
+
+    property int _cachedAgentStepsTotal: 0
+    property real _cachedAgentStepsFrac: 0.0
+    property bool _cachedAgentWorking: false
+    property string _cachedAgentOrbState: "thinking"
+
+    function _refreshAgentCache() {
+        if (AntigravityService.primaryAgent) {
+            _cachedAgentStepsTotal = agentStepsTotal;
+            _cachedAgentStepsFrac = agentStepsFrac;
+            _cachedAgentWorking = agentWorking;
+            _cachedAgentOrbState = AntigravityService.primaryOrbState;
+        }
+    }
+    onAgentStepsTotalChanged: _refreshAgentCache()
+    onAgentStepsFracChanged: _refreshAgentCache()
+    onAgentWorkingChanged: _refreshAgentCache()
+
+    Connections {
+        target: AntigravityService
+        function onPrimaryAgentChanged() { root._refreshAgentCache(); }
+        function onPrimaryOrbStateChanged() { root._refreshAgentCache(); }
+    }
+
+    readonly property int displayAgentStepsTotal: AntigravityService.primaryAgent ? agentStepsTotal : _cachedAgentStepsTotal
+    readonly property real displayAgentStepsFrac: AntigravityService.primaryAgent ? agentStepsFrac : _cachedAgentStepsFrac
+    readonly property bool displayAgentWorking: AntigravityService.primaryAgent ? agentWorking : _cachedAgentWorking
+    readonly property string displayAgentOrbState: AntigravityService.primaryAgent ? AntigravityService.primaryOrbState : _cachedAgentOrbState
 
     // Compute target compact pill width (symmetric 20px left & right slots across both activities)
     readonly property real _padH: showLeftSlot || showRightSlot ? 7 : 13
@@ -320,6 +350,7 @@ Item {
 
     Component.onCompleted: {
         if (effectiveArtUrl !== "") _cachedArtUrl = effectiveArtUrl;
+        _refreshAgentCache();
         _snapAllToRest();
     }
 
@@ -828,7 +859,7 @@ Item {
                 }
             }
 
-            // Antigravity circular task progress ring (same 20x20 footprint)
+            // Antigravity circular task progress ring / breathing working dot (same 20x20 footprint)
             IslandCircularProgress {
                 anchors.centerIn: parent
                 visible: root._rAgentVal > 0.01
@@ -840,12 +871,13 @@ Item {
                 active: visible && !IslandService.morphActive
                 size: 18
                 strokeWidth: 2.4
-                value: root.agentStepsFrac
-                indeterminate: root.agentStepsTotal === 0
+                value: root.displayAgentStepsFrac
+                indeterminate: root.displayAgentStepsTotal === 0
+                working: root.displayAgentWorking
                 trackColor: root.islandTrack
-                fillColor: (AntigravityService.primaryOrbState === "needs_input")
+                fillColor: (root.displayAgentOrbState === "needs_input")
                     ? Theme.m3Tertiary
-                    : ((AntigravityService.primaryOrbState === "error") ? Theme.m3Error : Theme.m3Primary)
+                    : ((root.displayAgentOrbState === "error") ? Theme.m3Error : Theme.m3Primary)
             }
         }
     }

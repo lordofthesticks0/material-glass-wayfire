@@ -656,6 +656,7 @@ Item {
                     strokeWidth: 2.4
                     value: root.agentPercentFrac
                     indeterminate: root.agentTotalCount === 0
+                    working: AntigravityService.primaryOrbState === "thinking" || AntigravityService.primaryOrbState === "tool"
                     trackColor: Qt.rgba(root.islandFg.r, root.islandFg.g, root.islandFg.b, 0.12)
                     fillColor: (AntigravityService.primaryOrbState === "needs_input")
                         ? Theme.m3Tertiary
