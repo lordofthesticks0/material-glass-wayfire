@@ -56,25 +56,25 @@ Item {
             const st = root.stateName;
 
             if (st === "thinking" || st === "tool") {
-                // Energetic symmetric up-and-down zero-gravity bounce
-                const period = (st === "tool") ? 0.56 : 0.88;
+                // Smooth symmetric up-and-down zero-gravity bounce at a relaxed pace
+                const period = (st === "tool") ? 0.98 : 1.45;
                 root._phase = (root._phase + (dt * Math.PI * 2.0) / period) % (Math.PI * 2.0);
 
-                // Steepened harmonic bounce: zips briskly through center, elastic turnaround at BOTH peaks
+                // Bouncy symmetric oscillation with elastic turnaround at both peaks
                 const raw = Math.sin(root._phase);
-                const shaped = Math.sign(raw) * Math.pow(Math.abs(raw), 0.78);
+                const shaped = Math.sign(raw) * Math.pow(Math.abs(raw), 0.84);
                 root._bounceOffset = shaped;
 
-                // Symmetric squash at both top & bottom turnarounds, crisp vertical stretch mid-flight
+                // Crisp symmetric squash at turnarounds, vertical stretch mid-flight
                 const peakProx = Math.pow(Math.abs(raw), 3.0);
                 const midSpeed = Math.abs(Math.cos(root._phase));
-                root._squashX = 1.0 + peakProx * 0.24 - midSpeed * 0.14;
-                root._squashY = 1.0 - peakProx * 0.22 + midSpeed * 0.18;
+                root._squashX = 1.0 + peakProx * 0.16 - midSpeed * 0.09;
+                root._squashY = 1.0 - peakProx * 0.15 + midSpeed * 0.12;
                 root._pulseScale = 1.0;
                 root._shakeX = 0.0;
 
                 if (st === "tool") {
-                    root._orbitDeg = (root._orbitDeg + dt * 310.0) % 360.0;
+                    root._orbitDeg = (root._orbitDeg + dt * 210.0) % 360.0;
                 }
             } else if (st === "needs_input") {
                 root._phase = (root._phase + (dt * Math.PI * 2.0) / 1.0) % (Math.PI * 2.0);
@@ -105,7 +105,7 @@ Item {
     }
 
     readonly property real _orbDia: Math.max(7, Math.round(root.size * 0.38))
-    readonly property real _halfTravel: Math.max(3.5, (root.size - _orbDia) * 0.42)
+    readonly property real _halfTravel: Math.max(3.0, (root.size - _orbDia) * 0.36)
     readonly property real _orbCenterY: root.size * 0.5 + root._bounceOffset * _halfTravel
 
     // Spinning orbital ring (shown only while a tool is actively executing)

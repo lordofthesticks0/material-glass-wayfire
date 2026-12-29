@@ -1,6 +1,7 @@
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Window
 import Quickshell
+import Quickshell.Widgets
 import "../services"
 import "../components"
 
@@ -363,35 +364,23 @@ Item {
             opacity: Math.min(1.0, root._leftScale)
             scale: root._leftScale
 
-            // Circular Album Art (20x20)
-            Item {
+            // Circular Album Art (20x20, hardware ClippingRectangle for sharp native-pixel rendering)
+            ClippingRectangle {
                 id: artBox
                 anchors.centerIn: parent
                 width: 20
                 height: 20
+                radius: 10
+                color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
                 visible: root.leftKind === "art"
                 scale: root._artScale
 
-                Rectangle {
-                    id: artMask
-                    anchors.fill: parent
-                    radius: width * 0.5
-                    visible: false
-                    layer.enabled: true
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width * 0.5
-                    color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    icon: "music_note"
+                    size: 12
+                    color: Theme.m3Primary
                     visible: root.effectiveArtUrl === "" || artImg.status !== Image.Ready
-
-                    MaterialIcon {
-                        anchors.centerIn: parent
-                        icon: "music_note"
-                        size: 12
-                        color: Theme.m3Primary
-                    }
                 }
 
                 Image {
@@ -400,14 +389,11 @@ Item {
                     source: root.effectiveArtUrl
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    smooth: true
-                    mipmap: true
+                    smooth: false
+                    mipmap: false
+                    sourceSize.width: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
+                    sourceSize.height: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
                     visible: root.effectiveArtUrl !== "" && status === Image.Ready
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: artMask
-                    }
                 }
             }
 

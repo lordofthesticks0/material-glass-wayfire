@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Effects
+import QtQuick.Window
 import Quickshell
+import Quickshell.Widgets
 import "../services"
 import "../components"
 
@@ -601,41 +603,30 @@ Item {
                         origin.x: 26; origin.y: 26
                     }
 
-                    Rectangle {
-                        id: expArtMask
-                        anchors.fill: parent
-                        radius: 12
-                        visible: false
-                        layer.enabled: true
-                    }
-
-                    Rectangle {
+                    ClippingRectangle {
                         anchors.fill: parent
                         radius: 12
                         color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.18)
-                        visible: SystemService.mediaArtUrl === "" || expArtImg.status !== Image.Ready
 
                         MaterialIcon {
                             anchors.centerIn: parent
                             icon: "album"
                             size: 26
                             color: Theme.m3Primary
+                            visible: SystemService.mediaArtUrl === "" || expArtImg.status !== Image.Ready
                         }
-                    }
 
-                    Image {
-                        id: expArtImg
-                        anchors.fill: parent
-                        source: SystemService.mediaArtUrl
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        smooth: true
-                        mipmap: true
-                        visible: SystemService.mediaArtUrl !== "" && status === Image.Ready
-                        layer.enabled: true
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: expArtMask
+                        Image {
+                            id: expArtImg
+                            anchors.fill: parent
+                            source: SystemService.mediaArtUrl
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            smooth: false
+                            mipmap: false
+                            sourceSize.width: Math.max(52, Math.round(52 * Screen.devicePixelRatio))
+                            sourceSize.height: Math.max(52, Math.round(52 * Screen.devicePixelRatio))
+                            visible: SystemService.mediaArtUrl !== "" && status === Image.Ready
                         }
                     }
                 }
