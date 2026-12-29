@@ -2,7 +2,7 @@ import QtQuick
 import "../services"
 
 // Compact 4-bar punchy faux audio visualizer (fits cleanly inside the 20x20 right slot).
-// Animates via a zero-idle-CPU FrameAnimation while playing; springs down to 3px dots
+// Animates via a zero-idle-CPU FrameAnimation while playing; springs down to circular dots
 // left-to-right staggered by 30ms when paused. Tapping directly toggles playback.
 Item {
     id: root
@@ -16,10 +16,10 @@ Item {
     signal toggled()
 
     readonly property int barCount: 4
-    readonly property real barWidth: 2.5
-    readonly property real barGap: 1.8
-    readonly property real maxBarHeight: 15.0
-    readonly property real dotHeight: 3.0
+    readonly property real barWidth: 1.6
+    readonly property real barGap: 2.4
+    readonly property real maxBarHeight: 14.4
+    readonly property real dotHeight: 1.6
 
     // Balanced 4-bar capsule envelope
     readonly property var _envelope: [0.74, 1.0, 0.94, 0.70]
@@ -33,10 +33,10 @@ Item {
     property real _stateElapsed: 10.0
     property bool _settling: false
     property var _springs: [
-        { x: 3.0, v: 0.0 },
-        { x: 3.0, v: 0.0 },
-        { x: 3.0, v: 0.0 },
-        { x: 3.0, v: 0.0 }
+        { x: 1.6, v: 0.0 },
+        { x: 1.6, v: 0.0 },
+        { x: 1.6, v: 0.0 },
+        { x: 1.6, v: 0.0 }
     ]
 
     onPlayingChanged: {
