@@ -575,13 +575,26 @@ Singleton {
     readonly property string mediaAlbum: (activePlayer && activePlayer.trackAlbum) ? activePlayer.trackAlbum : ""
     readonly property string mediaIdentity: (activePlayer && activePlayer.identity) ? activePlayer.identity : ""
 
-    // Stabilize album art across transient empty-artUrl metadata updates on the same track
+    // Stabilize album art across transient empty-artUrl metadata updates on the same track,
+    // and mirror http(s):// artwork into ~/.cache/material-glass/art/<sha256[:16]>.img via curl
+    // so Qt Image loads local file:// paths and never hangs on stalled QNetworkAccessManager HTTP/2 sockets.
     readonly property string rawMediaArtUrl: (activePlayer && activePlayer.trackArtUrl) ? String(activePlayer.trackArtUrl).trim() : ""
     readonly property string mediaTrackKey: activePlayer
         ? ((activePlayer.dbusName || activePlayer.identity || "") + "||" + (activePlayer.trackTitle || "") + "||" + (activePlayer.trackArtist || ""))
         : ""
     property string _stableArtTrackKey: ""
     property string _stableArtUrl: ""
+
+    readonly property string stableRawMediaArtUrl: rawMediaArtUrl !== ""
+        ? rawMediaArtUrl
+        : (mediaTrackKey !== "" && mediaTrackKey === _stableArtTrackKey ? _stableArtUrl : "")
+
+    property string _cachedArtSourceUrl: ""
+    property string _cachedArtLocalUrl: ""
+    property string _pendingArtFetchUrl: ""
+    property string _queuedArtFetchUrl: ""
+    property string _fetchedArtStdout: ""
+    property int _artFetchRetry: 0
 
     function _syncStableMediaArt() {
         const raw = root.rawMediaArtUrl;
@@ -600,13 +613,119 @@ Singleton {
         }
     }
 
+    function _startArtFetch(url) {
+        if (!url) return;
+        if (artFetchProc.running) {
+            if (_pendingArtFetchUrl === url) return;
+            _queuedArtFetchUrl = url;
+            artFetchProc.running = false;
+            return;
+        }
+        _pendingArtFetchUrl = url;
+        _queuedArtFetchUrl = "";
+        _fetchedArtStdout = "";
+        artFetchProc.command = ["sh", "-c",
+            "url=\"$1\"\n" +
+            "dir=\"$HOME/.cache/material-glass/art\"\n" +
+            "mkdir -p \"$dir\" || exit 1\n" +
+            "hash=$(printf '%s' \"$url\" | sha256sum | cut -c1-16)\n" +
+            "out=\"$dir/$hash.img\"\n" +
+            "if [ -s \"$out\" ]; then\n" +
+            "  touch \"$out\" 2>/dev/null || true\n" +
+            "  printf 'file://%s\\n' \"$out\"\n" +
+            "  exit 0\n" +
+            "fi\n" +
+            "tmp=\"$out.tmp.$$\"\n" +
+            "if curl -fsSL --connect-timeout 4 --max-time 8 --retry 1 -A 'material-glass/1.0' \"$url\" -o \"$tmp\" && [ -s \"$tmp\" ]; then\n" +
+            "  mv -f \"$tmp\" \"$out\"\n" +
+            "  ls -1t \"$dir\"/*.img 2>/dev/null | tail -n +33 | xargs -r rm -f 2>/dev/null || true\n" +
+            "  printf 'file://%s\\n' \"$out\"\n" +
+            "  exit 0\n" +
+            "fi\n" +
+            "rm -f \"$tmp\"\n" +
+            "exit 1",
+            "--", url];
+        artFetchProc.running = true;
+    }
+
+    function _syncLocalMediaArt() {
+        const raw = root.stableRawMediaArtUrl;
+        if (raw === "") {
+            artRetryTimer.stop();
+            _artFetchRetry = 0;
+            _queuedArtFetchUrl = "";
+            _cachedArtSourceUrl = "";
+            _cachedArtLocalUrl = "";
+            return;
+        }
+        if (!/^https?:\/\//i.test(raw)) {
+            artRetryTimer.stop();
+            _artFetchRetry = 0;
+            _queuedArtFetchUrl = "";
+            _cachedArtSourceUrl = raw;
+            _cachedArtLocalUrl = raw;
+            return;
+        }
+        if (_cachedArtSourceUrl === raw && _cachedArtLocalUrl !== "") return;
+        artRetryTimer.stop();
+        _artFetchRetry = 0;
+        _startArtFetch(raw);
+    }
+
+    Process {
+        id: artFetchProc
+        stdout: SplitParser {
+            onRead: line => {
+                const trimmed = line.trim();
+                if (trimmed !== "") root._fetchedArtStdout = trimmed;
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            const finishedUrl = root._pendingArtFetchUrl;
+            const localUrl = root._fetchedArtStdout;
+            const queued = root._queuedArtFetchUrl;
+            root._pendingArtFetchUrl = "";
+            root._queuedArtFetchUrl = "";
+            root._fetchedArtStdout = "";
+
+            if (queued !== "") {
+                root._startArtFetch(queued);
+                return;
+            }
+            if (exitCode === 0 && localUrl !== "" && finishedUrl === root.stableRawMediaArtUrl) {
+                root._cachedArtSourceUrl = finishedUrl;
+                root._cachedArtLocalUrl = localUrl;
+                root._artFetchRetry = 0;
+            } else if (finishedUrl === root.stableRawMediaArtUrl && root._artFetchRetry < 3) {
+                root._artFetchRetry += 1;
+                artRetryTimer.interval = 800 * Math.pow(2, root._artFetchRetry - 1);
+                artRetryTimer.restart();
+            }
+        }
+    }
+
+    Timer {
+        id: artRetryTimer
+        repeat: false
+        onTriggered: {
+            const raw = root.stableRawMediaArtUrl;
+            if (raw !== "" && /^https?:\/\//i.test(raw) && root._cachedArtSourceUrl !== raw) {
+                root._startArtFetch(raw);
+            }
+        }
+    }
+
     onRawMediaArtUrlChanged: _syncStableMediaArt()
     onMediaTrackKeyChanged: _syncStableMediaArt()
     onActivePlayerChanged: _syncStableMediaArt()
+    onStableRawMediaArtUrlChanged: _syncLocalMediaArt()
 
-    readonly property string mediaArtUrl: rawMediaArtUrl !== ""
-        ? rawMediaArtUrl
-        : (mediaTrackKey !== "" && mediaTrackKey === _stableArtTrackKey ? _stableArtUrl : "")
+    readonly property string mediaArtUrl: {
+        const raw = stableRawMediaArtUrl;
+        if (raw === "") return "";
+        if (!/^https?:\/\//i.test(raw)) return raw;
+        return (_cachedArtSourceUrl === raw) ? _cachedArtLocalUrl : "";
+    }
     readonly property real mediaLength: (activePlayer && activePlayer.lengthSupported && activePlayer.length > 0) ? activePlayer.length : 0
     readonly property bool mediaCanSeek: activePlayer ? (!!activePlayer.canSeek && !!activePlayer.positionSupported && mediaLength > 0) : false
     readonly property bool mediaCanRaise: activePlayer ? !!activePlayer.canRaise : false
@@ -1022,7 +1141,11 @@ Singleton {
         onTriggered: root.refreshWeather()
     }
 
-    Component.onCompleted: root.refreshWeather()
+    Component.onCompleted: {
+        root.refreshWeather();
+        root._syncStableMediaArt();
+        root._syncLocalMediaArt();
+    }
 
     // Antigravity Gemini Quota Data (`agy usage --json`)
     property bool agyQuotaLoaded: false
