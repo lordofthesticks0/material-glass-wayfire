@@ -5,6 +5,7 @@ MaterialIcon 1.0 MaterialIcon.qml
 PillSlider 1.0 PillSlider.qml
 CircularGauge 1.0 CircularGauge.qml
 FedoraLogo 1.0 FedoraLogo.qml
+AntigravityLogo 1.0 AntigravityLogo.qml
 MarqueeText 1.0 MarqueeText.qml
 SpringDriver 1.0 SpringDriver.qml
 IslandOrb 1.0 IslandOrb.qml

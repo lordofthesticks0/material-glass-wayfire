@@ -227,6 +227,20 @@ Vector `QtQuick.Shapes` (`Shape.CurveRenderer`) Fedora logomark whose droplet ba
 
 ---
 
+## 6b. `AntigravityLogo` (`quickshell/components/AntigravityLogo.qml`)
+
+Adaptive GPU vector Antigravity symbol (`QtQuick.Shapes`, `Shape.CurveRenderer`) modeled after `FedoraLogo.qml`, dynamically shifting with the Material 3 system accent across dark and light modes.
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `size` | `real` | `17` | Width & height (`implicitWidth`/`implicitHeight`) |
+| `baseColor` | `color` | `Theme.accent` | Input Material 3 theme color (overridden by `IslandOrb` for `m3Tertiary` / `m3Error` states) |
+| `logoColor` | `color` | HSL-tuned from `baseColor` | Saturation-boosted (`×1.12`) fill with dark/light lightness bounds (`>= 0.64` dark, `<= 0.48` light) and safe achromatic hue clamping |
+
+- Renders the official one-color Antigravity SVG path via `PathSvg` scaled from `207×207` onto `[0..width, 0..height]`.
+
+---
+
 ## 7. `MarqueeText` (`quickshell/components/MarqueeText.qml`)
 
 Single-line text component that stays static when short and engages a seamless horizontal marquee ticker loop with soft `MultiEffect` edge fades when `text` exceeds `maxChars` or the item's pixel `width`. Used in `DesktopWidgets.qml` for the Now Playing track title (`maxChars: 12`) and artist (`maxChars: 15`).
@@ -260,7 +274,7 @@ Single-line text component that stays static when short and engages a seamless h
 
 ## 9. Dynamic Island Components
 
-- **`IslandOrb.qml`:** Zero-gravity bouncy orb loader (`size`, `stateName`: `"thinking"` | `"tool"` | `"needs_input"` | `"error"` | `"done"`, `active`, `surfaceFg`). Bounces symmetrically up and down with elastic squash/stretch at both peaks (no floor/shadow), spins an orbital `Shape` arc during tool calls, pulses `m3Tertiary` on input requests, shakes `m3Error` on failure, and hops/bursts into a check on completion.
+- **`IslandOrb.qml`:** Static system-themed `AntigravityLogo` indicator (`size`, `stateName`: `"thinking"` | `"tool"` | `"needs_input"` | `"error"` | `"done"` | `"idle"`, `active`, `surfaceFg`). Tracks the Material 3 system accent (`m3Primary`, shifting to `m3Tertiary` on input requests and `m3Error` on failure) and crossfades to `check_circle` on `"done"` with zero idle animation cost.
 - **`IslandFauxVisualizer.qml`:** Compact 4-bar punchy faux audio visualizer (`20x20` footprint); runs a `FrameAnimation` only while playing, springs down to `3px` dots staggered `30ms` left-to-right on pause, and handles direct click-to-toggle with `SpringDriver` press squish.
 - **`IslandProgressBar.qml`:** M3 progress bar (`value`, `indeterminate`, `barWidth`, `barHeight`, `glintSeq`) with `GlassPhysics.sliderThumb` fill spring, sweeping completion glint, and sliding indeterminate capsule when no checklist exists.
 - **`IslandCircularProgress.qml`:** Compact `18x18` circular M3 progress ring (`value`, `indeterminate`, `size`, `strokeWidth`, `trackColor`, `fillColor`) keeping the compact pill's right slot identical in size (`20x20`) across Media and Antigravity activities.

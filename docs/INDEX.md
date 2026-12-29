@@ -106,9 +106,10 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/PillSlider.qml` | [quickshell-components.md](quickshell-components.md#4-pillslider-quickshellcomponentspillsliderqml) | Capsule drag/wheel slider |
 | `quickshell/components/CircularGauge.qml` | [quickshell-components.md](quickshell-components.md#5-circulargauge-quickshellcomponentscirculargaugeqml) | Animated GPU `QtQuick.Shapes` ring gauge |
 | `quickshell/components/FedoraLogo.qml` | [quickshell-components.md](quickshell-components.md#6-fedoralogo-quickshellcomponentsfedoralogoqml) | Adaptive Material 3 vector Fedora logomark (`QtQuick.Shapes`) |
+| `quickshell/components/AntigravityLogo.qml` | [quickshell-components.md](quickshell-components.md#6b-antigravitylogo-quickshellcomponentsantigravitylogoqml) | Adaptive Material 3 vector Antigravity symbol (`QtQuick.Shapes`) |
 | `quickshell/components/MarqueeText.qml` | [quickshell-components.md](quickshell-components.md#7-marqueetext-quickshellcomponentsmarqueetextqml) | Single-line marquee text with `maxChars` threshold & `MultiEffect` edge fades |
 | `quickshell/components/SpringDriver.qml` | [quickshell-components.md](quickshell-components.md#8-springdriver-quickshellcomponentsspringdriverqml) | Zero-idle-CPU analytical spring driver for bouncy pills, tiles, icons & sliders |
-| `quickshell/components/IslandOrb.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Zero-gravity bouncy orb loader for Antigravity agent states |
+| `quickshell/components/IslandOrb.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Static system-themed Antigravity symbol indicator for agent states |
 | `quickshell/components/IslandFauxVisualizer.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact 4-bar tap-to-pause faux audio visualizer (`20x20`) |
 | `quickshell/components/IslandProgressBar.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Spring-eased M3 progress bar with step glint & indeterminate mode |
 | `quickshell/components/IslandCircularProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact `18x18` circular M3 progress ring matching the `20x20` right slot |
