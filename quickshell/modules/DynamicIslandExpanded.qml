@@ -42,7 +42,7 @@ Item {
     readonly property color islandHairline: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, 0.12)
     readonly property color islandCardBg: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, 0.06)
     readonly property color islandChipBg: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, 0.10)
-    readonly property color islandBorder: Theme.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color islandBorder: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, Theme.isLight ? 0.16 : 0.18)
 
     // Activity visibility & ordering
     readonly property bool hasMedia: IslandService.hasMedia
@@ -280,7 +280,7 @@ Item {
         height: Math.round(root._curHeight)
         radius: root._curRadius
         color: root.islandBg
-        border.width: Theme.isLight ? 1 : 0
+        border.width: 1
         border.color: root.islandBorder
         clip: true
 

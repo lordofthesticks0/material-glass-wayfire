@@ -40,15 +40,15 @@ Related docs:
 
 Full-width `34px` top bar (`Theme.barHeight`). Uses static top-cropped wallpaper backdrop (`useScreencopy: false`, `cropHeight: 128` at full 1:1 native DPR) and `barMode: true` with a `1px` bottom `Theme.glassBorder` hairline.
 
-- **Left Cluster (`spacing: 8`, `leftMargin: 10`):**
-  1. **System Menu button (`32x24` pill):** Adaptive vector `FedoraLogo` (`size: 17`, badge tracks `Theme.accent`, inner `"f"` stays white). Click toggles `"system"` popover.
-  2. **Workspaces pill (`24px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click pill calls `WayfireService.toggleOverview()`; wheel steps workspace `±1`.
-  3. **Weather pill (`24px` tall, styled identically to `wsPill` and `statusPill`):** Displays `SystemService.weatherIcon` (`15px`) and `SystemService.weatherTemp` (`12px` DemiBold). Left-click stores pill screen X and calls `ShellState.openWeatherPopover(pos.x)` to expand `WeatherPopover`; right-click calls `SystemService.refreshWeather()`.
+- **Left Cluster (`spacing: 8`, `leftMargin: 10`, all borderless & transparent at rest with hover/active pill tint):**
+  1. **System Menu button (`32x24`):** Adaptive vector `FedoraLogo` (`size: 17`, badge tracks `Theme.accent`, inner `"f"` stays white). Click toggles `"system"` popover.
+  2. **Workspaces indicator (`24px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click calls `WayfireService.toggleOverview()`; wheel steps workspace `±1`.
+  3. **Weather control (`24px` tall):** Displays `SystemService.weatherIcon` (`15px`) and `SystemService.weatherTemp` (`12px` DemiBold). Left-click stores screen X and calls `ShellState.openWeatherPopover(pos.x)` to expand `WeatherPopover`; right-click calls `SystemService.refreshWeather()`.
 - **Center Cluster:**
-  - **Dynamic Island (`DynamicIslandBar.qml`, `26px` tall):** Replaces the old clock pill with a pitch-black (dark mode) / pure-white (light mode) Apple-style Dynamic Island pill with Material 3 accents. Hosts the live clock (keeping all `ShellConfig.clock*` keys), configurable compact activity (`Antigravity` levitating orb + progress bar, or `Media` album art + tap-to-pause faux visualizer), and vertical scroll-down/scroll-up peek banners. Left-click expands `"island"`; right-click opens `"calendar"`.
-- **Right Cluster (`spacing: 6`, `rightMargin: 10`):**
+  - **Dynamic Island (`DynamicIslandBar.qml`, `26px` tall):** Replaces the old clock pill with a pitch-black (dark mode) / pure-white (light mode) Apple-style Dynamic Island pill with a `1px` `islandBorder` outline (the only bordered element on the top bar) and Material 3 accents. Hosts the live clock (keeping all `ShellConfig.clock*` keys), configurable compact activity (`Antigravity` levitating orb + progress bar, or `Media` album art + tap-to-pause faux visualizer), and vertical scroll-down/scroll-up peek banners. Left-click expands `"island"`; right-click opens `"calendar"`.
+- **Right Cluster (`spacing: 6`, `rightMargin: 10`, borderless & transparent at rest):**
   1. **System Tray (`SystemTray.items`):** `24x24` buttons (`15x15` `IconImage`). Left-click activates (or opens menu if `onlyMenu`); right-click displays menu at `(trayBtn.x, bar.height)`; middle-click calls `secondaryActivate()`.
-  2. **Control Center Status Pill (`24px` tall):** Shows Wi-Fi/Ethernet icon, Bluetooth icon (accent when connected), Volume icon, and Battery icon + percent (if `hasBattery`; green charging, red `<= 18%`). Click toggles `"control"`; wheel adjusts volume `±5%` and shows OSD.
+  2. **Control Center Status cluster (`24px` tall):** Shows Wi-Fi/Ethernet icon, Bluetooth icon (accent when connected), Volume icon, and Battery icon + percent (if `hasBattery`; green charging, red `<= 18%`). Click toggles `"control"`; wheel adjusts volume `±5%` and shows OSD.
 
 ---
 

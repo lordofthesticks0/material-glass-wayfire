@@ -27,7 +27,7 @@ Item {
 
     readonly property color islandFgMuted: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, 0.60)
     readonly property color islandTrack: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, 0.12)
-    readonly property color islandBorder: Theme.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.07)
+    readonly property color islandBorder: Qt.rgba(islandFg.r, islandFg.g, islandFg.b, Theme.isLight ? 0.16 : 0.18)
 
     // Left slot active whenever an activity OR a peek banner needs a left glyph
     readonly property bool showLeftSlot: hasBanner || isMediaMode || isAgentMode
@@ -322,7 +322,7 @@ Item {
         anchors.fill: parent
         radius: height * 0.5
         color: root.islandBg
-        border.width: Theme.isLight ? 1 : 0
+        border.width: 1
         border.color: root.islandBorder
         clip: true
 

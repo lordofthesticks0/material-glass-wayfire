@@ -74,8 +74,6 @@ PanelWindow {
                 color: ShellState.activePopover === "system"
                     ? Theme.accentSoft
                     : (sysMouse.containsMouse ? Theme.glassTileHover : "transparent")
-                border.width: ShellState.activePopover === "system" ? 1 : 0
-                border.color: Theme.accentBorder
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
@@ -115,9 +113,7 @@ PanelWindow {
                 implicitWidth: wsRow.implicitWidth + 16
                 implicitHeight: 24
                 radius: Theme.radiusPill
-                color: wsMouse.containsMouse ? Theme.glassTileHover : Theme.glassTile
-                border.width: 1
-                border.color: Theme.glassBorder
+                color: wsMouse.containsMouse ? Theme.glassTileHover : "transparent"
                 clip: true
 
                 Behavior on implicitWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
@@ -182,9 +178,7 @@ PanelWindow {
                 radius: Theme.radiusPill
                 color: ShellState.activePopover === "weather"
                     ? Theme.accentSoft
-                    : (weatherMouse.containsMouse ? Theme.glassTileHover : Theme.glassTile)
-                border.width: 1
-                border.color: ShellState.activePopover === "weather" ? Theme.accentBorder : Theme.glassBorder
+                    : (weatherMouse.containsMouse ? Theme.glassTileHover : "transparent")
                 clip: true
 
                 Behavior on implicitWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
@@ -315,9 +309,7 @@ PanelWindow {
                 radius: Theme.radiusPill
                 color: ShellState.activePopover === "control"
                     ? Theme.accentSoft
-                    : (statusMouse.containsMouse ? Theme.glassTileHover : Theme.glassTile)
-                border.width: 1
-                border.color: ShellState.activePopover === "control" ? Theme.accentBorder : Theme.glassBorder
+                    : (statusMouse.containsMouse ? Theme.glassTileHover : "transparent")
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
