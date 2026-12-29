@@ -262,7 +262,7 @@ Item {
         color: root._animFillColor
         antialiasing: true
         visible: root._dotVis > 0.01
-        opacity: root._dotVisClamped * (1.0 - root._breathAmp * (0.24 * (1.0 - root._breathWave)))
+        opacity: root._dotVisClamped
 
         transform: Scale {
             readonly property real breathMod: 1.0 + root._breathAmp * (-0.15 + 0.28 * root._breathWave)
