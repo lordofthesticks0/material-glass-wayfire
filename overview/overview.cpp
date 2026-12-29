@@ -789,6 +789,7 @@ class overview_output_t
         cards.clear();
         bg_instance_mgr.reset();
         bg_buf.free();
+        shaders.invalidate_backdrop_blur();
 
         dragging = false;
         dragged_card_id = 0;
@@ -1299,6 +1300,7 @@ class overview_output_t
             params.flags = wf::RPASS_CLEAR_BACKGROUND;
             wf::render_pass_t::run(params);
             bg_dirty = false;
+            shaders.invalidate_backdrop_blur();
         }
 
         // 2. Capture any dirty live toplevel view into its auxiliary buffer
@@ -1469,7 +1471,7 @@ class overview_output_t
             {
                 auto bg_tex = wf::gles_texture_t::from_aux(bg_buf);
                 shaders.draw_blurred_backdrop(
-                    data.target, data.damage, bg_tex, full_out, 18.0f * open_t, scrim);
+                    data.target, data.damage, bg_tex, full_out, 14.0f * open_t, scrim);
             }
             else
             {
