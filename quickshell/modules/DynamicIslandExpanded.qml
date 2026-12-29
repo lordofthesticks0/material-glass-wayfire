@@ -374,6 +374,7 @@ Item {
 
                     // Compact activity switcher pill (shown when both Media & Agents are active)
                     Rectangle {
+                        id: pinBtn
                         visible: root.hasMedia && root.hasAgents
                         implicitWidth: pinRow.implicitWidth + 14
                         implicitHeight: 24
@@ -389,7 +390,7 @@ Item {
                         }
                         transform: Scale {
                             xScale: pinSpring.scaleX; yScale: pinSpring.scaleY
-                            origin.x: width * 0.5; origin.y: height * 0.5
+                            origin.x: pinBtn.width * 0.5; origin.y: pinBtn.height * 0.5
                         }
 
                         Row {
@@ -1338,6 +1339,7 @@ Item {
 
                     // Focus CTA for question / plan review
                     Rectangle {
+                        id: ctaBtn
                         visible: agSec.nowInfo && (agSec.nowInfo.kind === "question" || agSec.nowInfo.kind === "review")
                         Layout.alignment: Qt.AlignRight
                         implicitWidth: ctaRow.implicitWidth + 18
@@ -1354,7 +1356,7 @@ Item {
                         }
                         transform: Scale {
                             xScale: ctaSpring.scaleX; yScale: ctaSpring.scaleY
-                            origin.x: width * 0.5; origin.y: height * 0.5
+                            origin.x: ctaBtn.width * 0.5; origin.y: ctaBtn.height * 0.5
                         }
 
                         Row {
