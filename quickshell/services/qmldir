@@ -8,3 +8,5 @@ singleton GlassConfig 1.0 GlassConfig.qml
 singleton GlassBridge 1.0 GlassBridge.qml
 singleton GlassPhysics 1.0 GlassPhysics.qml
 singleton ShellConfig 1.0 ShellConfig.qml
+singleton AntigravityService 1.0 AntigravityService.qml
+singleton IslandService 1.0 IslandService.qml

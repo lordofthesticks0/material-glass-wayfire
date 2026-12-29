@@ -57,6 +57,10 @@ ShellRoot {
             ShellState.togglePopover("calendar");
         }
 
+        function toggleIsland(): void {
+            ShellState.togglePopover("island");
+        }
+
         function toggleNotifications(): void {
             ShellState.togglePopover("notifications");
         }

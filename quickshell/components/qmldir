@@ -7,3 +7,7 @@ CircularGauge 1.0 CircularGauge.qml
 FedoraLogo 1.0 FedoraLogo.qml
 MarqueeText 1.0 MarqueeText.qml
 SpringDriver 1.0 SpringDriver.qml
+IslandOrb 1.0 IslandOrb.qml
+IslandFauxVisualizer 1.0 IslandFauxVisualizer.qml
+IslandProgressBar 1.0 IslandProgressBar.qml
+IslandAudioProgress 1.0 IslandAudioProgress.qml

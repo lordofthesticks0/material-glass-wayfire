@@ -1259,6 +1259,71 @@ Item {
                         }
 
                         SectionCard {
+                            title: "Dynamic Island"
+                            icon: "pill"
+
+                            ChoiceRow {
+                                label: "Compact Bar Activity"
+                                currentValue: ShellConfig.islandCompactActivity
+                                choices: [
+                                    { label: "Antigravity Agents", value: "antigravity" },
+                                    { label: "Media", value: "media" }
+                                ]
+                                onSelected: v => ShellConfig.setSetting("islandCompactActivity", v)
+                            }
+
+                            ToggleRow {
+                                label: "Peek on Media Changes"
+                                desc: "Briefly scroll track title & artist when playback starts or changes"
+                                checked: ShellConfig.islandPeekMedia
+                                onToggled: v => ShellConfig.setSetting("islandPeekMedia", v)
+                            }
+
+                            ToggleRow {
+                                label: "Peek on Agent Checklist Steps"
+                                desc: "Briefly announce each completed Antigravity checklist step"
+                                checked: ShellConfig.islandPeekAgentSteps
+                                onToggled: v => ShellConfig.setSetting("islandPeekAgentSteps", v)
+                            }
+
+                            ToggleRow {
+                                label: "Peek on Agent Completion"
+                                desc: "Celebrate when an Antigravity checklist or turn finishes"
+                                checked: ShellConfig.islandPeekAgentDone
+                                onToggled: v => ShellConfig.setSetting("islandPeekAgentDone", v)
+                            }
+
+                            ToggleRow {
+                                label: "Peek on Agent Questions"
+                                desc: "Alert immediately when Antigravity calls ask_question"
+                                checked: ShellConfig.islandPeekAgentQuestion
+                                onToggled: v => ShellConfig.setSetting("islandPeekAgentQuestion", v)
+                            }
+
+                            SliderRow {
+                                label: "Peek Hold Duration"
+                                value: ShellConfig.islandPeekHoldMs / 1000.0
+                                minValue: 1.5
+                                maxValue: 8.0
+                                stepSize: 0.5
+                                decimals: 1
+                                suffix: " s"
+                                onValueEdited: v => ShellConfig.setSetting("islandPeekHoldMs", Math.round(v * 1000))
+                            }
+
+                            SliderRow {
+                                label: "Expanded Width"
+                                value: ShellConfig.islandExpandedWidth
+                                minValue: 340
+                                maxValue: 540
+                                stepSize: 10
+                                decimals: 0
+                                suffix: " px"
+                                onValueEdited: v => ShellConfig.setSetting("islandExpandedWidth", v)
+                            }
+                        }
+
+                        SectionCard {
                             title: "Dynamic Workspaces"
                             icon: "view_carousel"
 

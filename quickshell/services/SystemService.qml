@@ -452,9 +452,15 @@ Singleton {
     }
     readonly property bool hasActiveMedia: activePlayer !== null
     readonly property bool mediaPlaying: activePlayer ? !!activePlayer.isPlaying : false
+    readonly property int mediaPlaybackState: activePlayer ? activePlayer.playbackState : MprisPlaybackState.Stopped
     readonly property string mediaTitle: (activePlayer && activePlayer.trackTitle) ? activePlayer.trackTitle : "Nothing Playing"
     readonly property string mediaArtist: (activePlayer && activePlayer.trackArtist) ? activePlayer.trackArtist : (activePlayer ? (activePlayer.identity || "") : "")
+    readonly property string mediaAlbum: (activePlayer && activePlayer.trackAlbum) ? activePlayer.trackAlbum : ""
+    readonly property string mediaIdentity: (activePlayer && activePlayer.identity) ? activePlayer.identity : ""
     readonly property string mediaArtUrl: (activePlayer && activePlayer.trackArtUrl) ? activePlayer.trackArtUrl : ""
+    readonly property real mediaLength: (activePlayer && activePlayer.lengthSupported && activePlayer.length > 0) ? activePlayer.length : 0
+    readonly property bool mediaCanSeek: activePlayer ? (!!activePlayer.canSeek && !!activePlayer.positionSupported && mediaLength > 0) : false
+    readonly property bool mediaCanRaise: activePlayer ? !!activePlayer.canRaise : false
 
     // Real-time Audio Spectrum Visualizer (cava via PipeWire/PulseAudio monitor)
     readonly property int audioSpectrumBars: 10

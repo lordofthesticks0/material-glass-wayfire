@@ -255,3 +255,12 @@ Single-line text component that stays static when short and engages a seamless h
 
 - **Zero overhead when static:** `viewport.layer.enabled`, `fadeMask.layer.enabled`, `secondaryText.visible`, and `marqueeAnim.running` are all disabled when `!shouldScroll`.
 - **Layout note:** Because `implicitWidth` tracks `primaryText.implicitWidth`, consumers inside a `RowLayout`/`ColumnLayout` should set `Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0` so long strings do not push sibling items.
+
+---
+
+## 9. Dynamic Island Components
+
+- **`IslandOrb.qml`:** Anti-gravity levitating orb loader (`size`, `stateName`: `"thinking"` | `"tool"` | `"needs_input"` | `"error"` | `"done"`, `active`, `surfaceFg`). Bobs over a shrinking ground shadow with squash/stretch, spins an orbital `Shape` arc during tool calls, pulses `m3Tertiary` on input requests, shakes `m3Error` on failure, and hops/bursts into a check on completion.
+- **`IslandFauxVisualizer.qml`:** Compact 5-bar rounded-cap faux audio visualizer with capsule envelope; runs a `FrameAnimation` only while playing, springs down to `3px` dots staggered `30ms` left-to-right on pause, and handles direct click-to-toggle with `SpringDriver` press squish.
+- **`IslandProgressBar.qml`:** M3 progress bar (`value`, `indeterminate`, `barWidth`, `barHeight`, `glintSeq`) with `GlassPhysics.sliderThumb` fill spring, sweeping completion glint, and sliding indeterminate capsule when no checklist exists.
+- **`IslandAudioProgress.qml`:** Expanded 48-bar real CAVA audio visualizer + scrubbable progress bar (`progress`, `playing`, `canSeek`, `spectrum`, `spectrumActive`, `seekRequested(fraction)`). Colors bars left-to-right with `m3Primary` and smooth fractional blending at the exact playhead bar, lifts `+2px` with ghost hover tint when seeking, and collapses to staggered `3px` dots while paused.

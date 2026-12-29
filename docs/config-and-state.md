@@ -97,7 +97,14 @@ Symlinked to `~/.config/material-glass/shell.json` (gitignored locally; tracked 
 | `topBar.clock.letterSpacing` | number | `0` | `0.0` | px | `TopBar.qml` clock text |
 | `topBar.clock.fontSize` | int | `14` | `14` | clamped `>= 8` px | `TopBar.qml` clock text |
 | `topBar.clock.fontFamily` | string | `""` | `""` | Empty falls back to `Theme.fontSans` | `TopBar.qml` clock text |
-| `topBar.media.animate` | bool | `true` | `true` | — | Retained in `ShellConfig` schema (top-bar media pill was replaced by weather pill) |
+| `topBar.media.animate` | bool | `true` | `true` | — | Retained in `ShellConfig` schema |
+| `topBar.island.compactActivity` | string | `"antigravity"` | `"antigravity"` | `"antigravity"` \| `"media"` | `IslandService.compactMode` & `DynamicIslandExpanded` section ordering |
+| `topBar.island.peekHoldMs` | int | `3500` | `3500` | clamped `1500..10000` ms | `IslandService` peek banner hold duration |
+| `topBar.island.peekMedia` | bool | `true` | `true` | — | `IslandService` media change/start peek banner gate |
+| `topBar.island.peekAgentSteps` | bool | `true` | `true` | — | `IslandService` Antigravity step-done peek banner gate |
+| `topBar.island.peekAgentDone` | bool | `true` | `true` | — | `IslandService` Antigravity completion peek banner gate |
+| `topBar.island.peekAgentQuestion` | bool | `true` | `true` | — | `IslandService` Antigravity `ask_question` peek banner gate |
+| `topBar.island.expandedWidth` | int | `420` | `420` | clamped `340..560` px | `DynamicIslandExpanded.qml` expanded width |
 | `workspaces.dynamic` | bool | `true` | `true` | — | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.minCount` | int | `3` | `2` | clamped `1..12` | `WayfireService.reconcileDynamicWorkspaces()` |
 | `workspaces.maxCount` | int | `9` | `9` | clamped `minCount..12` | `WayfireService.reconcileDynamicWorkspaces()` |

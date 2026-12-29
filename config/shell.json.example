@@ -13,6 +13,15 @@
     },
     "media": {
       "animate": true
+    },
+    "island": {
+      "compactActivity": "antigravity",
+      "peekHoldMs": 3500,
+      "peekMedia": true,
+      "peekAgentSteps": true,
+      "peekAgentDone": true,
+      "peekAgentQuestion": true,
+      "expandedWidth": 420
     }
   },
   "workspaces": {

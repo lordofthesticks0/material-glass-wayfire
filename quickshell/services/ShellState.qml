@@ -6,7 +6,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Mutually exclusive popover state: "", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings", "power"
+    // Mutually exclusive popover state: "", "island", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings", "power"
     property string activePopover: ""
     property string powerAction: ""          // "" | "shutdown" | "reboot"
     property int powerCountdownSec: 5

@@ -20,7 +20,11 @@ singleton WayfireService 1.0 WayfireService.qml
 singleton SystemService 1.0 SystemService.qml
 singleton NotifService 1.0 NotifService.qml
 singleton GlassConfig 1.0 GlassConfig.qml
+singleton GlassBridge 1.0 GlassBridge.qml
+singleton GlassPhysics 1.0 GlassPhysics.qml
 singleton ShellConfig 1.0 ShellConfig.qml
+singleton AntigravityService 1.0 AntigravityService.qml
+singleton IslandService 1.0 IslandService.qml
 ```
 
 ---
@@ -363,3 +367,22 @@ D-Bus notification server via `Quickshell.Services.Notifications` (`Notification
 - `removeToast(id)` — removes from `toasts` only (stays in `history`).
 - `dismiss(id)` — calls `found.notif.dismiss()` (wrapped in try/catch), removes from both `history` and `toasts`.
 - `clearAll()` — dismisses every notification in `history` and clears both arrays.
+
+---
+
+## 8. `AntigravityService` (`quickshell/services/AntigravityService.qml`)
+
+Zero-polling reader for the `system-state-bridge` plugin (`~/.cache/antigravity-state/revision` watched via `FileView { watchChanges: true }` + debounced atomic `state.json` reads).
+
+- **Active agent tracking:** `activeAgents` filters top-level conversations (`!isSubagent`) in `running`, `needs_input`, `waitingOnBackground`, or recent `error` states (with staleness guards), sorted by urgency then recency. `primaryAgent` resolves the user-selected or highest-priority agent (plus a `2.1s` `celebratingConversation` hold on clean completion).
+- **Activity formatting:** `describeNow(conv)` maps `pendingQuestion`, `pendingReview`, `error`/`limit_reached`, single/parallel `activeTools`, `waitingOnBackground`, and `thinking` into structured icons, headlines, monospace details, elapsed timestamps, and option chips. `focusAntigravityWindow()` activates the Antigravity window via `WayfireService`.
+- **Transition signals:** `stepCompleted(convId, stepTitle, doneCount, totalCount)`, `agentCompleted(convId, label, detail)`, and `questionAsked(convId, toolCallId, questionText)` (suppressed during initial hydration).
+
+---
+
+## 9. `IslandService` (`quickshell/services/IslandService.qml`)
+
+Coordinates compact/expanded Dynamic Island geometry handoff (`compactWidth`, `compactHeight: 26`, `compactTopY`, `morphActive`), activity selection (`compactMode`: preferred `ShellConfig.islandCompactActivity` with automatic fallback to the other active activity or `"idle"`), and the clash-safe **peek banner priority queue**.
+
+- **Priority queue:** `question (3) > done (2) > step (1) = media (1)` (FIFO on ties), `1.2s` minimum dwell before higher-priority preemption (`banner_to_banner`), coalescing (media replaces queued media, multiple steps merge per conversation, done drops queued steps, duplicate `toolCallId` ignored), `350ms` media debounce (skips `Paused -> Playing` resume), `8s` staleness pruning (except questions), max queue depth 4, and automatic suppression/flush when expanded.
+- **On-demand 48-bar CAVA spectrum:** spawns a 48-bar `cava` `Process` (`expandedSpectrum`, `expandedSpectrumActive`) strictly while `isExpanded && hasMedia && SystemService.mediaPlaying && cavaAvailable`.

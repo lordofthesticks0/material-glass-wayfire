@@ -244,80 +244,13 @@ PanelWindow {
             }
         }
 
-        // CENTER CLUSTER: GNOME Clock & Date Pill + Notification Dot
-        Rectangle {
-            id: clockPill
+        // CENTER CLUSTER: Apple-style Dynamic Island (Clock + Media + Antigravity Agents)
+        DynamicIslandBar {
+            id: dynamicIsland
             anchors.centerIn: parent
-            implicitWidth: clockRow.implicitWidth + 20
-            implicitHeight: 24
-            radius: Theme.radiusPill
-            color: ShellState.activePopover === "calendar"
-                ? Theme.accentSoft
-                : (clockMouse.containsMouse ? Theme.glassTileHover : "transparent")
-            border.width: ShellState.activePopover === "calendar" ? 1 : 0
-            border.color: Theme.accentBorder
-
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-            SpringDriver {
-                id: clockSpring
-                hovered: clockMouse.containsMouse
-                pressed: clockMouse.pressed
-                hoverScaleX: 1.05; hoverScaleY: 1.06
-                pressScaleX: 0.94; pressScaleY: 0.93
-            }
-            transform: Scale {
-                xScale: clockSpring.scaleX; yScale: clockSpring.scaleY
-                origin.x: clockPill.width * 0.5; origin.y: clockPill.height * 0.5
-            }
-
-            Row {
-                id: clockRow
-                anchors.centerIn: parent
-                spacing: 8
-
-                Text {
-                    visible: ShellConfig.clockShowDate
-                    text: Qt.formatDateTime(SystemService.now, ShellConfig.clockDateFormat)
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    font.features: ({ "tnum": 1 })
-                    color: Theme.textSecondary
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                TextMetrics {
-                    id: clockTimeMetrics
-                    font: clockTimeText.font
-                    text: clockTimeText.text.replace(/[0-9]/g, "8")
-                }
-
-                Text {
-                    id: clockTimeText
-                    text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
-                    font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
-                    font.pixelSize: ShellConfig.clockFontSize
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: ShellConfig.clockLetterSpacing
-                    font.features: ({ "tnum": 1 })
-                    width: Math.ceil(Math.max(implicitWidth, clockTimeMetrics.advanceWidth))
-                    horizontalAlignment: Text.AlignHCenter
-                    color: Theme.textPrimary
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            MouseArea {
-                id: clockMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    const pt = clockPill.mapToItem(barSurface, clockPill.width * 0.5, clockPill.height * 0.5);
-                    barSurface.triggerGlow(pt.x, pt.y, 0.85);
-                    ShellState.togglePopover("calendar");
-                }
+            onActivated: (cx, cy) => {
+                const pt = dynamicIsland.mapToItem(barSurface, cx, cy);
+                barSurface.triggerGlow(pt.x, pt.y, 0.85);
             }
         }
 

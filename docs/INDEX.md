@@ -95,6 +95,8 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/services/WayfireService.qml` | [quickshell-services.md](quickshell-services.md#5-wayfireservice-quickshellserviceswayfireserviceqml) | `wf-ipc` bridge & dynamic workspaces |
 | `quickshell/services/SystemService.qml` | [quickshell-services.md](quickshell-services.md#6-systemservice-quickshellservicessystemserviceqml) | Audio, brightness, battery, Wi-Fi, BT, MPRIS, telemetry, weather, Antigravity quota |
 | `quickshell/services/NotifService.qml` | [quickshell-services.md](quickshell-services.md#7-notifservice-quickshellservicesnotifserviceqml) | D-Bus `NotificationServer`, history & toasts |
+| `quickshell/services/AntigravityService.qml` | [quickshell-services.md](quickshell-services.md#8-antigravityservice-quickshellservicesantigravityserviceqml) | Zero-polling Antigravity state-bridge watcher, agent ranking, activity formatting & transition signals |
+| `quickshell/services/IslandService.qml` | [quickshell-services.md](quickshell-services.md#9-islandservice-quickshellservicesislandserviceqml) | Dynamic Island compact/expanded coordination, clash-safe peek banner priority queue & 48-bar CAVA spectrum |
 | `quickshell/components/qmldir` | [quickshell-components.md](quickshell-components.md#qmldir-registration) | Component registration |
 | `quickshell/components/GlassCard.qml` | [quickshell-components.md](quickshell-components.md#1-glasscard-quickshellcomponentsglasscardqml) | Shader + shadow + fallback glass container |
 | `quickshell/components/LiquidGlassBackdrop.qml` | [quickshell-components.md](quickshell-components.md#2-liquidglassbackdrop-quickshellcomponentsliquidglassbackdropqml) | Wallpaper / `ScreencopyView` + `MultiEffect` blur |
@@ -104,8 +106,14 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/FedoraLogo.qml` | [quickshell-components.md](quickshell-components.md#6-fedoralogo-quickshellcomponentsfedoralogoqml) | Adaptive Material 3 vector Fedora logomark (`QtQuick.Shapes`) |
 | `quickshell/components/MarqueeText.qml` | [quickshell-components.md](quickshell-components.md#7-marqueetext-quickshellcomponentsmarqueetextqml) | Single-line marquee text with `maxChars` threshold & `MultiEffect` edge fades |
 | `quickshell/components/SpringDriver.qml` | [quickshell-components.md](quickshell-components.md#8-springdriver-quickshellcomponentsspringdriverqml) | Zero-idle-CPU analytical spring driver for bouncy pills, tiles, icons & sliders |
+| `quickshell/components/IslandOrb.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Levitating orb anti-gravity loader for Antigravity agent states |
+| `quickshell/components/IslandFauxVisualizer.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact 5-bar tap-to-pause faux audio visualizer |
+| `quickshell/components/IslandProgressBar.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Spring-eased M3 progress bar with step glint & indeterminate mode |
+| `quickshell/components/IslandAudioProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Expanded 48-bar real CAVA visualizer + interactive scrubbable progress bar |
 | `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
-| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, clock, tray, status) |
+| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, Dynamic Island, tray, status) |
+| `quickshell/modules/DynamicIslandBar.qml` | [quickshell-modules.md](quickshell-modules.md#18-dynamicislandbarqml--dynamicislandexpandedqml) | Compact Apple-style Dynamic Island pill (clock, media, Antigravity agents & peek banners) |
+| `quickshell/modules/DynamicIslandExpanded.qml` | [quickshell-modules.md](quickshell-modules.md#18-dynamicislandbarqml--dynamicislandexpandedqml) | Morphing expanded Dynamic Island overlay (Media visualizer/controls + Antigravity Mission Control) |
 | `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |
 | `quickshell/modules/OverlayHost.qml` | [quickshell-modules.md](quickshell-modules.md#3-overlayhostqml) | Always-mapped overlay host + shared `ScreencopyView` |
 | `quickshell/modules/SystemMenuPopover.qml` | [quickshell-modules.md](quickshell-modules.md#4-systemmenupopoverqml) | About card & shell actions |

@@ -107,8 +107,8 @@ PanelWindow {
             recaptureFallback.stop();
             host._recapturing = false;
             if (p !== "") {
-                if (GlassBridge.connected) {
-                    // Live compositor glass needs zero ScreencopyView capture or 42ms reveal delay.
+                if (GlassBridge.connected || p === "island") {
+                    // Live compositor glass (and solid Dynamic Island) needs zero ScreencopyView capture delay.
                     // Flip revealedPopover on Qt.callLater so lazy-loaded PopoverLoaders mount with
                     // revealed=false first and play their signature bouncy spring reveal immediately.
                     host.revealedPopover = "";
@@ -244,7 +244,7 @@ PanelWindow {
 
         Timer {
             id: unloadTimer
-            interval: 320
+            interval: pLoader.popoverName === "island" ? 420 : 320
             onTriggered: pLoader.keepAlive = false
         }
     }
@@ -257,6 +257,16 @@ PanelWindow {
         opacity: host._recapturing ? 0.0 : 1.0
 
     // Lazy-loaded Popovers
+    PopoverLoader {
+        popoverName: "island"
+        sourceComponent: Component {
+            DynamicIslandExpanded {
+                anchors.fill: parent
+                revealed: host.revealedPopover === "island"
+            }
+        }
+    }
+
     PopoverLoader {
         popoverName: "system"
         sourceComponent: Component {

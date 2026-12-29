@@ -28,6 +28,15 @@ Singleton {
     // Top bar media pill settings
     property bool mediaAnimate: true
 
+    // Dynamic Island settings
+    property string islandCompactActivity: "antigravity"   // "antigravity" | "media"
+    property int islandPeekHoldMs: 3500
+    property bool islandPeekMedia: true
+    property bool islandPeekAgentSteps: true
+    property bool islandPeekAgentDone: true
+    property bool islandPeekAgentQuestion: true
+    property int islandExpandedWidth: 420
+
     // Dynamic workspace settings
     property bool workspacesDynamic: true
     property int workspacesMinCount: 2
@@ -86,6 +95,9 @@ Singleton {
             const topBar = (parsed.topBar && typeof parsed.topBar === "object") ? parsed.topBar : parsed;
             const clock = (topBar.clock && typeof topBar.clock === "object") ? topBar.clock : topBar;
             const media = (topBar.media && typeof topBar.media === "object") ? topBar.media : {};
+            const island = (topBar.island && typeof topBar.island === "object")
+                ? topBar.island
+                : ((parsed.island && typeof parsed.island === "object") ? parsed.island : {});
             const ws = (parsed.workspaces && typeof parsed.workspaces === "object") ? parsed.workspaces : {};
             const theme = (parsed.theme && typeof parsed.theme === "object") ? parsed.theme : {};
             const autoSched = (theme.autoSchedule && typeof theme.autoSchedule === "object") ? theme.autoSchedule : {};
@@ -100,6 +112,15 @@ Singleton {
             clockFontFamily = _str(clock.fontFamily, clockFontFamily);
 
             mediaAnimate = _bool(media.animate, mediaAnimate);
+
+            const rawCompactAct = _str(island.compactActivity, islandCompactActivity);
+            if (rawCompactAct === "antigravity" || rawCompactAct === "media") islandCompactActivity = rawCompactAct;
+            islandPeekHoldMs = Math.max(1500, Math.min(10000, Math.round(_num(island.peekHoldMs, islandPeekHoldMs))));
+            islandPeekMedia = _bool(island.peekMedia, islandPeekMedia);
+            islandPeekAgentSteps = _bool(island.peekAgentSteps, islandPeekAgentSteps);
+            islandPeekAgentDone = _bool(island.peekAgentDone, islandPeekAgentDone);
+            islandPeekAgentQuestion = _bool(island.peekAgentQuestion, islandPeekAgentQuestion);
+            islandExpandedWidth = Math.max(340, Math.min(560, Math.round(_num(island.expandedWidth, islandExpandedWidth))));
 
             workspacesDynamic = _bool(ws.dynamic, workspacesDynamic);
             workspacesMinCount = Math.max(1, Math.min(12, Math.round(_num(ws.minCount, workspacesMinCount))));
@@ -142,6 +163,12 @@ Singleton {
             value = _timeStr(value, themeLightStart);
         } else if (key === "themeDarkStart") {
             value = _timeStr(value, themeDarkStart);
+        } else if (key === "islandCompactActivity") {
+            if (value !== "antigravity" && value !== "media") return;
+        } else if (key === "islandPeekHoldMs") {
+            value = Math.max(1500, Math.min(10000, Math.round(value)));
+        } else if (key === "islandExpandedWidth") {
+            value = Math.max(340, Math.min(560, Math.round(value)));
         }
         root[key] = value;
         revision += 1;
@@ -165,6 +192,15 @@ Singleton {
                 },
                 media: {
                     animate: mediaAnimate
+                },
+                island: {
+                    compactActivity: islandCompactActivity,
+                    peekHoldMs: islandPeekHoldMs,
+                    peekMedia: islandPeekMedia,
+                    peekAgentSteps: islandPeekAgentSteps,
+                    peekAgentDone: islandPeekAgentDone,
+                    peekAgentQuestion: islandPeekAgentQuestion,
+                    expandedWidth: islandExpandedWidth
                 }
             },
             workspaces: {
