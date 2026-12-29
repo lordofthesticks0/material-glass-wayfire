@@ -9,8 +9,9 @@ import Quickshell.Services.Mpris
 Singleton {
     id: root
 
-    // Geometry synced from the compact bar pill so the expanded overlay morphs from the exact same rect
+    // Geometry synced from the compact bar pill so the expanded overlay morphs from/to the exact same rect
     property real compactWidth: 112
+    property real compactTargetWidth: 112
     readonly property real compactHeight: 26
     readonly property real compactTopY: Math.round((Theme.barHeight - compactHeight) * 0.5)
 

@@ -48,7 +48,50 @@ Item {
     readonly property bool hasMedia: IslandService.hasMedia
     readonly property bool hasAgents: IslandService.hasAgents
     readonly property bool agentFirst: ShellConfig.islandCompactActivity !== "media"
-    readonly property var primaryAgent: AntigravityService.primaryAgent
+
+    // Cached snapshots keep exiting sections visually intact during smooth fade-out
+    property var _cachedAgent: null
+    property string _cachedMediaTitle: ""
+    property string _cachedMediaArtist: ""
+    property string _cachedMediaAlbum: ""
+    property string _cachedMediaArtUrl: ""
+    property string _cachedMediaIdentity: ""
+
+    function _refreshMediaCache() {
+        if (root.hasMedia) {
+            _cachedMediaTitle = SystemService.mediaTitle || "";
+            _cachedMediaArtist = SystemService.mediaArtist || "";
+            _cachedMediaAlbum = SystemService.mediaAlbum || "";
+            _cachedMediaArtUrl = SystemService.mediaArtUrl || "";
+            _cachedMediaIdentity = SystemService.mediaIdentity || "";
+        }
+    }
+
+    Connections {
+        target: AntigravityService
+        function onPrimaryAgentChanged() {
+            if (AntigravityService.primaryAgent) {
+                root._cachedAgent = AntigravityService.primaryAgent;
+            }
+        }
+    }
+
+    Connections {
+        target: SystemService
+        function onMediaTitleChanged() { root._refreshMediaCache(); }
+        function onMediaArtistChanged() { root._refreshMediaCache(); }
+        function onMediaAlbumChanged() { root._refreshMediaCache(); }
+        function onMediaArtUrlChanged() { root._refreshMediaCache(); }
+        function onMediaIdentityChanged() { root._refreshMediaCache(); }
+    }
+
+    readonly property string effMediaTitle: hasMedia ? SystemService.mediaTitle : _cachedMediaTitle
+    readonly property string effMediaArtist: hasMedia ? SystemService.mediaArtist : _cachedMediaArtist
+    readonly property string effMediaAlbum: hasMedia ? SystemService.mediaAlbum : _cachedMediaAlbum
+    readonly property string effMediaArtUrl: hasMedia ? SystemService.mediaArtUrl : _cachedMediaArtUrl
+    readonly property string effMediaIdentity: hasMedia ? SystemService.mediaIdentity : _cachedMediaIdentity
+
+    readonly property var primaryAgent: AntigravityService.primaryAgent || _cachedAgent
     readonly property var agentNow: AntigravityService.describeNow(primaryAgent)
     readonly property var agentSteps: (primaryAgent && Array.isArray(primaryAgent.steps)) ? primaryAgent.steps : []
     readonly property var agentStepsSum: (primaryAgent && primaryAgent.stepsSummary) ? primaryAgent.stepsSummary : null
@@ -59,27 +102,126 @@ Item {
         : 0.0
     readonly property var activeSubagents: primaryAgent ? AntigravityService.subagentsFor(primaryAgent.conversationId) : []
 
+    // Logical heights of persistent sections for smooth reorder & live resize
+    readonly property real _agentSecH: (agentLoader.item && agentLoader.item.implicitHeight > 0) ? agentLoader.item.implicitHeight : 0
+    readonly property real _mediaSecH: (mediaLoader.item && mediaLoader.item.implicitHeight > 0) ? mediaLoader.item.implicitHeight : 0
+    readonly property real _idleSecH: idleWrap.implicitHeight
+    readonly property real _dividerBlockH: 29.0  // 14px gap + 1px hairline + 14px gap
+
+    readonly property real _targetStageH: {
+        if (hasAgents && hasMedia) return _agentSecH + _dividerBlockH + _mediaSecH;
+        if (hasAgents) return _agentSecH;
+        if (hasMedia) return _mediaSecH;
+        return _idleSecH;
+    }
+    readonly property real _agentTargetY: (agentFirst || !hasMedia) ? 0.0 : (_mediaSecH + _dividerBlockH)
+    readonly property real _mediaTargetY: (!agentFirst || !hasAgents) ? 0.0 : (_agentSecH + _dividerBlockH)
+    readonly property real _divTargetY: (agentFirst ? _agentSecH : _mediaSecH) + 14.0
+
     // Target expanded geometry
     readonly property real targetWidth: Math.min(Math.max(340, ShellConfig.islandExpandedWidth), Math.max(340, root.width - 28))
     readonly property real maxExpandedHeight: Math.max(240, Math.round(root.height * 0.70))
-    readonly property real targetHeight: Math.min(maxExpandedHeight, Math.max(108, Math.round(expandedColumn.implicitHeight + 30)))
+    readonly property real targetHeight: Math.min(maxExpandedHeight, Math.max(108, Math.round(headerRow.implicitHeight + 14 + _targetStageH + 30)))
 
-    // Live morph springs (height: popoverOpenMain, width: popoverOpenCross, close: popoverClose)
+    // Live morph springs (maximize, live resize, minimize)
     property real _curWidth: IslandService.compactWidth
     property real _curHeight: IslandService.compactHeight
     property real _curRadius: 13.0
-    property real _morphOpen: 0.0       // 0 = compact, 1 = expanded
-    property real _contentAlpha: 0.0    // Expanded content reveal (triggers once height > 55%)
-    property real _compactAlpha: 1.0    // Compact ghost fade-out in first 100ms
+    property real _morphOpen: 0.0       // 0 = compact pill, 1 = expanded card
+    property real _contentAlpha: 0.0    // Expanded interior reveal
+    property real _contentScale: 0.93   // Subtle unfurl / tuck scale on interior
+    property real _compactAlpha: 1.0    // Full-fidelity compact ghost crossfade
+    property string _morphPhase: "closed"   // "closed" | "opening" | "open" | "closing"
     property bool _animRunning: false
 
     property var _wSpring: ({ x: 112, v: 0 })
     property var _hSpring: ({ x: 26, v: 0 })
     property real _elapsedSinceToggle: 0.0
 
+    // Animated section transition states (smooth Music <-> Agent swaps & live enter/exit)
+    property bool _stageInit: false
+    property real _agentVis: 0.0
+    property var _agentVisSp: ({ x: 0.0, v: 0.0 })
+    property real _agentY: 0.0
+    property var _agentYSp: ({ x: 0.0, v: 0.0 })
+
+    property real _mediaVis: 0.0
+    property var _mediaVisSp: ({ x: 0.0, v: 0.0 })
+    property real _mediaY: 0.0
+    property var _mediaYSp: ({ x: 0.0, v: 0.0 })
+
+    property real _divVis: 0.0
+    property var _divVisSp: ({ x: 0.0, v: 0.0 })
+    property real _divY: 0.0
+    property var _divYSp: ({ x: 0.0, v: 0.0 })
+
+    property real _idleVis: 0.0
+    property var _idleVisSp: ({ x: 0.0, v: 0.0 })
+
+    // Depth cross-motion pulse when swapping Music <-> Agent priority
+    property real _swapPulse: 0.0
+    property var _swapPulseSp: ({ x: 0.0, v: 0.0 })
+
     // Live media position readout (refreshed every 250ms ONLY while expanded & playing)
     property real _mediaPosSec: 0.0
     property double _tickNowMs: Date.now()
+
+    function _snapStageToTargets() {
+        _agentVis = hasAgents ? 1.0 : 0.0;
+        _agentVisSp = { x: _agentVis, v: 0.0 };
+        _agentY = _agentTargetY;
+        _agentYSp = { x: _agentY, v: 0.0 };
+
+        _mediaVis = hasMedia ? 1.0 : 0.0;
+        _mediaVisSp = { x: _mediaVis, v: 0.0 };
+        _mediaY = _mediaTargetY;
+        _mediaYSp = { x: _mediaY, v: 0.0 };
+
+        _divVis = (hasAgents && hasMedia) ? 1.0 : 0.0;
+        _divVisSp = { x: _divVis, v: 0.0 };
+        _divY = _divTargetY;
+        _divYSp = { x: _divY, v: 0.0 };
+
+        _idleVis = (!hasAgents && !hasMedia) ? 1.0 : 0.0;
+        _idleVisSp = { x: _idleVis, v: 0.0 };
+
+        _swapPulse = 0.0;
+        _swapPulseSp = { x: 0.0, v: 0.0 };
+    }
+
+    function _wakeStage() {
+        if (!_stageInit || _morphOpen < 0.06) {
+            _snapStageToTargets();
+        } else if (root.revealed || root.visible) {
+            _animRunning = true;
+        }
+    }
+
+    onHasAgentsChanged: {
+        if (hasAgents && _stageInit && _morphOpen >= 0.06) {
+            // Place entering agent section cleanly at its target slot before blooming in
+            _agentY = _agentTargetY;
+            _agentYSp = { x: _agentY, v: 0.0 };
+        }
+        _wakeStage();
+    }
+    onHasMediaChanged: {
+        _refreshMediaCache();
+        if (hasMedia && _stageInit && _morphOpen >= 0.06) {
+            // Place entering media section cleanly at its target slot before blooming in
+            _mediaY = _mediaTargetY;
+            _mediaYSp = { x: _mediaY, v: 0.0 };
+        }
+        _wakeStage();
+    }
+    onAgentFirstChanged: {
+        if (_stageInit && _morphOpen >= 0.06 && hasAgents && hasMedia) {
+            _swapPulseSp = { x: 0.0, v: 6.2 };
+        }
+        _wakeStage();
+    }
+    on_AgentSecHChanged: _wakeStage()
+    on_MediaSecHChanged: _wakeStage()
 
     function _syncMediaPosition() {
         const p = SystemService.activePlayer;
@@ -154,6 +296,8 @@ Item {
     onRevealedChanged: {
         _elapsedSinceToggle = 0.0;
         if (revealed) {
+            if (AntigravityService.primaryAgent) _cachedAgent = AntigravityService.primaryAgent;
+            _refreshMediaCache();
             if (_morphOpen < 0.05) {
                 const startW = Math.max(76, IslandService.compactWidth);
                 _wSpring = { x: startW, v: 0.0 };
@@ -163,9 +307,14 @@ Item {
                 _curRadius = 13.0;
                 _compactAlpha = 1.0;
                 _contentAlpha = 0.0;
+                _contentScale = 0.92;
+                _snapStageToTargets();
             }
+            _morphPhase = "opening";
             _syncMediaPosition();
             _tickNowMs = Date.now();
+        } else {
+            _morphPhase = "closing";
         }
         _animRunning = true;
     }
@@ -178,13 +327,18 @@ Item {
     }
 
     Component.onCompleted: {
+        if (AntigravityService.primaryAgent) _cachedAgent = AntigravityService.primaryAgent;
+        _refreshMediaCache();
         const startW = Math.max(76, IslandService.compactWidth);
         _wSpring = { x: startW, v: 0.0 };
         _hSpring = { x: IslandService.compactHeight, v: 0.0 };
         _curWidth = startW;
         _curHeight = IslandService.compactHeight;
         _curRadius = 13.0;
+        _snapStageToTargets();
+        _stageInit = true;
         if (revealed) {
+            _morphPhase = "opening";
             _animRunning = true;
         }
     }
@@ -196,7 +350,8 @@ Item {
             root._elapsedSinceToggle += dt;
             const b = GlassConfig.bouncy ? GlassConfig.bounceIntensity : 0.0;
 
-            const cW = Math.max(76, IslandService.compactWidth);
+            const cWStart = Math.max(76, IslandService.compactWidth);
+            const cWEnd = Math.max(76, IslandService.compactTargetWidth);
             const cH = IslandService.compactHeight;
             const eW = root.targetWidth;
             const eH = root.targetHeight;
@@ -204,50 +359,124 @@ Item {
             let moving = false;
 
             if (root.revealed) {
-                // Dual-axis asymmetric gel springs (popoverOpenMain height + popoverOpenCross width)
-                const spH = GlassPhysics.popoverOpenMain(b);
-                const spW = GlassPhysics.popoverOpenCross(b);
-                if (GlassPhysics.stepSpring(root._hSpring, eH, spH.omega, spH.zeta, dt)) moving = true;
-                if (GlassPhysics.stepSpring(root._wSpring, eW, spW.omega, spW.zeta, dt)) moving = true;
+                // Maximize bloom vs live expanded resize springs
+                const isOpening = (root._morphPhase === "opening");
+                const wOmega = 15.0;
+                const wZeta = isOpening ? GlassPhysics._z(0.68, b) : GlassPhysics._z(0.82, b);
+                const hOmega = isOpening ? 14.0 : 13.5;
+                const hZeta = isOpening ? GlassPhysics._z(0.66, b) : GlassPhysics._z(0.80, b);
 
-                root._curWidth = Math.max(cW * 0.85, root._wSpring.x);
+                const mh = GlassPhysics.stepSpring(root._hSpring, eH, hOmega, hZeta, dt);
+                const mw = GlassPhysics.stepSpring(root._wSpring, eW, wOmega, wZeta, dt);
+                if (mh || mw) moving = true;
+                else if (isOpening) root._morphPhase = "open";
+
+                root._curWidth = Math.max(cWStart * 0.85, root._wSpring.x);
                 root._curHeight = Math.max(cH * 0.85, root._hSpring.x);
 
-                const hProg = Math.max(0.0, Math.min(1.0, (root._curHeight - cH) / Math.max(1.0, eH - cH)));
-                root._morphOpen = hProg;
-                root._curRadius = 13.0 + (32.0 - 13.0) * hProg;
+                const hProg = Math.max(0.0, Math.min(1.12, (root._curHeight - cH) / Math.max(1.0, eH - cH)));
+                const wProg = (eW > cWStart + 12)
+                    ? Math.max(0.0, Math.min(1.12, (root._curWidth - cWStart) / (eW - cWStart)))
+                    : hProg;
+                root._morphOpen = Math.max(0.0, Math.min(1.12, hProg * 0.65 + wProg * 0.35));
+                root._curRadius = Math.min(root._curHeight * 0.5, 13.0 + (30.0 - 13.0) * Math.min(1.0, root._morphOpen));
 
-                // Compact ghost fades out in first 100ms
-                root._compactAlpha = Math.max(0.0, 1.0 - root._elapsedSinceToggle / 0.10);
-                if (root._compactAlpha > 0.001) moving = true;
+                // Compact ghost smoothly dissolves out as the pill blooms open
+                const ghostT = Math.max(0.0, 1.0 - Math.max(root._morphOpen / 0.40, root._elapsedSinceToggle / 0.14));
+                root._compactAlpha += (ghostT - root._compactAlpha) * Math.min(1.0, dt * 24.0);
+                if (Math.abs(ghostT - root._compactAlpha) > 0.004) moving = true;
+                else root._compactAlpha = ghostT;
 
-                // Expanded rows reveal once height passes 55%
-                const contentTarget = (hProg >= 0.55) ? 1.0 : 0.0;
-                root._contentAlpha += (contentTarget - root._contentAlpha) * Math.min(1.0, dt * 15.0);
-                if (Math.abs(contentTarget - root._contentAlpha) > 0.005) moving = true;
+                // Expanded interior smoothly blooms & unfurls once shell opens past 26%
+                const contentTarget = (root._morphOpen >= 0.26) ? 1.0 : 0.0;
+                root._contentAlpha += (contentTarget - root._contentAlpha) * Math.min(1.0, dt * 12.5);
+                if (Math.abs(contentTarget - root._contentAlpha) > 0.004) moving = true;
                 else root._contentAlpha = contentTarget;
-            } else {
-                // Fade expanded rows out fast (80ms) while shape collapses calmly (popoverClose)
-                root._contentAlpha = Math.max(0.0, root._contentAlpha - dt / 0.080);
-                if (root._contentAlpha > 0.001) moving = true;
 
-                const spC = GlassPhysics.popoverClose();
-                if (GlassPhysics.stepSpring(root._hSpring, cH, spC.omega, spC.zeta, dt)) moving = true;
-                if (GlassPhysics.stepSpring(root._wSpring, cW, spC.omega, spC.zeta, dt)) moving = true;
+                const easeA = 1.0 - Math.pow(1.0 - root._contentAlpha, 3);
+                root._contentScale = 0.92 + 0.08 * easeA;
+            } else {
+                // Minimize: tuck interior smoothly while shell glides back into the compact TopBar pill
+                root._contentAlpha = Math.max(0.0, root._contentAlpha - dt / 0.135);
+                if (root._contentAlpha > 0.001) moving = true;
+                root._contentScale = 0.93 + 0.07 * root._contentAlpha;
+
+                const hOmega = 17.0;
+                const hZeta = GlassPhysics._z(0.86, b);
+                const wOmega = 15.5;
+                const wZeta = GlassPhysics._z(0.84, b);
+
+                if (GlassPhysics.stepSpring(root._hSpring, cH, hOmega, hZeta, dt)) moving = true;
+                if (GlassPhysics.stepSpring(root._wSpring, cWEnd, wOmega, wZeta, dt)) moving = true;
 
                 root._curWidth = Math.max(70, root._wSpring.x);
                 root._curHeight = Math.max(cH, root._hSpring.x);
 
                 const hProg = Math.max(0.0, Math.min(1.0, (root._curHeight - cH) / Math.max(1.0, eH - cH)));
-                root._morphOpen = hProg;
-                root._curRadius = 13.0 + (32.0 - 13.0) * hProg;
-                root._compactAlpha = Math.max(0.0, 1.0 - hProg * 2.5);
+                const wProg = (eW > cWEnd + 12)
+                    ? Math.max(0.0, Math.min(1.0, (root._curWidth - cWEnd) / (eW - cWEnd)))
+                    : hProg;
+                root._morphOpen = Math.max(0.0, Math.min(1.0, hProg * 0.65 + wProg * 0.35));
+                root._curRadius = Math.min(root._curHeight * 0.5, 13.0 + (30.0 - 13.0) * root._morphOpen);
+
+                // Compact ghost smoothly materializes back inside the shrinking pill before handoff
+                const ghostT = Math.max(0.0, Math.min(1.0, (0.48 - root._morphOpen) / 0.38));
+                root._compactAlpha += (ghostT - root._compactAlpha) * Math.min(1.0, dt * 24.0);
+                if (Math.abs(ghostT - root._compactAlpha) > 0.004) moving = true;
+                else root._compactAlpha = ghostT;
+            }
+
+            // Animate Music <-> Agent section visibility, vertical reorder & depth swap pulse
+            const visInOmega = 15.0;
+            const visInZeta = GlassPhysics._z(0.78, b);
+            const visOutOmega = 18.0;
+            const visOutZeta = 0.95;
+            const posOmega = 14.5;
+            const posZeta = GlassPhysics._z(0.76, b);
+
+            const agVisT = root.hasAgents ? 1.0 : 0.0;
+            if (GlassPhysics.stepSpring(root._agentVisSp, agVisT, agVisT > 0.5 ? visInOmega : visOutOmega, agVisT > 0.5 ? visInZeta : visOutZeta, dt)) moving = true;
+            root._agentVis = Math.max(0.0, Math.min(1.08, root._agentVisSp.x));
+
+            const mdVisT = root.hasMedia ? 1.0 : 0.0;
+            if (GlassPhysics.stepSpring(root._mediaVisSp, mdVisT, mdVisT > 0.5 ? visInOmega : visOutOmega, mdVisT > 0.5 ? visInZeta : visOutZeta, dt)) moving = true;
+            root._mediaVis = Math.max(0.0, Math.min(1.08, root._mediaVisSp.x));
+
+            const dvVisT = (root.hasAgents && root.hasMedia) ? 1.0 : 0.0;
+            if (GlassPhysics.stepSpring(root._divVisSp, dvVisT, dvVisT > 0.5 ? visInOmega : visOutOmega, dvVisT > 0.5 ? visInZeta : visOutZeta, dt)) moving = true;
+            root._divVis = Math.max(0.0, Math.min(1.0, root._divVisSp.x));
+
+            const idVisT = (!root.hasAgents && !root.hasMedia) ? 1.0 : 0.0;
+            if (GlassPhysics.stepSpring(root._idleVisSp, idVisT, idVisT > 0.5 ? visInOmega : visOutOmega, idVisT > 0.5 ? visInZeta : visOutZeta, dt)) moving = true;
+            root._idleVis = Math.max(0.0, Math.min(1.08, root._idleVisSp.x));
+
+            if (GlassPhysics.stepSpring(root._agentYSp, root._agentTargetY, posOmega, posZeta, dt)) moving = true;
+            root._agentY = root._agentYSp.x;
+
+            if (GlassPhysics.stepSpring(root._mediaYSp, root._mediaTargetY, posOmega, posZeta, dt)) moving = true;
+            root._mediaY = root._mediaYSp.x;
+
+            if (GlassPhysics.stepSpring(root._divYSp, root._divTargetY, posOmega, posZeta, dt)) moving = true;
+            root._divY = root._divYSp.x;
+
+            if (Math.abs(root._swapPulseSp.x) > 0.001 || Math.abs(root._swapPulseSp.v) > 0.005) {
+                if (GlassPhysics.stepSpring(root._swapPulseSp, 0.0, 14.0, 0.82, dt)) moving = true;
+                root._swapPulse = Math.max(0.0, Math.min(1.0, root._swapPulseSp.x));
+            } else {
+                root._swapPulse = 0.0;
             }
 
             if (!moving) {
                 root._animRunning = false;
                 if (!root.revealed) {
+                    root._morphPhase = "closed";
                     root._morphOpen = 0.0;
+                    root._curWidth = cWEnd;
+                    root._curHeight = cH;
+                    root._curRadius = 13.0;
+                    root._compactAlpha = 1.0;
+                } else {
+                    root._morphPhase = "open";
                 }
             }
         }
@@ -267,7 +496,7 @@ Item {
         radius: islandShell.radius
         blur: 24
         spread: 0
-        color: Qt.rgba(0, 0, 0, 0.35 * root._morphOpen)
+        color: Qt.rgba(0, 0, 0, 0.35 * Math.min(1.0, root._morphOpen))
         visible: root._morphOpen > 0.02
     }
 
@@ -275,7 +504,7 @@ Item {
     Rectangle {
         id: islandShell
         x: Math.round((root.width - width) * 0.5)
-        y: IslandService.compactTopY
+        y: Math.round(IslandService.compactTopY + 4.0 * Math.max(0.0, Math.min(1.12, root._morphOpen)))
         width: Math.round(root._curWidth)
         height: Math.round(root._curHeight)
         radius: root._curRadius
@@ -291,19 +520,142 @@ Item {
             onClicked: mouse => mouse.accepted = true
         }
 
-        // Compact ghost clock visible only in the first 100ms of expand / last frames of collapse
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round((IslandService.compactHeight - height) * 0.5)
-            text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
-            font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
-            font.pixelSize: Math.min(15, ShellConfig.clockFontSize)
-            font.weight: Font.DemiBold
-            font.features: ({ "tnum": 1 })
-            color: root.islandFg
+        // Full-fidelity compact ghost mirroring DynamicIslandBar for a pixel-seamless handoff
+        Item {
+            id: compactGhost
+            anchors.left: parent.left
+            anchors.right: parent.right
+            y: 0
+            height: IslandService.compactHeight
             opacity: root._compactAlpha
-            scale: 0.90 + 0.10 * root._compactAlpha
-            visible: opacity > 0.02
+            visible: opacity > 0.01
+
+            readonly property string gMode: IslandService.compactMode
+            readonly property bool gHasSides: gMode === "media" || gMode === "antigravity"
+            readonly property real gPadH: gHasSides ? 7 : 13
+
+            transform: [
+                Scale {
+                    xScale: 0.88 + 0.12 * root._compactAlpha
+                    yScale: 0.88 + 0.12 * root._compactAlpha
+                    origin.x: compactGhost.width * 0.5
+                    origin.y: compactGhost.height * 0.5
+                },
+                Translate {
+                    y: (1.0 - root._compactAlpha) * -3.0
+                }
+            ]
+
+            // Left 20x20 ghost glyph (album art or Antigravity symbol)
+            Item {
+                anchors.left: parent.left
+                anchors.leftMargin: compactGhost.gPadH
+                anchors.verticalCenter: parent.verticalCenter
+                width: 20
+                height: 20
+                visible: compactGhost.gHasSides
+
+                ClippingRectangle {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    radius: 10
+                    color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
+                    visible: compactGhost.gMode === "media"
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        icon: "music_note"
+                        size: 12
+                        color: Theme.m3Primary
+                        visible: root.effMediaArtUrl === "" || ghostArtImg.status !== Image.Ready
+                    }
+
+                    Image {
+                        id: ghostArtImg
+                        anchors.fill: parent
+                        source: root.effMediaArtUrl
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        smooth: false
+                        mipmap: false
+                        sourceSize.width: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
+                        sourceSize.height: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
+                        visible: root.effMediaArtUrl !== "" && status === Image.Ready
+                    }
+                }
+
+                IslandOrb {
+                    anchors.centerIn: parent
+                    size: 20
+                    visible: compactGhost.gMode === "antigravity"
+                    active: visible && compactGhost.opacity > 0.05
+                    stateName: AntigravityService.primaryOrbState
+                    surfaceFg: root.islandFg
+                }
+            }
+
+            // Center ghost clock (matches DynamicIslandBar date + time layout)
+            Row {
+                anchors.centerIn: parent
+                spacing: 7
+
+                Text {
+                    visible: ShellConfig.clockShowDate
+                    text: Qt.formatDateTime(SystemService.now, ShellConfig.clockDateFormat)
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    font.features: ({ "tnum": 1 })
+                    color: root.islandFgMuted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
+                    font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
+                    font.pixelSize: Math.min(15, ShellConfig.clockFontSize)
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: ShellConfig.clockLetterSpacing
+                    font.features: ({ "tnum": 1 })
+                    color: root.islandFg
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Right 20x20 ghost glyph (faux visualizer or circular progress ring)
+            Item {
+                anchors.right: parent.right
+                anchors.rightMargin: compactGhost.gPadH
+                anchors.verticalCenter: parent.verticalCenter
+                width: 20
+                height: 20
+                visible: compactGhost.gHasSides
+
+                IslandFauxVisualizer {
+                    anchors.centerIn: parent
+                    visible: compactGhost.gMode === "media"
+                    active: visible && compactGhost.opacity > 0.05
+                    playing: SystemService.mediaPlaying
+                    barColor: Theme.m3Primary
+                    pausedColor: Qt.rgba(root.islandFg.r, root.islandFg.g, root.islandFg.b, 0.34)
+                    clickable: false
+                }
+
+                IslandCircularProgress {
+                    anchors.centerIn: parent
+                    visible: compactGhost.gMode === "antigravity"
+                    active: visible && compactGhost.opacity > 0.05
+                    size: 18
+                    strokeWidth: 2.4
+                    value: root.agentPercentFrac
+                    indeterminate: root.agentTotalCount === 0
+                    trackColor: Qt.rgba(root.islandFg.r, root.islandFg.g, root.islandFg.b, 0.12)
+                    fillColor: (AntigravityService.primaryOrbState === "needs_input")
+                        ? Theme.m3Tertiary
+                        : ((AntigravityService.primaryOrbState === "error") ? Theme.m3Error : Theme.m3Primary)
+                }
+            }
         }
 
         // Scrollable expanded content container (prevents overflow beyond 70% screen height)
@@ -322,19 +674,32 @@ Item {
             opacity: root._contentAlpha
             visible: opacity > 0.01
 
+            transform: [
+                Scale {
+                    xScale: root._contentScale
+                    yScale: root._contentScale
+                    origin.x: islandFlick.width * 0.5
+                    origin.y: 0
+                },
+                Translate {
+                    y: (1.0 - root._contentAlpha) * (root.revealed ? 8.0 : -6.0)
+                }
+            ]
+
             ColumnLayout {
                 id: expandedColumn
                 width: Math.max(200, root.targetWidth - 36)
                 spacing: 14
 
                 // =============================================================
-                // TOP UTILITY HEADER: Clock · Date + Calendar Shortcut Button
+                // TOP UTILITY HEADER: Clock · Date + Activity Switcher + Calendar
                 // =============================================================
                 RowLayout {
+                    id: headerRow
                     Layout.fillWidth: true
                     spacing: 8
                     opacity: Math.min(1.0, root._contentAlpha * 1.15)
-                    transform: Translate { y: (1.0 - root._contentAlpha) * 6 }
+                    transform: Translate { y: (1.0 - root._contentAlpha) * 4 }
 
                     Item {
                         Layout.fillWidth: true
@@ -372,14 +737,22 @@ Item {
                         }
                     }
 
-                    // Compact activity switcher pill (shown when both Media & Agents are active)
+                    // Compact activity switcher pill (smoothly animates presence & Agents <-> Media roll)
                     Rectangle {
                         id: pinBtn
-                        visible: root.hasMedia && root.hasAgents
-                        implicitWidth: pinRow.implicitWidth + 14
+                        readonly property bool bothActive: root.hasMedia && root.hasAgents
+                        readonly property bool isAgentsPref: ShellConfig.islandCompactActivity === "antigravity"
+                        visible: opacity > 0.01
+                        opacity: bothActive ? 1.0 : 0.0
+                        implicitWidth: bothActive ? ((isAgentsPref ? pinAgentsRow.implicitWidth : pinMediaRow.implicitWidth) + 14) : 0
                         implicitHeight: 24
                         radius: 12
+                        clip: true
                         color: pinMouse.containsMouse ? root.islandChipBg : root.islandCardBg
+
+                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                        Behavior on implicitWidth { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 150 } }
 
                         SpringDriver {
                             id: pinSpring
@@ -389,22 +762,57 @@ Item {
                             pressScaleX: 0.93; pressScaleY: 0.93
                         }
                         transform: Scale {
-                            xScale: pinSpring.scaleX; yScale: pinSpring.scaleY
+                            xScale: pinSpring.scaleX * (0.85 + 0.15 * pinBtn.opacity)
+                            yScale: pinSpring.scaleY * (0.85 + 0.15 * pinBtn.opacity)
                             origin.x: pinBtn.width * 0.5; origin.y: pinBtn.height * 0.5
                         }
 
+                        // Agents label slot (rolls vertically on toggle)
                         Row {
-                            id: pinRow
-                            anchors.centerIn: parent
+                            id: pinAgentsRow
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: pinBtn.isAgentsPref ? Math.round((pinBtn.height - height) * 0.5) : -14
+                            opacity: pinBtn.isAgentsPref ? 1.0 : 0.0
                             spacing: 4
+
+                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+                            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+
                             MaterialIcon {
-                                icon: ShellConfig.islandCompactActivity === "antigravity" ? "smart_toy" : "music_note"
+                                icon: "smart_toy"
                                 size: 13
                                 color: Theme.m3Primary
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
-                                text: ShellConfig.islandCompactActivity === "antigravity" ? "Agents" : "Media"
+                                text: "Agents"
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                color: root.islandFgMuted
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        // Media label slot (rolls vertically on toggle)
+                        Row {
+                            id: pinMediaRow
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: !pinBtn.isAgentsPref ? Math.round((pinBtn.height - height) * 0.5) : 24
+                            opacity: !pinBtn.isAgentsPref ? 1.0 : 0.0
+                            spacing: 4
+
+                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+                            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+
+                            MaterialIcon {
+                                icon: "music_note"
+                                size: 13
+                                color: Theme.m3Primary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: "Media"
                                 font.family: Theme.fontSans
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
@@ -416,9 +824,11 @@ Item {
                         MouseArea {
                             id: pinMouse
                             anchors.fill: parent
+                            enabled: pinBtn.bothActive
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
+                                pinSpring.kick(0.95, -0.55);
                                 const next = (ShellConfig.islandCompactActivity === "antigravity") ? "media" : "antigravity";
                                 ShellConfig.setSetting("islandCompactActivity", next);
                             }
@@ -463,89 +873,171 @@ Item {
                 }
 
                 // =============================================================
-                // SECTION SLOT 1 (Preferred Activity)
+                // ANIMATED SECTIONS STAGE (smooth Music <-> Agent reorder & enter/exit)
                 // =============================================================
-                Loader {
-                    id: firstSectionLoader
+                Item {
+                    id: sectionsStage
                     Layout.fillWidth: true
-                    active: root.agentFirst ? root.hasAgents : root.hasMedia
-                    visible: active
-                    sourceComponent: root.agentFirst ? agentSectionComp : mediaSectionComp
-                    opacity: Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.08) / 0.92))
-                    transform: Translate { y: (1.0 - firstSectionLoader.opacity) * 8 }
-                }
+                    implicitHeight: Math.max(
+                        root._targetStageH,
+                        Math.max(
+                            root._agentVis > 0.01 ? (root._agentY + root._agentSecH) : 0,
+                            root._mediaVis > 0.01 ? (root._mediaY + root._mediaSecH) : 0,
+                            root._idleVis > 0.01 ? root._idleSecH : 0
+                        )
+                    )
 
-                // 1px Hairline divider when both activities are active simultaneously
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    visible: root.hasMedia && root.hasAgents
-                    color: root.islandHairline
-                }
+                    // Persistent Antigravity Agent Section (glides smoothly on priority swap & fades cleanly on enter/exit)
+                    Item {
+                        id: agentWrap
+                        width: parent.width
+                        height: root._agentSecH
+                        y: root._agentY
+                        z: root.agentFirst ? 2 : 1
+                        visible: root._agentVis > 0.01
+                        readonly property real _staggerAlpha: root.agentFirst
+                            ? Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.06) / 0.94))
+                            : Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.14) / 0.86))
+                        readonly property real _visClamped: Math.max(0.0, Math.min(1.0, root._agentVis))
+                        readonly property real _swapDepthScale: root.agentFirst
+                            ? (1.0 + 0.018 * root._swapPulse)
+                            : (1.0 - 0.028 * root._swapPulse)
+                        opacity: _visClamped * _staggerAlpha
 
-                // =============================================================
-                // SECTION SLOT 2 (Secondary Activity)
-                // =============================================================
-                Loader {
-                    id: secondSectionLoader
-                    Layout.fillWidth: true
-                    active: root.agentFirst ? root.hasMedia : root.hasAgents
-                    visible: active
-                    sourceComponent: root.agentFirst ? mediaSectionComp : agentSectionComp
-                    opacity: Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.16) / 0.84))
-                    transform: Translate { y: (1.0 - secondSectionLoader.opacity) * 8 }
-                }
+                        transform: [
+                            Scale {
+                                xScale: (0.94 + 0.06 * agentWrap._visClamped) * agentWrap._swapDepthScale
+                                yScale: (0.94 + 0.06 * agentWrap._visClamped) * agentWrap._swapDepthScale
+                                origin.x: agentWrap.width * 0.5
+                                origin.y: agentWrap.height * 0.5
+                            },
+                            Translate {
+                                y: (1.0 - agentWrap._staggerAlpha) * 8.0 + (1.0 - agentWrap._visClamped) * -8.0
+                            }
+                        ]
 
-                // =============================================================
-                // IDLE / EMPTY STATE (when neither Media nor Agents are active)
-                // =============================================================
-                ColumnLayout {
-                    visible: !root.hasMedia && !root.hasAgents
-                    Layout.fillWidth: true
-                    spacing: 6
+                        Loader {
+                            id: agentLoader
+                            width: parent.width
+                            active: root.hasAgents || root._agentVis > 0.01
+                            sourceComponent: agentSectionComp
+                        }
+                    }
 
+                    // Smoothly gliding 1px hairline divider between both activities
                     Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 1
+                        id: sectionDivider
+                        width: parent.width
+                        height: 1
+                        y: root._divY
+                        z: 0
+                        visible: root._divVis > 0.01
+                        opacity: root._divVis * Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.10) / 0.90))
                         color: root.islandHairline
                     }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 4
-                        spacing: 12
+                    // Persistent Media Section (glides smoothly on priority swap & fades cleanly on enter/exit)
+                    Item {
+                        id: mediaWrap
+                        width: parent.width
+                        height: root._mediaSecH
+                        y: root._mediaY
+                        z: root.agentFirst ? 1 : 2
+                        visible: root._mediaVis > 0.01
+                        readonly property real _staggerAlpha: !root.agentFirst
+                            ? Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.06) / 0.94))
+                            : Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.14) / 0.86))
+                        readonly property real _visClamped: Math.max(0.0, Math.min(1.0, root._mediaVis))
+                        readonly property real _swapDepthScale: !root.agentFirst
+                            ? (1.0 + 0.018 * root._swapPulse)
+                            : (1.0 - 0.028 * root._swapPulse)
+                        opacity: _visClamped * _staggerAlpha
+
+                        transform: [
+                            Scale {
+                                xScale: (0.94 + 0.06 * mediaWrap._visClamped) * mediaWrap._swapDepthScale
+                                yScale: (0.94 + 0.06 * mediaWrap._visClamped) * mediaWrap._swapDepthScale
+                                origin.x: mediaWrap.width * 0.5
+                                origin.y: mediaWrap.height * 0.5
+                            },
+                            Translate {
+                                y: (1.0 - mediaWrap._staggerAlpha) * 8.0 + (1.0 - mediaWrap._visClamped) * -8.0
+                            }
+                        ]
+
+                        Loader {
+                            id: mediaLoader
+                            width: parent.width
+                            active: root.hasMedia || root._mediaVis > 0.01
+                            sourceComponent: mediaSectionComp
+                        }
+                    }
+
+                    // Smoothly crossfading Idle / Empty state
+                    ColumnLayout {
+                        id: idleWrap
+                        width: parent.width
+                        y: 0
+                        spacing: 6
+                        visible: root._idleVis > 0.01
+                        readonly property real _visClamped: Math.max(0.0, Math.min(1.0, root._idleVis))
+                        opacity: _visClamped * Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.06) / 0.94))
+
+                        transform: [
+                            Scale {
+                                xScale: 0.95 + 0.05 * idleWrap._visClamped
+                                yScale: 0.95 + 0.05 * idleWrap._visClamped
+                                origin.x: idleWrap.width * 0.5
+                                origin.y: idleWrap.height * 0.5
+                            },
+                            Translate {
+                                y: (1.0 - idleWrap._visClamped) * 6.0
+                            }
+                        ]
 
                         Rectangle {
-                            implicitWidth: 38
-                            implicitHeight: 38
-                            radius: 12
-                            color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.16)
-
-                            MaterialIcon {
-                                anchors.centerIn: parent
-                                icon: "blur_on"
-                                size: 20
-                                color: Theme.m3Primary
-                            }
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: root.islandHairline
                         }
 
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: 2
+                            Layout.topMargin: 4
+                            spacing: 12
 
-                            Text {
-                                text: SystemService.greeting()
-                                font.family: Theme.fontSans
-                                font.pixelSize: 14
-                                font.weight: Font.DemiBold
-                                color: root.islandFg
+                            Rectangle {
+                                implicitWidth: 38
+                                implicitHeight: 38
+                                radius: 12
+                                color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.16)
+
+                                MaterialIcon {
+                                    anchors.centerIn: parent
+                                    icon: "blur_on"
+                                    size: 20
+                                    color: Theme.m3Primary
+                                }
                             }
 
-                            Text {
-                                text: "No active media or Antigravity agents"
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                color: root.islandFgMuted
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: SystemService.greeting()
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    color: root.islandFg
+                                }
+
+                                Text {
+                                    text: "No active media or Antigravity agents"
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                    color: root.islandFgMuted
+                                }
                             }
                         }
                     }
@@ -570,8 +1062,8 @@ Item {
                 ? Math.max(0.0, Math.min(1.0, root._mediaPosSec / trackLen))
                 : 0.0
             readonly property string artistAlbumText: {
-                const a = SystemService.mediaArtist || "";
-                const alb = SystemService.mediaAlbum || "";
+                const a = root.effMediaArtist || "";
+                const alb = root.effMediaAlbum || "";
                 if (a && alb && alb.toLowerCase() !== a.toLowerCase()) return a + " — " + alb;
                 return a || alb || "Unknown Artist";
             }
@@ -614,20 +1106,20 @@ Item {
                             icon: "album"
                             size: 26
                             color: Theme.m3Primary
-                            visible: SystemService.mediaArtUrl === "" || expArtImg.status !== Image.Ready
+                            visible: root.effMediaArtUrl === "" || expArtImg.status !== Image.Ready
                         }
 
                         Image {
                             id: expArtImg
                             anchors.fill: parent
-                            source: SystemService.mediaArtUrl
+                            source: root.effMediaArtUrl
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             smooth: false
                             mipmap: false
                             sourceSize.width: Math.max(52, Math.round(52 * Screen.devicePixelRatio))
                             sourceSize.height: Math.max(52, Math.round(52 * Screen.devicePixelRatio))
-                            visible: SystemService.mediaArtUrl !== "" && status === Image.Ready
+                            visible: root.effMediaArtUrl !== "" && status === Image.Ready
                         }
                     }
                 }
@@ -641,7 +1133,7 @@ Item {
                     MarqueeText {
                         Layout.fillWidth: true
                         height: 20
-                        text: SystemService.mediaTitle
+                        text: root.effMediaTitle
                         fontFamily: Theme.fontSans
                         fontPixelSize: 14
                         fontWeight: Font.DemiBold
@@ -663,7 +1155,7 @@ Item {
 
                 // Player app badge (clicks to raise app)
                 Rectangle {
-                    visible: SystemService.mediaIdentity !== ""
+                    visible: root.effMediaIdentity !== ""
                     Layout.alignment: Qt.AlignTop
                     implicitWidth: appBadgeRow.implicitWidth + 12
                     implicitHeight: 22
@@ -682,7 +1174,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            text: SystemService.mediaIdentity
+                            text: root.effMediaIdentity
                             font.family: Theme.fontSans
                             font.pixelSize: 10
                             font.weight: Font.Medium

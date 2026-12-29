@@ -46,9 +46,22 @@ Item {
         if (isAgentMode) return "orb";
         return "none";
     }
+    readonly property string leftGroup: (leftKind === "orb" || leftKind === "orb_done") ? "orb" : leftKind
+    readonly property string rightGroup: isMediaMode ? "media" : (isAgentMode ? "agent" : "none")
+
     readonly property string effectiveArtUrl: (hasBanner && banner.kind === "media" && banner.artUrl !== "")
         ? banner.artUrl
         : SystemService.mediaArtUrl
+    property string _cachedArtUrl: ""
+    onEffectiveArtUrlChanged: {
+        if (effectiveArtUrl !== "") {
+            _cachedArtUrl = effectiveArtUrl;
+            _artSpring = { x: 0.82, v: 1.2 };
+            _artScale = 0.82;
+            _animRunning = true;
+        }
+    }
+    readonly property string displayArtUrl: effectiveArtUrl !== "" ? effectiveArtUrl : _cachedArtUrl
 
     // Agent progress summary
     readonly property var agentSum: (AntigravityService.primaryAgent && AntigravityService.primaryAgent.stepsSummary)
@@ -87,6 +100,84 @@ Item {
     property var _rSpring: ({ x: 0, v: 0 })
     property real _rightDelay: 0.0
 
+    // Smoothly interpolated slot insets so centerViewport never jumps or clips mid-transition
+    readonly property real _lFrac: Math.max(0.0, Math.min(1.0, _leftScale))
+    readonly property real _rFrac: Math.max(0.0, Math.min(1.0, _rightScale))
+    readonly property real _effPadH: 13.0 + (7.0 - 13.0) * Math.max(_lFrac, _rFrac)
+    readonly property real _effLeftInset: _effPadH + _lFrac * 28.0
+    readonly property real _effRightInset: _effPadH + _rFrac * 28.0
+
+    // Per-variant cross-morph state for Left Slot ("art" | "orb" | "step_check" | "question")
+    // Keeps outgoing glyph visible during collapse-to-idle AND smoothly cross-morphs between activities/banners
+    property string _prevLeftGroup: "none"
+    property string _targetLeftGroup: "none"
+    property real _lArtVal: 0.0
+    property var _lArtSp: ({ x: 0.0, v: 0.0 })
+    property real _lArtDir: 0.0
+    property real _lArtDelay: 0.0
+
+    property real _lOrbVal: 0.0
+    property var _lOrbSp: ({ x: 0.0, v: 0.0 })
+    property real _lOrbDir: 0.0
+    property real _lOrbDelay: 0.0
+
+    property real _lStepVal: 0.0
+    property var _lStepSp: ({ x: 0.0, v: 0.0 })
+    property real _lStepDir: 0.0
+    property real _lStepDelay: 0.0
+
+    property real _lQuestVal: 0.0
+    property var _lQuestSp: ({ x: 0.0, v: 0.0 })
+    property real _lQuestDir: 0.0
+    property real _lQuestDelay: 0.0
+
+    // Per-variant cross-morph state for Right Slot ("media" | "agent")
+    property string _prevRightGroup: "none"
+    property string _targetRightGroup: "none"
+    property real _rMediaVal: 0.0
+    property var _rMediaSp: ({ x: 0.0, v: 0.0 })
+    property real _rMediaDir: 0.0
+    property real _rMediaDelay: 0.0
+
+    property real _rAgentVal: 0.0
+    property var _rAgentSp: ({ x: 0.0, v: 0.0 })
+    property real _rAgentDir: 0.0
+    property real _rAgentDelay: 0.0
+
+    property string _prevMode: "idle"
+
+    function _snapLeftGroup(g) {
+        _targetLeftGroup = g;
+        const setOne = (active) => active ? 1.0 : 0.0;
+        _lArtVal = setOne(g === "art"); _lArtSp = { x: _lArtVal, v: 0.0 }; _lArtDir = 0.0; _lArtDelay = 0.0;
+        _lOrbVal = setOne(g === "orb"); _lOrbSp = { x: _lOrbVal, v: 0.0 }; _lOrbDir = 0.0; _lOrbDelay = 0.0;
+        _lStepVal = setOne(g === "step_check"); _lStepSp = { x: _lStepVal, v: 0.0 }; _lStepDir = 0.0; _lStepDelay = 0.0;
+        _lQuestVal = setOne(g === "question"); _lQuestSp = { x: _lQuestVal, v: 0.0 }; _lQuestDir = 0.0; _lQuestDelay = 0.0;
+    }
+
+    function _snapRightGroup(g) {
+        _targetRightGroup = g;
+        _rMediaVal = (g === "media") ? 1.0 : 0.0; _rMediaSp = { x: _rMediaVal, v: 0.0 }; _rMediaDir = 0.0; _rMediaDelay = 0.0;
+        _rAgentVal = (g === "agent") ? 1.0 : 0.0; _rAgentSp = { x: _rAgentVal, v: 0.0 }; _rAgentDir = 0.0; _rAgentDelay = 0.0;
+    }
+
+    function _snapAllToRest() {
+        _wSpring = { x: targetPillWidth, v: 0.0 };
+        _curWidth = targetPillWidth;
+        _lSpring = { x: showLeftSlot ? 1.0 : 0.0, v: 0.0 };
+        _leftScale = _lSpring.x;
+        _rSpring = { x: showRightSlot ? 1.0 : 0.0, v: 0.0 };
+        _rightScale = _rSpring.x;
+        _rightDelay = 0.0;
+        _prevLeftGroup = leftGroup;
+        _prevRightGroup = rightGroup;
+        _prevMode = mode;
+        _snapLeftGroup(leftGroup);
+        _snapRightGroup(rightGroup);
+        IslandService.compactTargetWidth = targetPillWidth;
+        IslandService.compactWidth = Math.round(_curWidth);
+    }
+
     // Center slot vertical scroll state (0 = clock, 1 = slot A, 2 = slot B)
     property int _activeSlotIdx: 0   // 0 = A, 1 = B (which banner buffer is latest)
     property real _clockY: 0.0
@@ -118,32 +209,116 @@ Item {
     property var _artSpring: ({ x: 1.0, v: 0.0 })
     property bool _animRunning: false
 
-    // Sync width into IslandService so DynamicIslandExpanded starts from exact same rect
+    // Sync width into IslandService so DynamicIslandExpanded morphs from/to exact same rect
     onTargetPillWidthChanged: {
-        IslandService.compactWidth = targetPillWidth;
-        _animRunning = true;
+        IslandService.compactTargetWidth = targetPillWidth;
+        if (IslandService.morphActive) {
+            _wSpring = { x: targetPillWidth, v: 0.0 };
+            _curWidth = targetPillWidth;
+            IslandService.compactWidth = targetPillWidth;
+        } else {
+            _animRunning = true;
+        }
     }
-    onShowLeftSlotChanged: _animRunning = true
+    onShowLeftSlotChanged: {
+        if (IslandService.morphActive) _snapAllToRest();
+        else _animRunning = true;
+    }
     onShowRightSlotChanged: {
-        _rightDelay = showRightSlot ? 0.060 : 0.0;
-        _animRunning = true;
-    }
-    onEffectiveArtUrlChanged: {
-        if (effectiveArtUrl !== "") {
-            _artSpring = { x: 0.82, v: 1.2 };
-            _artScale = 0.82;
+        if (IslandService.morphActive) {
+            _snapAllToRest();
+        } else {
+            _rightDelay = showRightSlot ? 0.060 : 0.0;
             _animRunning = true;
         }
     }
 
+    onModeChanged: {
+        const prev = _prevMode;
+        _prevMode = mode;
+        if (IslandService.morphActive) {
+            _snapAllToRest();
+            return;
+        }
+        // Subtle organic liquid breath when switching directly between Music and Agents
+        if ((prev === "media" && mode === "antigravity") || (prev === "antigravity" && mode === "media")) {
+            pillSpring.kick(0.55, -0.35);
+        }
+    }
+
+    onLeftGroupChanged: {
+        const next = leftGroup;
+        _prevLeftGroup = next;
+        if (IslandService.morphActive) {
+            _snapLeftGroup(next);
+            return;
+        }
+        if (next === "none") {
+            // Keep outgoing glyph rendered while leftSlot shrinks cleanly to 0
+            return;
+        }
+        if (_leftScale < 0.08 || _targetLeftGroup === "none") {
+            // Slot is entering from idle — snap active glyph to 1 so leftSlot pops cleanly once
+            _snapLeftGroup(next);
+            return;
+        }
+        if (_targetLeftGroup !== next) {
+            // Cross-morph outgoing (-1 = exit upward) and incoming (+1 = enter from below, 35ms overlap)
+            _targetLeftGroup = next;
+            _lArtDir = (next === "art") ? 1.0 : -1.0;
+            _lOrbDir = (next === "orb") ? 1.0 : -1.0;
+            _lStepDir = (next === "step_check") ? 1.0 : -1.0;
+            _lQuestDir = (next === "question") ? 1.0 : -1.0;
+
+            _lArtDelay = (next === "art") ? 0.035 : 0.0;
+            _lOrbDelay = (next === "orb") ? 0.035 : 0.0;
+            _lStepDelay = (next === "step_check") ? 0.035 : 0.0;
+            _lQuestDelay = (next === "question") ? 0.035 : 0.0;
+            _animRunning = true;
+        }
+    }
+
+    onRightGroupChanged: {
+        const next = rightGroup;
+        _prevRightGroup = next;
+        if (IslandService.morphActive) {
+            _snapRightGroup(next);
+            return;
+        }
+        if (next === "none") {
+            // Keep outgoing glyph rendered while rightSlot shrinks cleanly to 0
+            return;
+        }
+        if (_rightScale < 0.08 || _targetRightGroup === "none") {
+            // Slot is entering from idle — snap active glyph to 1 so rightSlot pops cleanly once
+            _snapRightGroup(next);
+            return;
+        }
+        if (_targetRightGroup !== next) {
+            // Cross-morph Music visualizer <-> Agent progress ring, rippled 50ms behind left slot
+            _targetRightGroup = next;
+            _rMediaDir = (next === "media") ? 1.0 : -1.0;
+            _rAgentDir = (next === "agent") ? 1.0 : -1.0;
+            _rMediaDelay = (next === "media") ? 0.075 : 0.035;
+            _rAgentDelay = (next === "agent") ? 0.075 : 0.035;
+            _animRunning = true;
+        }
+    }
+
+    Connections {
+        target: IslandService
+        function onMorphActiveChanged() {
+            if (IslandService.morphActive) {
+                // Keep bar geometry silently synced to settled targets while expanded overlay owns the morph
+                root._snapAllToRest();
+                root._animRunning = false;
+            }
+        }
+    }
+
     Component.onCompleted: {
-        _curWidth = targetPillWidth;
-        _wSpring = { x: targetPillWidth, v: 0 };
-        _lSpring = { x: showLeftSlot ? 1.0 : 0.0, v: 0 };
-        _leftScale = _lSpring.x;
-        _rSpring = { x: showRightSlot ? 1.0 : 0.0, v: 0 };
-        _rightScale = _rSpring.x;
-        IslandService.compactWidth = targetPillWidth;
+        if (effectiveArtUrl !== "") _cachedArtUrl = effectiveArtUrl;
+        _snapAllToRest();
     }
 
     // Handle peek banner transitions cleanly (clock -> banner, banner -> banner, banner -> clock)
@@ -232,6 +407,9 @@ Item {
             const wSp = (wTarget >= root._wSpring.x) ? GlassPhysics.dockOpen(b) : GlassPhysics.dockClose();
             if (GlassPhysics.stepSpring(root._wSpring, wTarget, wSp.omega, wSp.zeta, dt)) moving = true;
             root._curWidth = Math.max(70, root._wSpring.x);
+            if (!IslandService.morphActive) {
+                IslandService.compactWidth = Math.round(root._curWidth);
+            }
 
             // Left glyph pop spring
             const lTarget = root.showLeftSlot ? 1.0 : 0.0;
@@ -249,6 +427,39 @@ Item {
                 if (GlassPhysics.stepSpring(root._rSpring, rTarget, rSp.omega, rSp.zeta, dt)) moving = true;
                 root._rightScale = Math.max(0.0, root._rSpring.x);
             }
+
+            // Per-variant cross-morph springs (Music <-> Agent <-> Peek icons)
+            const swapInOmega = 17.5;
+            const swapInZeta = GlassPhysics._z(0.62, b);
+            const swapOutOmega = 21.0;
+            const swapOutZeta = 0.94;
+
+            function stepSlotVariant(sp, targetVal, delayVal) {
+                if (delayVal > 0.0) {
+                    return { moved: true, delay: Math.max(0.0, delayVal - dt), val: sp.x };
+                }
+                const entering = targetVal > 0.5;
+                const m = GlassPhysics.stepSpring(sp, targetVal, entering ? swapInOmega : swapOutOmega, entering ? swapInZeta : swapOutZeta, dt);
+                return { moved: m, delay: 0.0, val: Math.max(0.0, sp.x) };
+            }
+
+            const la = stepSlotVariant(root._lArtSp, root._targetLeftGroup === "art" ? 1.0 : 0.0, root._lArtDelay);
+            root._lArtDelay = la.delay; root._lArtVal = la.val; if (la.moved) moving = true;
+
+            const lo = stepSlotVariant(root._lOrbSp, root._targetLeftGroup === "orb" ? 1.0 : 0.0, root._lOrbDelay);
+            root._lOrbDelay = lo.delay; root._lOrbVal = lo.val; if (lo.moved) moving = true;
+
+            const ls = stepSlotVariant(root._lStepSp, root._targetLeftGroup === "step_check" ? 1.0 : 0.0, root._lStepDelay);
+            root._lStepDelay = ls.delay; root._lStepVal = ls.val; if (ls.moved) moving = true;
+
+            const lq = stepSlotVariant(root._lQuestSp, root._targetLeftGroup === "question" ? 1.0 : 0.0, root._lQuestDelay);
+            root._lQuestDelay = lq.delay; root._lQuestVal = lq.val; if (lq.moved) moving = true;
+
+            const rm = stepSlotVariant(root._rMediaSp, root._targetRightGroup === "media" ? 1.0 : 0.0, root._rMediaDelay);
+            root._rMediaDelay = rm.delay; root._rMediaVal = rm.val; if (rm.moved) moving = true;
+
+            const ra = stepSlotVariant(root._rAgentSp, root._targetRightGroup === "agent" ? 1.0 : 0.0, root._rAgentDelay);
+            root._rAgentDelay = ra.delay; root._rAgentVal = ra.val; if (ra.moved) moving = true;
 
             // Album art swap pop spring
             if (Math.abs(root._artSpring.x - 1.0) > 0.001 || Math.abs(root._artSpring.v) > 0.005) {
@@ -337,7 +548,7 @@ Item {
         MouseArea {
             id: pillMouse
             anchors.fill: parent
-            enabled: !IslandService.morphActive
+            enabled: !IslandService.isExpanded
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
@@ -345,18 +556,19 @@ Item {
                 if (mouse.button === Qt.RightButton) {
                     ShellState.togglePopover("calendar");
                 } else {
-                    IslandService.compactWidth = root.targetPillWidth;
+                    IslandService.compactWidth = Math.round(root._curWidth);
+                    IslandService.compactTargetWidth = root.targetPillWidth;
                     root.activated(root.width * 0.5, root.height * 0.5);
                     ShellState.togglePopover("island");
                 }
             }
         }
 
-        // LEFT SLOT (20x20 glyph: circular album art, bouncy orb, or peek override icon)
+        // LEFT SLOT (20x20 glyph: circular album art, Antigravity symbol, or peek override icon)
         Item {
             id: leftSlot
             anchors.left: parent.left
-            anchors.leftMargin: root._padH
+            anchors.leftMargin: root._effPadH
             anchors.verticalCenter: parent.verticalCenter
             width: 20
             height: 20
@@ -372,36 +584,45 @@ Item {
                 height: 20
                 radius: 10
                 color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
-                visible: root.leftKind === "art"
-                scale: root._artScale
+                visible: root._lArtVal > 0.01
+                opacity: Math.min(1.0, root._lArtVal)
+                scale: (0.45 + 0.55 * root._lArtVal) * root._artScale
+                transform: Translate {
+                    y: (1.0 - Math.min(1.0, root._lArtVal)) * (root._lArtDir * 7.0)
+                }
 
                 MaterialIcon {
                     anchors.centerIn: parent
                     icon: "music_note"
                     size: 12
                     color: Theme.m3Primary
-                    visible: root.effectiveArtUrl === "" || artImg.status !== Image.Ready
+                    visible: root.displayArtUrl === "" || artImg.status !== Image.Ready
                 }
 
                 Image {
                     id: artImg
                     anchors.fill: parent
-                    source: root.effectiveArtUrl
+                    source: root.displayArtUrl
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     smooth: false
                     mipmap: false
                     sourceSize.width: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
                     sourceSize.height: Math.max(20, Math.round(20 * Screen.devicePixelRatio))
-                    visible: root.effectiveArtUrl !== "" && status === Image.Ready
+                    visible: root.displayArtUrl !== "" && status === Image.Ready
                 }
             }
 
-            // Antigravity Levitating Orb loader
+            // Antigravity symbol indicator
             IslandOrb {
                 anchors.centerIn: parent
                 size: 20
-                visible: root.leftKind === "orb" || root.leftKind === "orb_done"
+                visible: root._lOrbVal > 0.01
+                opacity: Math.min(1.0, root._lOrbVal)
+                scale: 0.45 + 0.55 * root._lOrbVal
+                transform: Translate {
+                    y: (1.0 - Math.min(1.0, root._lOrbVal)) * (root._lOrbDir * 7.0)
+                }
                 active: visible && !IslandService.morphActive
                 stateName: root.leftKind === "orb_done" ? "done" : AntigravityService.primaryOrbState
                 surfaceFg: root.islandFg
@@ -410,26 +631,43 @@ Item {
             // Step Completed Checkmark
             MaterialIcon {
                 anchors.centerIn: parent
-                visible: root.leftKind === "step_check"
+                visible: root._lStepVal > 0.01
+                opacity: Math.min(1.0, root._lStepVal)
+                scale: 0.45 + 0.55 * root._lStepVal
+                transform: Translate {
+                    y: (1.0 - Math.min(1.0, root._lStepVal)) * (root._lStepDir * 7.0)
+                }
                 icon: "check_circle"
                 size: 16
                 color: Theme.m3Primary
             }
 
             // Question Pulsing Help Icon
-            MaterialIcon {
-                id: qIcon
+            Item {
+                id: qWrap
                 anchors.centerIn: parent
-                visible: root.leftKind === "question"
-                icon: "help"
-                size: 16
-                color: Theme.m3Tertiary
+                width: 20
+                height: 20
+                visible: root._lQuestVal > 0.01
+                opacity: Math.min(1.0, root._lQuestVal)
+                scale: 0.45 + 0.55 * root._lQuestVal
+                transform: Translate {
+                    y: (1.0 - Math.min(1.0, root._lQuestVal)) * (root._lQuestDir * 7.0)
+                }
 
-                SequentialAnimation on scale {
-                    running: qIcon.visible && !IslandService.morphActive
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 1.0; to: 1.22; duration: 520; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1.22; to: 1.0; duration: 520; easing.type: Easing.InOutSine }
+                MaterialIcon {
+                    id: qIcon
+                    anchors.centerIn: parent
+                    icon: "help"
+                    size: 16
+                    color: Theme.m3Tertiary
+
+                    SequentialAnimation on scale {
+                        running: qWrap.visible && !IslandService.morphActive
+                        loops: Animation.Infinite
+                        NumberAnimation { from: 1.0; to: 1.22; duration: 520; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 1.22; to: 1.0; duration: 520; easing.type: Easing.InOutSine }
+                    }
                 }
             }
         }
@@ -438,10 +676,8 @@ Item {
         Item {
             id: centerViewport
             anchors.verticalCenter: parent.verticalCenter
-            x: root._padH + (root.showLeftSlot ? (root._leftW + root._gapL) : 0)
-            width: Math.max(40, pillSurface.width - root._padH * 2
-                - (root.showLeftSlot ? (root._leftW + root._gapL) : 0)
-                - (root.showRightSlot ? (root._rightW + root._gapR) : 0))
+            x: root._effLeftInset
+            width: Math.max(40, pillSurface.width - root._effLeftInset - root._effRightInset)
             height: 22
             clip: true
 
@@ -561,7 +797,7 @@ Item {
         Item {
             id: rightSlot
             anchors.right: parent.right
-            anchors.rightMargin: root._padH
+            anchors.rightMargin: root._effPadH
             anchors.verticalCenter: parent.verticalCenter
             width: 20
             height: 20
@@ -572,12 +808,17 @@ Item {
             // Media 4-bar faux visualizer (tap directly pauses/plays!)
             IslandFauxVisualizer {
                 anchors.centerIn: parent
-                visible: root.isMediaMode
+                visible: root._rMediaVal > 0.01
+                opacity: Math.min(1.0, root._rMediaVal)
+                scale: 0.45 + 0.55 * root._rMediaVal
+                transform: Translate {
+                    y: (1.0 - Math.min(1.0, root._rMediaVal)) * (root._rMediaDir * 7.0)
+                }
                 active: visible && !IslandService.morphActive
                 playing: SystemService.mediaPlaying
                 barColor: Theme.m3Primary
                 pausedColor: Qt.rgba(root.islandFg.r, root.islandFg.g, root.islandFg.b, 0.34)
-                clickable: !IslandService.morphActive
+                clickable: root.isMediaMode && !IslandService.morphActive
                 onToggled: {
                     if (SystemService.activePlayer) {
                         SystemService.activePlayer.togglePlaying();
@@ -588,7 +829,12 @@ Item {
             // Antigravity circular task progress ring (same 20x20 footprint)
             IslandCircularProgress {
                 anchors.centerIn: parent
-                visible: root.isAgentMode
+                visible: root._rAgentVal > 0.01
+                opacity: Math.min(1.0, root._rAgentVal)
+                scale: 0.45 + 0.55 * root._rAgentVal
+                transform: Translate {
+                    y: (1.0 - Math.min(1.0, root._rAgentVal)) * (root._rAgentDir * 7.0)
+                }
                 active: visible && !IslandService.morphActive
                 size: 18
                 strokeWidth: 2.4

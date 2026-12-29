@@ -220,6 +220,7 @@ PanelWindow {
         readonly property bool isTarget: ShellState.activePopover === popoverName
         readonly property bool isRevealed: host.revealedPopover === popoverName
         property bool keepAlive: false
+        property int _morphRetries: 0
 
         anchors.fill: parent
         active: isTarget || isRevealed || keepAlive
@@ -228,8 +229,10 @@ PanelWindow {
         onIsRevealedChanged: {
             if (isRevealed) {
                 unloadTimer.stop();
+                _morphRetries = 0;
                 keepAlive = true;
             } else if (keepAlive) {
+                unloadTimer.interval = pLoader.popoverName === "island" ? 500 : 320;
                 unloadTimer.restart();
             }
         }
@@ -237,15 +240,29 @@ PanelWindow {
         onIsTargetChanged: {
             if (isTarget) {
                 unloadTimer.stop();
+                _morphRetries = 0;
             } else if (!isRevealed && keepAlive) {
+                unloadTimer.interval = pLoader.popoverName === "island" ? 500 : 320;
                 unloadTimer.restart();
             }
         }
 
         Timer {
             id: unloadTimer
-            interval: pLoader.popoverName === "island" ? 420 : 320
-            onTriggered: pLoader.keepAlive = false
+            interval: pLoader.popoverName === "island" ? 500 : 320
+            onTriggered: {
+                // Never cut off DynamicIslandExpanded mid-collapse; wait until its spring settles
+                if (pLoader.popoverName === "island" && IslandService.morphActive && !pLoader.isTarget && !pLoader.isRevealed) {
+                    pLoader._morphRetries += 1;
+                    if (pLoader._morphRetries < 8) {
+                        unloadTimer.interval = 80;
+                        unloadTimer.restart();
+                        return;
+                    }
+                }
+                pLoader._morphRetries = 0;
+                pLoader.keepAlive = false;
+            }
         }
     }
 
