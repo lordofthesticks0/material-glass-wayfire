@@ -614,9 +614,11 @@ Item {
                 }
             }
 
-            // Center ghost clock (matches DynamicIslandBar date + time layout)
+            // Center ghost clock (matches DynamicIslandBar date + time layout & asymmetric _gapR)
             Row {
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.horizontalCenterOffset: compactGhost.gHasSides ? 1 : 0
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 7
 
                 Text {
