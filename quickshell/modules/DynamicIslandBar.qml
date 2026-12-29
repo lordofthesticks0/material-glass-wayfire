@@ -175,7 +175,9 @@ Item {
         _snapLeftGroup(leftGroup);
         _snapRightGroup(rightGroup);
         IslandService.compactTargetWidth = targetPillWidth;
-        IslandService.compactWidth = Math.round(_curWidth);
+        if (!IslandService.morphActive) {
+            IslandService.compactWidth = Math.round(_curWidth);
+        }
     }
 
     // Center slot vertical scroll state (0 = clock, 1 = slot A, 2 = slot B)

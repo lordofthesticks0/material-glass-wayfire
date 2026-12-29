@@ -337,6 +337,12 @@ Item {
         _curRadius = 13.0;
         _snapStageToTargets();
         _stageInit = true;
+        // visible starts true on lazy-load creation (so onVisibleChanged won't fire); sync handoff explicitly
+        IslandService.morphActive = visible;
+        if (visible) {
+            focusTrap.forceActiveFocus();
+            _syncMediaPosition();
+        }
         if (revealed) {
             _morphPhase = "opening";
             _animRunning = true;
@@ -504,7 +510,7 @@ Item {
     Rectangle {
         id: islandShell
         x: Math.round((root.width - width) * 0.5)
-        y: Math.round(IslandService.compactTopY + 4.0 * Math.max(0.0, Math.min(1.12, root._morphOpen)))
+        y: IslandService.compactTopY
         width: Math.round(root._curWidth)
         height: Math.round(root._curHeight)
         radius: root._curRadius
