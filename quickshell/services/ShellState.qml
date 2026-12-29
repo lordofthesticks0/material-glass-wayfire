@@ -6,12 +6,15 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Mutually exclusive popover state: "", "island", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings", "power"
+    // Mutually exclusive popover state: "", "island", "system", "weather", "calendar", "notifications", "control", "spotlight", "clipboard", "dockmenu", "settings", "power", "screenshare"
     property string activePopover: ""
     property string powerAction: ""          // "" | "shutdown" | "reboot"
     property int powerCountdownSec: 5
     property double powerCountdownDeadlineMs: 0
     readonly property int powerCountdownTotalMs: 5000
+    property string screenShareRequestId: ""
+    property string screenShareReplyPath: ""
+    property var screenShareItems: []
     property var dockMenuData: null
     property real dockMenuAnchorX: 0
     property real weatherAnchorX: 112
@@ -171,7 +174,72 @@ Singleton {
             cancelPowerAction();
             return;
         }
+        if (activePopover === "screenshare" || screenShareReplyPath !== "") {
+            cancelScreenShare("");
+            return;
+        }
         activePopover = "";
+    }
+
+    function _writeScreenShareReply(replyPath, accepted, raw) {
+        if (!replyPath || replyPath === "") return;
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import json, os, sys\n" +
+            "p = sys.argv[1]\n" +
+            "if not os.path.isdir(os.path.dirname(p)): sys.exit(0)\n" +
+            "tmp = p + '.tmp'\n" +
+            "with open(tmp, 'w', encoding='utf-8') as f:\n" +
+            "    json.dump({'accepted': sys.argv[2] == '1', 'raw': sys.argv[3]}, f)\n" +
+            "os.replace(tmp, p)",
+            replyPath,
+            accepted ? "1" : "0",
+            raw || ""
+        ]);
+    }
+
+    function openScreenSharePicker(payloadJson) {
+        if (!payloadJson || payloadJson === "") return;
+        let req = null;
+        try {
+            req = JSON.parse(payloadJson);
+        } catch (e) {
+            return;
+        }
+        if (!req || !Array.isArray(req.items) || req.items.length === 0) return;
+        if (screenShareReplyPath !== "") {
+            const oldReply = screenShareReplyPath;
+            screenShareReplyPath = "";
+            screenShareRequestId = "";
+            _writeScreenShareReply(oldReply, false, "");
+        }
+        screenShareRequestId = String(req.requestId || "");
+        screenShareReplyPath = String(req.replyPath || "");
+        screenShareItems = req.items;
+        activePopover = "screenshare";
+    }
+
+    function selectScreenShare(raw) {
+        const replyPath = screenShareReplyPath;
+        screenShareReplyPath = "";
+        screenShareRequestId = "";
+        if (activePopover === "screenshare") {
+            activePopover = "";
+        }
+        _writeScreenShareReply(replyPath, true, raw || "");
+    }
+
+    function cancelScreenShare(expectedRequestId) {
+        if (expectedRequestId && expectedRequestId !== "" && screenShareRequestId !== "" && expectedRequestId !== screenShareRequestId) {
+            return;
+        }
+        const replyPath = screenShareReplyPath;
+        screenShareReplyPath = "";
+        screenShareRequestId = "";
+        if (activePopover === "screenshare") {
+            activePopover = "";
+        }
+        _writeScreenShareReply(replyPath, false, "");
     }
 
     function requestPowerAction(action) {
@@ -274,6 +342,12 @@ Singleton {
             powerCountdownTimer.stop();
             powerAction = "";
             powerCountdownDeadlineMs = 0;
+        }
+        if (activePopover !== "screenshare" && screenShareReplyPath !== "") {
+            const replyPath = screenShareReplyPath;
+            screenShareReplyPath = "";
+            screenShareRequestId = "";
+            _writeScreenShareReply(replyPath, false, "");
         }
         if (activePopover === "settings" && wallpapers.length === 0) {
             refreshWallpapers();

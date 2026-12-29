@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Material Glass PipeWire screen-share picker bridge for xdg-desktop-portal-wlr.
+
+Invoked by xdg-desktop-portal-wlr in `chooser_type=dmenu` mode:
+  - Reads candidate lines from stdin (e.g. `Monitor: eDP-1 ...`, `Window: ...`)
+  - Captures clean per-monitor JPEG thumbnails via `grim` before the overlay appears
+  - Opens the themed Quickshell picker via `qs -c material-glass ipc call shell openScreenSharePicker`
+  - Prints the exact selected stdin line to stdout and exits 0 (or exits 1 on cancel)
+  - Falls back to fuzzel / wofi if Quickshell is not reachable
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+QS_CONFIG = "material-glass"
+WAIT_TIMEOUT_SEC = 180.0
+POLL_INTERVAL_SEC = 0.025
+
+
+def parse_item(raw: str, idx: int) -> dict:
+    s = raw.strip()
+    if s.startswith("Monitor:"):
+        rest = s[len("Monitor:") :].strip()
+        parts = rest.split(None, 1)
+        output_name = parts[0] if parts else rest
+        desc = parts[1].strip() if len(parts) > 1 else ""
+        # Strip trailing "(eDP-1)" redundancy from xdpw description
+        if desc and output_name:
+            desc = re.sub(rf"\s*\({re.escape(output_name)}\)\s*$", "", desc).strip()
+        is_builtin = output_name.lower().startswith(("edp", "lvds", "dsi"))
+        title = "Built-in Display" if is_builtin else (desc or output_name)
+        subtitle = desc if (is_builtin and desc) else output_name
+        return {
+            "index": idx,
+            "raw": raw,
+            "kind": "monitor",
+            "id": output_name,
+            "title": title,
+            "subtitle": subtitle,
+            "isBuiltin": is_builtin,
+            "thumbPath": "",
+        }
+
+    if s.startswith("Window:"):
+        rest = s[len("Window:") :].strip()
+        m = re.match(r"^(.*?)\s*\(([^()]+)\)\s*$", rest)
+        if m:
+            title = m.group(1).strip() or rest
+            win_id = m.group(2).strip()
+        else:
+            title = rest
+            win_id = rest
+        return {
+            "index": idx,
+            "raw": raw,
+            "kind": "window",
+            "id": win_id,
+            "title": title,
+            "subtitle": win_id if win_id != title else "Application Window",
+            "isBuiltin": False,
+            "thumbPath": "",
+        }
+
+    # Fallback for bare output names (e.g. manual testing: printf 'eDP-1\n')
+    parts = s.split(None, 1)
+    output_name = parts[0] if parts else s
+    desc = parts[1].strip() if len(parts) > 1 else ""
+    is_builtin = output_name.lower().startswith(("edp", "lvds", "dsi"))
+    return {
+        "index": idx,
+        "raw": raw,
+        "kind": "monitor",
+        "id": output_name,
+        "title": "Built-in Display" if is_builtin else (desc or output_name),
+        "subtitle": desc or output_name,
+        "isBuiltin": is_builtin,
+        "thumbPath": "",
+    }
+
+
+def query_output_metadata() -> dict[str, str]:
+    """Fetch exact physical resolution, refresh rate, and fractional scale via wlr-randr."""
+    if not shutil.which("wlr-randr"):
+        return {}
+    try:
+        res = subprocess.run(
+            ["wlr-randr", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=0.8,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return {}
+        outputs = json.loads(res.stdout)
+        meta_by_name: dict[str, str] = {}
+        for out in outputs:
+            name = out.get("name")
+            if not name:
+                continue
+            parts: list[str] = []
+            modes = out.get("modes") or []
+            cur = next((m for m in modes if m.get("current")), modes[0] if modes else None)
+            if cur and cur.get("width") and cur.get("height"):
+                parts.append(f"{int(cur['width'])} × {int(cur['height'])}")
+                refresh = cur.get("refresh")
+                if isinstance(refresh, (int, float)) and refresh > 0:
+                    parts.append(f"{round(refresh)} Hz")
+            scale = out.get("scale")
+            if isinstance(scale, (int, float)) and abs(scale - 1.0) > 0.01:
+                parts.append(f"{round(scale * 100)}%")
+            if parts:
+                meta_by_name[name] = " · ".join(parts)
+        return meta_by_name
+    except Exception:
+        return {}
+
+
+def capture_monitor_thumb(item: dict, tmp_dir: str) -> None:
+    if item["kind"] != "monitor" or not item["id"]:
+        return
+    if not shutil.which("grim"):
+        return
+    out_path = os.path.join(tmp_dir, f"thumb_{item['index']}.jpg")
+    try:
+        res = subprocess.run(
+            ["grim", "-o", item["id"], "-s", "0.35", "-t", "jpeg", "-q", "82", out_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1.2,
+            check=False,
+        )
+        if res.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+            item["thumbPath"] = out_path
+    except Exception:
+        pass
+
+
+def fallback_dmenu(raw_lines: list[str]) -> str | None:
+    payload = "\n".join(raw_lines) + "\n"
+    candidates = [
+        ["fuzzel", "--dmenu", "-p", "Share screen: "],
+        ["wofi", "--dmenu", "-p", "Share screen"],
+    ]
+    for cmd in candidates:
+        if not shutil.which(cmd[0]):
+            continue
+        try:
+            res = subprocess.run(
+                cmd,
+                input=payload,
+                text=True,
+                capture_output=True,
+                timeout=WAIT_TIMEOUT_SEC,
+                check=False,
+            )
+            if res.returncode == 0:
+                choice = res.stdout.rstrip("\r\n")
+                if choice in raw_lines:
+                    return choice
+            return None
+        except Exception:
+            continue
+    return None
+
+
+def main() -> int:
+    raw_lines = [line.rstrip("\r\n") for line in sys.stdin if line.rstrip("\r\n")]
+    if not raw_lines:
+        return 1
+
+    qs_bin = shutil.which("qs")
+    if not qs_bin:
+        choice = fallback_dmenu(raw_lines)
+        if choice is not None:
+            sys.stdout.write(choice + "\n")
+            sys.stdout.flush()
+            return 0
+        return 1
+
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    tmp_dir = tempfile.mkdtemp(prefix="mg-screencast-", dir=runtime_dir)
+    request_id = uuid.uuid4().hex
+    reply_path = os.path.join(tmp_dir, "reply.json")
+
+    interrupted = False
+
+    def _on_signal(_signum, _frame) -> None:
+        nonlocal interrupted
+        interrupted = True
+
+    signal.signal(signal.SIGTERM, _on_signal)
+    signal.signal(signal.SIGINT, _on_signal)
+
+    opened_in_qs = False
+    try:
+        items = [parse_item(raw, i) for i, raw in enumerate(raw_lines)]
+
+        # Capture monitor snapshots & exact wlr-randr metadata in parallel BEFORE opening
+        # the Quickshell overlay so the picker itself never appears inside preview thumbnails.
+        monitor_items = [it for it in items if it["kind"] == "monitor"]
+        if monitor_items:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, len(monitor_items) + 1)) as pool:
+                meta_fut = pool.submit(query_output_metadata)
+                thumb_futs = [pool.submit(capture_monitor_thumb, it, tmp_dir) for it in monitor_items]
+                for f in thumb_futs:
+                    f.result()
+                meta_map = meta_fut.result()
+                for it in monitor_items:
+                    if it["id"] in meta_map:
+                        it["meta"] = meta_map[it["id"]]
+
+        payload = {
+            "requestId": request_id,
+            "replyPath": reply_path,
+            "items": items,
+        }
+
+        open_res = subprocess.run(
+            [qs_bin, "-c", QS_CONFIG, "ipc", "call", "shell", "openScreenSharePicker", json.dumps(payload)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3.0,
+            check=False,
+        )
+        if open_res.returncode != 0:
+            choice = fallback_dmenu(raw_lines)
+            if choice is not None:
+                sys.stdout.write(choice + "\n")
+                sys.stdout.flush()
+                return 0
+            return 1
+
+        opened_in_qs = True
+        deadline = time.monotonic() + WAIT_TIMEOUT_SEC
+        while not interrupted and time.monotonic() < deadline:
+            if os.path.isfile(reply_path):
+                try:
+                    with open(reply_path, "r", encoding="utf-8") as f:
+                        reply = json.load(f)
+                except Exception:
+                    return 1
+                if isinstance(reply, dict) and reply.get("accepted"):
+                    selected = str(reply.get("raw", ""))
+                    if selected in raw_lines:
+                        sys.stdout.write(selected + "\n")
+                        sys.stdout.flush()
+                        return 0
+                return 1
+            time.sleep(POLL_INTERVAL_SEC)
+
+        return 1
+    finally:
+        if opened_in_qs and not os.path.isfile(reply_path):
+            try:
+                subprocess.run(
+                    [qs_bin, "-c", QS_CONFIG, "ipc", "call", "shell", "closeScreenSharePicker", request_id],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                    check=False,
+                )
+            except Exception:
+                pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

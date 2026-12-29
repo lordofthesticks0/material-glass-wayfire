@@ -107,7 +107,8 @@ Central mutable UI state, popover exclusivity, OSD HUD, pinned Dock apps, prefer
 
 | Property | Type | Default | Persistence |
 |---|---|---|---|
-| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"system"`, `"weather"`, `"calendar"`, `"notifications"`, `"control"`, `"spotlight"`, `"clipboard"`, `"dockmenu"`, `"settings"`, `"power"` |
+| `activePopover` | `string` | `""` | Ephemeral; values: `""`, `"island"`, `"system"`, `"weather"`, `"calendar"`, `"notifications"`, `"control"`, `"spotlight"`, `"clipboard"`, `"dockmenu"`, `"settings"`, `"power"`, `"screenshare"` |
+| `screenShareRequestId` / `screenShareReplyPath` / `screenShareItems` | `string` / `string` / `var` | `""` / `""` / `[]` | Ephemeral; active `wf-screencast-picker` request metadata & candidate sources |
 | `powerAction` | `string` | `""` | Ephemeral; active countdown action (`""`, `"shutdown"`, `"reboot"`) |
 | `powerCountdownSec` | `int` | `5` | Ephemeral; remaining whole seconds (`5..1`) for `PowerCountdownOverlay` |
 | `powerCountdownDeadlineMs` | `double` | `0` | Ephemeral; wall-clock epoch deadline (`Date.now() + 5000`) |

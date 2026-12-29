@@ -197,3 +197,16 @@ Missing/unknown subcommand prints usage to stderr and exits `2`.
 
 ### Callers
 - `Theme.qml` (`themeProc`, automatically triggered on track/play-state/wallpaper/config changes).
+
+---
+
+## 6. `bin/wf-screencast-picker`
+
+- **Language:** Python 3 (`#!/usr/bin/env python3`), stdlib only + `grim` (optional previews), `wlr-randr` (optional exact resolution/refresh/scale metadata), `qs` (Quickshell IPC), `fuzzel`/`wofi` (non-Quickshell fallback).
+- **Purpose:** Synchronous `dmenu`-protocol screen-share chooser for `xdg-desktop-portal-wlr` (`config/xdg-desktop-portal-wlr.conf` -> `~/.config/xdg-desktop-portal-wlr/config`).
+- **Symlink:** `~/.local/bin/wf-screencast-picker`.
+- **Flow:**
+  1. Reads candidate source lines from `stdin` (`Monitor: <name> [<desc>]` or `Window: <title> (<id>)`).
+  2. Captures parallel per-monitor JPEG thumbnails (`grim -o <name> -s 0.35 -t jpeg -q 82`) into a private `$XDG_RUNTIME_DIR/mg-screencast-XXXXXX/` directory *before* opening the overlay (preventing self-capture / hall-of-mirrors).
+  3. Triggers `qs -c material-glass ipc call shell openScreenSharePicker <payloadJson>` (falling back to `fuzzel`/`wofi` if `qs` is unavailable).
+  4. Waits for atomic `reply.json` written by `ShellState.selectScreenShare()` / `cancelScreenShare()`, prints the exact selected stdin line to `stdout` (exit `0`) or exits `1` on cancel/SIGTERM, notifies `closeScreenSharePicker` if interrupted, and deletes the temporary directory.

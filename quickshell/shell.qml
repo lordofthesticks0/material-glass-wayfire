@@ -118,6 +118,14 @@ ShellRoot {
         function setThemeMode(mode: string): void {
             Theme.setMode(mode);
         }
+
+        function openScreenSharePicker(payloadJson: string): void {
+            ShellState.openScreenSharePicker(payloadJson);
+        }
+
+        function closeScreenSharePicker(requestId: string): void {
+            ShellState.cancelScreenShare(requestId);
+        }
     }
 
     Connections {

@@ -131,6 +131,8 @@ qs -c material-glass ipc call shell <method> [args...]
 | `setWallpaperForMode` | `setWallpaperForMode(mode: string, path: string): void` | `ShellState.setWallpaper(path, mode)` | `bin/wf-wallpaper` / manual IPC |
 | `toggleThemeMode` | `toggleThemeMode(): void` | `Theme.toggleMode()` | Manual IPC / Control Center / Settings |
 | `setThemeMode` | `setThemeMode(mode: string): void` | `Theme.setMode(mode)` | Manual IPC |
+| `openScreenSharePicker` | `openScreenSharePicker(payloadJson: string): void` | `ShellState.openScreenSharePicker(payloadJson)` | `bin/wf-screencast-picker` (`xdg-desktop-portal-wlr`) |
+| `closeScreenSharePicker` | `closeScreenSharePicker(requestId: string): void` | `ShellState.cancelScreenShare(requestId)` | `bin/wf-screencast-picker` cleanup |
 
 **Internal timers & `SystemService` OSD connections:**
 - `brightOsdDelay` (`80ms`): gives `brightnessctl -m` async read time to finish after `brightnessctl set`, then maps `> 0.6` -> `"brightness_high"`, `> 0.3` -> `"brightness_medium"`, else `"brightness_low"` and calls `ShellState.showOsd(ic, "Brightness", SystemService.brightness, false)`.
@@ -162,6 +164,7 @@ Uses `#!/usr/bin/env bash` with `set -euo pipefail`. Resolves `REPO_DIR` from `$
 | `config/shell.json` | `~/.config/material-glass/shell.json` |
 | `config/material-glass-session.target` | `~/.config/systemd/user/material-glass-session.target` |
 | `config/wayfire-portals.conf` | `~/.config/xdg-desktop-portal/wayfire-portals.conf` |
+| `config/xdg-desktop-portal-wlr.conf` | `~/.config/xdg-desktop-portal-wlr/config` |
 | `quickshell/` | `~/.config/quickshell/material-glass` |
 
 Runs `systemctl --user daemon-reload || true` after symlinking when `systemctl` is available, and when `flatpak` is available runs `flatpak override --user --filesystem=xdg-data/themes:ro --filesystem=xdg-config/gtk-3.0:ro --filesystem=xdg-config/gtk-4.0:ro || true` so Flatpak apps (such as Zen Browser) can read dynamic Material Glass GTK 3/4 themes.
@@ -170,6 +173,7 @@ Runs `systemctl --user daemon-reload || true` after symlinking when `systemctl` 
 | `bin/wf-wallpaper` | `~/.local/bin/wf-wallpaper` (also `chmod +x`) |
 | `bin/wf-touchpad-gestures` | `~/.local/bin/wf-touchpad-gestures` (also `chmod +x`) |
 | `bin/wf-theme` | `~/.local/bin/wf-theme` (also `chmod +x`) |
+| `bin/wf-screencast-picker` | `~/.local/bin/wf-screencast-picker` (also `chmod +x`) |
 
 4. **Printed optional sudo steps (not run automatically):**
    - `sudo install -Dm755 "$REPO_DIR/session/material-glass-session" /usr/local/bin/material-glass-session`

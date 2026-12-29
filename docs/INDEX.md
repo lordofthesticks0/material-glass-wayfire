@@ -53,12 +53,14 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `config/liquid-glass.json.example` | [config-and-state.md](config-and-state.md#1-configliquid-glassjson) | Template/fallback for gitignored local `config/liquid-glass.json` (Dark & Light Liquid Glass shader params) |
 | `config/material-glass-session.target` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | User target bound to `graphical-session.target` so `xdg-desktop-portal` activates |
 | `config/wayfire-portals.conf` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | `xdg-desktop-portal` backend config (`gtk` default/Settings, `wlr` Screenshot/ScreenCast) |
+| `config/xdg-desktop-portal-wlr.conf` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#systemd-user-target--portal-config) | `xdg-desktop-portal-wlr` screencast chooser config (`dmenu` -> `wf-screencast-picker`) |
 | `config/shell.json.example` | [config-and-state.md](config-and-state.md#2-configshelljson) | Template/fallback for gitignored local `config/shell.json` (clock, media, workspace, theme mode & auto-schedule) |
 | `bin/wf-ipc` | [cli-tools.md](cli-tools.md#1-binwf-ipc) | Wayfire UNIX socket IPC client |
 | `bin/wf-wallpaper` | [cli-tools.md](cli-tools.md#2-binwf-wallpaper) | Wallpaper persistence & smooth `swaybg` swap |
 | `bin/wf-screenshot` | [cli-tools.md](cli-tools.md#3-binwf-screenshot) | Area/full screenshot (`slurp` + `grim` + `wl-copy`) |
 | `bin/wf-touchpad-gestures` | [cli-tools.md](cli-tools.md#4-binwf-touchpad-gestures) | PTY `libinput` 3-finger swipe-up daemon |
 | `bin/wf-theme` | [cli-tools.md](cli-tools.md#5-binwf-theme) | Material 3 dynamic color scheme generator & system applier (`matugen`) |
+| `bin/wf-screencast-picker` | [cli-tools.md](cli-tools.md#6-binwf-screencast-picker) | PipeWire / `xdg-desktop-portal-wlr` chooser bridge with `grim` previews & Quickshell IPC |
 | `decor/decoration.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordecorationcpp-plugin-entry--lifecycle) | Plugin entry, exports, tx/view hooks |
 | `decor/deco-subsurface.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-subsurfacehpp--decordeco-subsurfacecpp-scene-node--decorator) | `glass_decorator_t` header |
 | `decor/deco-subsurface.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-subsurfacehpp--decordeco-subsurfacecpp-scene-node--decorator) | Scene node, damage, textures, input |
@@ -124,6 +126,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/SpotlightOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#7-spotlightoverlayqml) | Fuzzy app launcher + inline calculator |
 | `quickshell/modules/ClipboardPopover.qml` | [quickshell-modules.md](quickshell-modules.md#16-clipboardpopoverqml) | Searchable `cliphist` clipboard history popup with image previews |
 | `quickshell/modules/PowerCountdownOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#17-powercountdownoverlayqml) | 5-second Shutdown / Restart countdown confirmation overlay |
+| `quickshell/modules/ScreenSharePicker.qml` | [quickshell-modules.md](quickshell-modules.md#19-screensharepickerqml) | Themed Liquid Glass PipeWire screen-share picker overlay with live display thumbnails |
 | `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
 | `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero day & date card, bell & gear icon buttons, compact telemetry/quota rings, media |
 | `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |
@@ -181,8 +184,9 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `config/shell.json` (gitignored; seeded from `config/shell.json.example`) -> `~/.config/material-glass/shell.json` (plus `.json.example` fallback link)
 - `config/material-glass-session.target` -> `~/.config/systemd/user/material-glass-session.target`
 - `config/wayfire-portals.conf` -> `~/.config/xdg-desktop-portal/wayfire-portals.conf`
+- `config/xdg-desktop-portal-wlr.conf` -> `~/.config/xdg-desktop-portal-wlr/config`
 - `quickshell/` -> `~/.config/quickshell/material-glass`
-- `bin/wf-{ipc,screenshot,wallpaper,touchpad-gestures,theme}` -> `~/.local/bin/wf-*`
+- `bin/wf-{ipc,screenshot,wallpaper,touchpad-gestures,theme,screencast-picker}` -> `~/.local/bin/wf-*`
 
 **Manual system installs:**
 - `session/material-glass-session` -> `/usr/local/bin/material-glass-session` (`0755`)

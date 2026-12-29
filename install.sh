@@ -53,6 +53,7 @@ link_item "$REPO_DIR/config/shell.json" "$HOME/.config/material-glass/shell.json
 link_item "$REPO_DIR/config/shell.json.example" "$HOME/.config/material-glass/shell.json.example"
 link_item "$REPO_DIR/config/material-glass-session.target" "$HOME/.config/systemd/user/material-glass-session.target"
 link_item "$REPO_DIR/config/wayfire-portals.conf" "$HOME/.config/xdg-desktop-portal/wayfire-portals.conf"
+link_item "$REPO_DIR/config/xdg-desktop-portal-wlr.conf" "$HOME/.config/xdg-desktop-portal-wlr/config"
 link_item "$REPO_DIR/quickshell" "$HOME/.config/quickshell/material-glass"
 
 if command -v systemctl >/dev/null 2>&1; then
@@ -68,7 +69,7 @@ if command -v flatpak >/dev/null 2>&1; then
 fi
 
 # 3. Symlink helper scripts
-for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures wf-theme; do
+for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures wf-theme wf-screencast-picker; do
     chmod +x "$REPO_DIR/bin/$script"
     link_item "$REPO_DIR/bin/$script" "$HOME/.local/bin/$script"
 done
