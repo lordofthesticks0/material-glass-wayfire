@@ -25,7 +25,7 @@ GDM / Display Manager
                  ├─ Loads plugins (including ~/.local/share/wayfire/plugins/libmaterial-glass-decor.so)
                  ├─ Configures output eDP-1 (1.25x scale), input, blur, animate, expo, scale, vswipe, vswitch, grid, command
                  └─ Runs [autostart] commands (autostart_wf_shell = false):
-                      ├─ 00_env:        dbus-update-activation-environment (with QT_QPA_PLATFORMTHEME=gtk3) + unset GTK_THEME + start material-glass-session.target
+                      ├─ 00_env:        dbus-update-activation-environment (with QT_QPA_PLATFORMTHEME=gtk3) + unset GTK_THEME + start material-glass-session.target + restart xdg-desktop-portal-wlr/xdg-desktop-portal
                       ├─ 01_polkit:     /usr/libexec/lxqt-policykit-agent
                       ├─ 02_wallpaper:  /home/lordofthesticks/.local/bin/wf-wallpaper restore
                       ├─ 03_quickshell: env -u GTK_THEME QT_QPA_PLATFORMTHEME=gtk3 qs -c material-glass
@@ -78,7 +78,7 @@ Installed manually to `/usr/local/bin/material-glass-session` (mode `0755`). Use
 **Startup hooks:**
 1. If `dbus-update-activation-environment` is available, pushes `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`, `XDG_SESSION_TYPE`, `GDK_BACKEND`, `QT_QPA_PLATFORM`, `QT_QPA_PLATFORMTHEME`, `QT_WAYLAND_DISABLE_WINDOWDECORATION`, `XCURSOR_THEME`, `XCURSOR_SIZE`, `ELECTRON_OZONE_PLATFORM_HINT` to systemd/D-Bus (ignoring errors with `|| true`). `GTK_THEME` is intentionally unset and omitted.
 2. If `gnome-keyring-daemon` is available, runs `eval "$(gnome-keyring-daemon --start --components=pkcs11,secrets 2>/dev/null || true)"`.
-3. Runs `wayfire -c "$HOME/.config/wayfire.ini"` (non-`exec`), and on exit stops `material-glass-session.target` (`systemctl --user stop material-glass-session.target 2>/dev/null || true`).
+3. Registers an `EXIT` trap to stop `graphical-session.target` and `material-glass-session.target` (`systemctl --user stop graphical-session.target material-glass-session.target 2>/dev/null || true`) so portal services tear down cleanly even on crash, then runs `wayfire -c "$HOME/.config/wayfire.ini"` (non-`exec`).
 
 ### Systemd User Target & Portal Config
 `xdg-desktop-portal.service` requires `graphical-session.target` to be active; without it, libadwaita apps (like GNOME Files / Nautilus) cannot read `org.freedesktop.appearance color-scheme` and fall back to light mode, and portal file choosers fail.
