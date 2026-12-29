@@ -23,7 +23,7 @@ Item {
 
     // Balanced 4-bar capsule envelope
     readonly property var _envelope: [0.74, 1.0, 0.94, 0.70]
-    readonly property var _freqs: [7.4, 9.8, 8.6, 10.5]
+    readonly property var _freqs: [3.2, 4.3, 3.8, 4.7]
     readonly property var _phases: [0.2, 1.9, 3.5, 5.1]
 
     implicitWidth: 20
@@ -90,8 +90,8 @@ Item {
             root._time += dt;
             root._stateElapsed += dt;
 
-            const spOmega = root.playing ? 32.0 : 28.0;
-            const spZeta = root.playing ? 0.58 : 0.94;
+            const spOmega = root.playing ? 20.0 : 28.0;
+            const spZeta = root.playing ? 0.72 : 0.94;
             let anyMoving = false;
 
             for (let i = 0; i < root.barCount; i++) {

@@ -147,9 +147,9 @@ Item {
                         const normX = i / (root.barCount - 1);
                         const arch = 0.50 + 0.50 * Math.sin(normX * Math.PI);
                         const w = 0.45
-                            + 0.34 * Math.sin(root._time * 6.4 + i * 0.48)
-                            + 0.22 * Math.sin(root._time * 10.7 - i * 0.73)
-                            + 0.12 * Math.cos(root._time * 15.2 + i * 1.19);
+                            + 0.34 * Math.sin(root._time * 3.0 + i * 0.48)
+                            + 0.22 * Math.sin(root._time * 5.1 - i * 0.73)
+                            + 0.12 * Math.cos(root._time * 7.4 + i * 1.19);
                         const punch = Math.pow(Math.max(0.0, Math.min(1.0, w)), 1.3);
                         target = root.minActiveHeight + (root.maxBarHeight - root.minActiveHeight) * arch * punch;
                     }
