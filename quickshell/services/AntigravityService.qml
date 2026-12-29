@@ -584,6 +584,51 @@ Singleton {
         _prevSnapshots = nextSnaps;
     }
 
+    function _emptyStepsSummary() {
+        return {
+            total: 0,
+            done: 0,
+            inProgress: 0,
+            pending: 0,
+            skipped: 0,
+            failed: 0,
+            percent: 0.0,
+            currentStep: null,
+            currentSteps: []
+        };
+    }
+
+    function _sanitizeConvSteps(c) {
+        if (!c || typeof c !== "object") return;
+        const steps = Array.isArray(c.steps) ? c.steps : [];
+        const sumTotal = (c.stepsSummary && c.stepsSummary.total) ? c.stepsSummary.total : 0;
+        if (steps.length === 0 && sumTotal === 0) return;
+
+        const waitingBg = !!c.waitingOnBackground;
+        const isStopped = (c.status !== "running" && c.status !== "needs_input" && !waitingBg);
+        const stepsTs = c.stepsUpdatedAt ? Date.parse(c.stepsUpdatedAt) : 0;
+        const turnStart = c.turnStartedAtMs || 0;
+        const staleFromPriorTurn = (!waitingBg && turnStart > 0 && isFinite(stepsTs) && stepsTs > 0 && stepsTs < (turnStart - 1000));
+
+        if (isStopped || staleFromPriorTurn) {
+            c.steps = [];
+            c.stepsSummary = _emptyStepsSummary();
+            c.stepsUpdatedAt = null;
+        }
+    }
+
+    function _sanitizeState(parsed) {
+        if (!parsed || typeof parsed !== "object") return;
+        if (parsed.activeConversation) _sanitizeConvSteps(parsed.activeConversation);
+        const map = parsed.conversations;
+        if (map && typeof map === "object") {
+            const keys = Object.keys(map);
+            for (let i = 0; i < keys.length; i++) {
+                _sanitizeConvSteps(map[keys[i]]);
+            }
+        }
+    }
+
     function _makeSnapshot(c) {
         const steps = Array.isArray(c.steps) ? c.steps : [];
         const map = {};
@@ -654,6 +699,7 @@ Singleton {
                 const parsed = JSON.parse(raw);
                 if (parsed && typeof parsed === "object") {
                     root._nowMs = Date.now();
+                    root._sanitizeState(parsed);
                     root._processTransitions(parsed);
                     root.state = parsed;
                 }

@@ -375,7 +375,7 @@ D-Bus notification server via `Quickshell.Services.Notifications` (`Notification
 
 Zero-polling reader for the `system-state-bridge` plugin (`~/.cache/antigravity-state/revision` watched via `FileView { watchChanges: true }` + debounced atomic `state.json` reads).
 
-- **Active agent tracking:** `activeAgents` filters top-level conversations (`!isSubagent`) in `running`, `needs_input`, `waitingOnBackground`, or recent `error` states (with staleness guards), sorted by urgency then recency. `primaryAgent` resolves the user-selected or highest-priority agent (plus a `2.1s` `celebratingConversation` hold on clean completion).
+- **Active agent tracking:** `activeAgents` filters top-level conversations (`!isSubagent`) in `running`, `needs_input`, `waitingOnBackground`, or recent `error` states (with staleness guards), sorted by urgency then recency. `primaryAgent` resolves the user-selected or highest-priority agent (plus a `2.1s` `celebratingConversation` hold on clean completion). Stale checklist state (`steps` / `stepsSummary`) from stopped or prior turns is cleared automatically unless the current turn starts a new checklist.
 - **Activity formatting:** `describeNow(conv)` maps `pendingQuestion`, `pendingReview`, `error`/`limit_reached`, single/parallel `activeTools`, `waitingOnBackground`, and `thinking` into structured icons, headlines, monospace details, elapsed timestamps, and option chips. `focusAntigravityWindow()` activates the Antigravity window via `WayfireService`.
 - **Transition signals:** `stepCompleted(convId, stepTitle, doneCount, totalCount)`, `agentCompleted(convId, label, detail)`, and `questionAsked(convId, toolCallId, questionText)` (suppressed during initial hydration).
 
