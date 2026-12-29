@@ -47,6 +47,7 @@ Item {
     // Activity visibility & ordering
     readonly property bool hasMedia: IslandService.hasMedia
     readonly property bool hasAgents: IslandService.hasAgents
+    readonly property bool hasActivity: hasAgents || hasMedia
     readonly property bool agentFirst: ShellConfig.islandCompactActivity !== "media"
 
     // Cached snapshots keep exiting sections visually intact during smooth fade-out
@@ -121,7 +122,8 @@ Item {
     // Target expanded geometry
     readonly property real targetWidth: Math.min(Math.max(340, ShellConfig.islandExpandedWidth), Math.max(340, root.width - 28))
     readonly property real maxExpandedHeight: Math.max(240, Math.round(root.height * 0.70))
-    readonly property real targetHeight: Math.min(maxExpandedHeight, Math.max(108, Math.round(headerRow.implicitHeight + 14 + _targetStageH + 30)))
+    readonly property real _targetHeaderH: hasActivity ? (headerRow.implicitHeight + 14) : 0
+    readonly property real targetHeight: Math.min(maxExpandedHeight, Math.max(108, Math.round(_targetHeaderH + _targetStageH + 30)))
 
     // Live morph springs (maximize, live resize, minimize)
     property real _curWidth: IslandService.compactWidth
@@ -158,6 +160,9 @@ Item {
     property real _idleVis: 0.0
     property var _idleVisSp: ({ x: 0.0, v: 0.0 })
 
+    property real _headerVis: 0.0
+    property var _headerVisSp: ({ x: 0.0, v: 0.0 })
+
     // Depth cross-motion pulse when swapping Music <-> Agent priority
     property real _swapPulse: 0.0
     property var _swapPulseSp: ({ x: 0.0, v: 0.0 })
@@ -184,6 +189,9 @@ Item {
 
         _idleVis = (!hasAgents && !hasMedia) ? 1.0 : 0.0;
         _idleVisSp = { x: _idleVis, v: 0.0 };
+
+        _headerVis = hasActivity ? 1.0 : 0.0;
+        _headerVisSp = { x: _headerVis, v: 0.0 };
 
         _swapPulse = 0.0;
         _swapPulseSp = { x: 0.0, v: 0.0 };
@@ -222,6 +230,7 @@ Item {
     }
     on_AgentSecHChanged: _wakeStage()
     on_MediaSecHChanged: _wakeStage()
+    on_IdleSecHChanged: _wakeStage()
 
     function _syncMediaPosition() {
         const p = SystemService.activePlayer;
@@ -455,6 +464,10 @@ Item {
             const idVisT = (!root.hasAgents && !root.hasMedia) ? 1.0 : 0.0;
             if (GlassPhysics.stepSpring(root._idleVisSp, idVisT, idVisT > 0.5 ? visInOmega : visOutOmega, idVisT > 0.5 ? visInZeta : visOutZeta, dt)) moving = true;
             root._idleVis = Math.max(0.0, Math.min(1.08, root._idleVisSp.x));
+
+            const hdVisT = root.hasActivity ? 1.0 : 0.0;
+            if (GlassPhysics.stepSpring(root._headerVisSp, hdVisT, hdVisT > 0.5 ? visInOmega : visOutOmega, hdVisT > 0.5 ? visInZeta : visOutZeta, dt)) moving = true;
+            root._headerVis = Math.max(0.0, Math.min(1.0, root._headerVisSp.x));
 
             if (GlassPhysics.stepSpring(root._agentYSp, root._agentTargetY, posOmega, posZeta, dt)) moving = true;
             root._agentY = root._agentYSp.x;
@@ -696,185 +709,196 @@ Item {
             ColumnLayout {
                 id: expandedColumn
                 width: Math.max(200, root.targetWidth - 36)
-                spacing: 14
+                spacing: 0
 
                 // =============================================================
                 // TOP UTILITY HEADER: Clock · Date + Activity Switcher + Calendar
+                // Shown only when media or Antigravity agents are active
                 // =============================================================
-                RowLayout {
-                    id: headerRow
+                Item {
+                    id: headerSlot
                     Layout.fillWidth: true
-                    spacing: 8
-                    opacity: Math.min(1.0, root._contentAlpha * 1.15)
-                    transform: Translate { y: (1.0 - root._contentAlpha) * 4 }
+                    readonly property real _visClamped: Math.max(0.0, Math.min(1.0, root._headerVis))
+                    implicitHeight: Math.round((headerRow.implicitHeight + 14) * _visClamped)
+                    visible: _visClamped > 0.01
+                    opacity: _visClamped * Math.min(1.0, root._contentAlpha * 1.15)
+                    clip: _visClamped < 0.99
 
-                    Item {
-                        Layout.fillWidth: true
-                        implicitHeight: headerClockRow.implicitHeight
+                    RowLayout {
+                        id: headerRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        y: (1.0 - headerSlot._visClamped) * -8.0 + (1.0 - root._contentAlpha) * 4
+                        spacing: 8
 
-                        Row {
-                            id: headerClockRow
-                            spacing: 8
-                            anchors.verticalCenter: parent.verticalCenter
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: headerClockRow.implicitHeight
 
-                            Text {
-                                text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
-                                font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
-                                font.pixelSize: 13
-                                font.weight: Font.Bold
-                                font.features: ({ "tnum": 1 })
+                            Row {
+                                id: headerClockRow
+                                spacing: 8
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                Text {
+                                    text: Qt.formatDateTime(SystemService.now, ShellConfig.effectiveTimeFormat)
+                                    font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
+                                    font.pixelSize: 13
+                                    font.weight: Font.Bold
+                                    font.features: ({ "tnum": 1 })
+                                    color: root.islandFg
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                Text {
+                                    text: Qt.formatDateTime(SystemService.now, "ddd, MMM d")
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    color: root.islandFgMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.closePopovers()
+                            }
+                        }
+
+                        // Compact activity switcher pill (smoothly animates presence & Agents <-> Media roll)
+                        Rectangle {
+                            id: pinBtn
+                            readonly property bool bothActive: root.hasMedia && root.hasAgents
+                            readonly property bool isAgentsPref: ShellConfig.islandCompactActivity === "antigravity"
+                            visible: opacity > 0.01
+                            opacity: bothActive ? 1.0 : 0.0
+                            implicitWidth: bothActive ? ((isAgentsPref ? pinAgentsRow.implicitWidth : pinMediaRow.implicitWidth) + 14) : 0
+                            implicitHeight: 24
+                            radius: 12
+                            clip: true
+                            color: pinMouse.containsMouse ? root.islandChipBg : root.islandCardBg
+
+                            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                            Behavior on implicitWidth { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
+
+                            SpringDriver {
+                                id: pinSpring
+                                hovered: pinMouse.containsMouse
+                                pressed: pinMouse.pressed
+                                hoverScaleX: 1.05; hoverScaleY: 1.05
+                                pressScaleX: 0.93; pressScaleY: 0.93
+                            }
+                            transform: Scale {
+                                xScale: pinSpring.scaleX * (0.85 + 0.15 * pinBtn.opacity)
+                                yScale: pinSpring.scaleY * (0.85 + 0.15 * pinBtn.opacity)
+                                origin.x: pinBtn.width * 0.5; origin.y: pinBtn.height * 0.5
+                            }
+
+                            // Agents label slot (rolls vertically on toggle)
+                            Row {
+                                id: pinAgentsRow
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: pinBtn.isAgentsPref ? Math.round((pinBtn.height - height) * 0.5) : -14
+                                opacity: pinBtn.isAgentsPref ? 1.0 : 0.0
+                                spacing: 4
+
+                                Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+                                Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+
+                                MaterialIcon {
+                                    icon: "smart_toy"
+                                    size: 13
+                                    color: Theme.m3Primary
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: "Agents"
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: root.islandFgMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            // Media label slot (rolls vertically on toggle)
+                            Row {
+                                id: pinMediaRow
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: !pinBtn.isAgentsPref ? Math.round((pinBtn.height - height) * 0.5) : 24
+                                opacity: !pinBtn.isAgentsPref ? 1.0 : 0.0
+                                spacing: 4
+
+                                Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+                                Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+
+                                MaterialIcon {
+                                    icon: "music_note"
+                                    size: 13
+                                    color: Theme.m3Primary
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: "Media"
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: root.islandFgMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            MouseArea {
+                                id: pinMouse
+                                anchors.fill: parent
+                                enabled: pinBtn.bothActive
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    pinSpring.kick(0.95, -0.55);
+                                    const next = (ShellConfig.islandCompactActivity === "antigravity") ? "media" : "antigravity";
+                                    ShellConfig.setSetting("islandCompactActivity", next);
+                                }
+                            }
+                        }
+
+                        // Calendar button (replaces old clock-click calendar shortcut)
+                        Rectangle {
+                            id: calBtn
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            radius: 13
+                            color: calBtnMouse.containsMouse ? root.islandChipBg : root.islandCardBg
+
+                            SpringDriver {
+                                id: calBtnSpring
+                                hovered: calBtnMouse.containsMouse
+                                pressed: calBtnMouse.pressed
+                                hoverScaleX: 1.07; hoverScaleY: 1.07
+                                pressScaleX: 0.91; pressScaleY: 0.91
+                            }
+                            transform: Scale {
+                                xScale: calBtnSpring.scaleX; yScale: calBtnSpring.scaleY
+                                origin.x: calBtn.width * 0.5; origin.y: calBtn.height * 0.5
+                            }
+
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                icon: "calendar_month"
+                                size: 15
                                 color: root.islandFg
-                                anchors.verticalCenter: parent.verticalCenter
                             }
 
-                            Text {
-                                text: Qt.formatDateTime(SystemService.now, "ddd, MMM d")
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                                color: root.islandFgMuted
-                                anchors.verticalCenter: parent.verticalCenter
+                            MouseArea {
+                                id: calBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.activePopover = "calendar"
                             }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: ShellState.closePopovers()
-                        }
-                    }
-
-                    // Compact activity switcher pill (smoothly animates presence & Agents <-> Media roll)
-                    Rectangle {
-                        id: pinBtn
-                        readonly property bool bothActive: root.hasMedia && root.hasAgents
-                        readonly property bool isAgentsPref: ShellConfig.islandCompactActivity === "antigravity"
-                        visible: opacity > 0.01
-                        opacity: bothActive ? 1.0 : 0.0
-                        implicitWidth: bothActive ? ((isAgentsPref ? pinAgentsRow.implicitWidth : pinMediaRow.implicitWidth) + 14) : 0
-                        implicitHeight: 24
-                        radius: 12
-                        clip: true
-                        color: pinMouse.containsMouse ? root.islandChipBg : root.islandCardBg
-
-                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                        Behavior on implicitWidth { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 150 } }
-
-                        SpringDriver {
-                            id: pinSpring
-                            hovered: pinMouse.containsMouse
-                            pressed: pinMouse.pressed
-                            hoverScaleX: 1.05; hoverScaleY: 1.05
-                            pressScaleX: 0.93; pressScaleY: 0.93
-                        }
-                        transform: Scale {
-                            xScale: pinSpring.scaleX * (0.85 + 0.15 * pinBtn.opacity)
-                            yScale: pinSpring.scaleY * (0.85 + 0.15 * pinBtn.opacity)
-                            origin.x: pinBtn.width * 0.5; origin.y: pinBtn.height * 0.5
-                        }
-
-                        // Agents label slot (rolls vertically on toggle)
-                        Row {
-                            id: pinAgentsRow
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: pinBtn.isAgentsPref ? Math.round((pinBtn.height - height) * 0.5) : -14
-                            opacity: pinBtn.isAgentsPref ? 1.0 : 0.0
-                            spacing: 4
-
-                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-
-                            MaterialIcon {
-                                icon: "smart_toy"
-                                size: 13
-                                color: Theme.m3Primary
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Text {
-                                text: "Agents"
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                color: root.islandFgMuted
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-
-                        // Media label slot (rolls vertically on toggle)
-                        Row {
-                            id: pinMediaRow
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: !pinBtn.isAgentsPref ? Math.round((pinBtn.height - height) * 0.5) : 24
-                            opacity: !pinBtn.isAgentsPref ? 1.0 : 0.0
-                            spacing: 4
-
-                            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                            Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-
-                            MaterialIcon {
-                                icon: "music_note"
-                                size: 13
-                                color: Theme.m3Primary
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Text {
-                                text: "Media"
-                                font.family: Theme.fontSans
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                color: root.islandFgMuted
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-
-                        MouseArea {
-                            id: pinMouse
-                            anchors.fill: parent
-                            enabled: pinBtn.bothActive
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                pinSpring.kick(0.95, -0.55);
-                                const next = (ShellConfig.islandCompactActivity === "antigravity") ? "media" : "antigravity";
-                                ShellConfig.setSetting("islandCompactActivity", next);
-                            }
-                        }
-                    }
-
-                    // Calendar button (replaces old clock-click calendar shortcut)
-                    Rectangle {
-                        id: calBtn
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        radius: 13
-                        color: calBtnMouse.containsMouse ? root.islandChipBg : root.islandCardBg
-
-                        SpringDriver {
-                            id: calBtnSpring
-                            hovered: calBtnMouse.containsMouse
-                            pressed: calBtnMouse.pressed
-                            hoverScaleX: 1.07; hoverScaleY: 1.07
-                            pressScaleX: 0.91; pressScaleY: 0.91
-                        }
-                        transform: Scale {
-                            xScale: calBtnSpring.scaleX; yScale: calBtnSpring.scaleY
-                            origin.x: calBtn.width * 0.5; origin.y: calBtn.height * 0.5
-                        }
-
-                        MaterialIcon {
-                            anchors.centerIn: parent
-                            icon: "calendar_month"
-                            size: 15
-                            color: root.islandFg
-                        }
-
-                        MouseArea {
-                            id: calBtnMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: ShellState.activePopover = "calendar"
                         }
                     }
                 }
@@ -980,12 +1004,12 @@ Item {
                         }
                     }
 
-                    // Smoothly crossfading Idle / Empty state
+                    // Smoothly crossfading Idle / Empty state (greeting + large clock with seconds + day & date)
                     ColumnLayout {
                         id: idleWrap
                         width: parent.width
                         y: 0
-                        spacing: 6
+                        spacing: 2
                         visible: root._idleVis > 0.01
                         readonly property real _visClamped: Math.max(0.0, Math.min(1.0, root._idleVis))
                         opacity: _visClamped * Math.max(0.0, Math.min(1.0, (root._contentAlpha - 0.06) / 0.94))
@@ -1002,49 +1026,61 @@ Item {
                             }
                         ]
 
-                        Rectangle {
+                        // Centered small greeting
+                        Text {
                             Layout.fillWidth: true
-                            implicitHeight: 1
-                            color: root.islandHairline
+                            Layout.topMargin: 8
+                            horizontalAlignment: Text.AlignHCenter
+                            text: SystemService.greeting()
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            font.letterSpacing: 0.2
+                            color: root.islandFgMuted
                         }
 
-                        RowLayout {
+                        // Large clock with seconds
+                        Text {
                             Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            spacing: 12
+                            Layout.topMargin: 2
+                            Layout.bottomMargin: 2
+                            horizontalAlignment: Text.AlignHCenter
+                            text: Qt.formatDateTime(SystemService.now, ShellConfig.clockUse12Hour ? "h:mm:ss AP" : "HH:mm:ss")
+                            font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
+                            font.pixelSize: 44
+                            font.weight: Font.Bold
+                            font.variableAxes: ({ "opsz": 32 })
+                            font.letterSpacing: ShellConfig.clockLetterSpacing !== 0 ? ShellConfig.clockLetterSpacing : -0.8
+                            font.features: ({ "tnum": 1 })
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 28
+                            color: root.islandFg
+                        }
 
-                            Rectangle {
-                                implicitWidth: 38
-                                implicitHeight: 38
-                                radius: 12
-                                color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.16)
+                        // Fine print day & date (click opens Calendar)
+                        Text {
+                            id: idleDateText
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.bottomMargin: 6
+                            horizontalAlignment: Text.AlignHCenter
+                            text: Qt.formatDateTime(SystemService.now, "dddd, MMMM d")
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            font.letterSpacing: 0.2
+                            color: idleDateMouse.containsMouse
+                                ? root.islandFg
+                                : Qt.rgba(root.islandFg.r, root.islandFg.g, root.islandFg.b, 0.50)
 
-                                MaterialIcon {
-                                    anchors.centerIn: parent
-                                    icon: "blur_on"
-                                    size: 20
-                                    color: Theme.m3Primary
-                                }
-                            }
+                            Behavior on color { ColorAnimation { duration: 150 } }
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: SystemService.greeting()
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                    color: root.islandFg
-                                }
-
-                                Text {
-                                    text: "No active media or Antigravity agents"
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    color: root.islandFgMuted
-                                }
+                            MouseArea {
+                                id: idleDateMouse
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.activePopover = "calendar"
                             }
                         }
                     }
