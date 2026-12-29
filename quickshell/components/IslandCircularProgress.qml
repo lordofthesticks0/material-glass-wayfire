@@ -250,10 +250,12 @@ Item {
     }
 
     // Soft breathing aura behind the dot (subtle living pulse while working)
+    // Positioned directly from (_cx, _cy) without anchors.centerIn so Qt Quick never snaps center to an odd pixel.
     Rectangle {
         id: breathHalo
         readonly property real baseDiam: Math.max(10.0, root.size * 0.84)
-        anchors.centerIn: parent
+        x: root._cx - baseDiam * 0.5
+        y: root._cy - baseDiam * 0.5
         width: baseDiam
         height: baseDiam
         radius: baseDiam * 0.5
@@ -266,8 +268,8 @@ Item {
             readonly property real s: root._dotSize * root._dotVis * (0.78 + 0.34 * root._breathWave)
             xScale: s
             yScale: s
-            origin.x: breathHalo.width * 0.5
-            origin.y: breathHalo.height * 0.5
+            origin.x: breathHalo.baseDiam * 0.5
+            origin.y: breathHalo.baseDiam * 0.5
         }
     }
 
@@ -275,7 +277,8 @@ Item {
     Rectangle {
         id: breathDot
         readonly property real baseDiam: Math.max(6.0, root.size * 0.50)
-        anchors.centerIn: parent
+        x: root._cx - baseDiam * 0.5
+        y: root._cy - baseDiam * 0.5
         width: baseDiam
         height: baseDiam
         radius: baseDiam * 0.5
@@ -289,8 +292,8 @@ Item {
             readonly property real s: root._dotSize * root._dotVis * breathMod
             xScale: s
             yScale: s
-            origin.x: breathDot.width * 0.5
-            origin.y: breathDot.height * 0.5
+            origin.x: breathDot.baseDiam * 0.5
+            origin.y: breathDot.baseDiam * 0.5
         }
     }
 }
