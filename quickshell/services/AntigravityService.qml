@@ -170,6 +170,19 @@ Singleton {
         return idx >= 0 ? (clean.slice(idx + 1) || "Antigravity") : clean;
     }
 
+    function threadTitle(conv) {
+        if (!conv) return "Antigravity";
+        const t = (conv.title && typeof conv.title === "string") ? conv.title.trim() : "";
+        if (t !== "") return t;
+        const p = (conv.preview && typeof conv.preview === "string") ? conv.preview.trim() : "";
+        if (p !== "") return p;
+        const inp = (conv.lastUserInput && typeof conv.lastUserInput === "string")
+            ? conv.lastUserInput.replace(/\s+/g, " ").trim()
+            : "";
+        if (inp !== "") return inp.length > 60 ? (inp.slice(0, 59).trim() + "…") : inp;
+        return workspaceLabel(conv);
+    }
+
     function prettyModelName(raw) {
         if (!raw || typeof raw !== "string") return "";
         const s = raw.trim();
@@ -332,7 +345,7 @@ Singleton {
                 tint: "primary",
                 icon: "check_circle",
                 primary: "Done",
-                secondary: conv.lastAssistantMessagePreview || conv.focus || workspaceLabel(conv),
+                secondary: threadTitle(conv),
                 monoSecondary: false,
                 isThinking: false,
                 startedAtMs: 0,
@@ -548,7 +561,10 @@ Singleton {
                 }
             }
 
-            // 3. Check all-done condition
+            // 3. Check thread completion vs intermediate step updates.
+            // Skip stepCompleted on the last step (curComplete) since it always overlaps with
+            // the thread finishing right afterwards, and emit agentCompleted with the thread title
+            // only once the turn actually finishes cleanly.
             const curTotal = curSum.total || 0;
             const curComplete = curTotal > 0
                 && (curSum.inProgress || 0) === 0
@@ -556,8 +572,6 @@ Singleton {
                 && (curSum.failed || 0) === 0
                 && ((curSum.done || 0) + (curSum.skipped || 0)) === curTotal;
 
-            const prevIncomplete = prev.stepsTotal > 0 && !prev.stepsComplete;
-            const checklistJustFinished = curComplete && (prevIncomplete || (newlyDone.length > 0 && !prev.stepsComplete));
             const turnJustFinishedClean = (prev.status === "running" || prev.status === "needs_input")
                 && c.status === "idle"
                 && !c.needsUser
@@ -566,16 +580,15 @@ Singleton {
                 && (curSum.inProgress || 0) === 0
                 && (curSum.pending || 0) === 0;
 
-            if (checklistJustFinished || turnJustFinishedClean) {
+            if (turnJustFinishedClean) {
                 const lastEmit = _recentDoneEmitMs[id] || 0;
                 if (now - lastEmit > 3500) {
                     _recentDoneEmitMs[id] = now;
-                    const lbl = workspaceLabel(c);
-                    const detail = c.focus || c.lastAssistantMessagePreview || lbl;
-                    agentCompleted(id, lbl, detail);
+                    const title = threadTitle(c);
+                    agentCompleted(id, title, title);
                     _triggerCelebration(c);
                 }
-            } else if (newlyDone.length > 0) {
+            } else if (newlyDone.length > 0 && !curComplete) {
                 for (let n = 0; n < newlyDone.length; n++) {
                     stepCompleted(id, newlyDone[n], curSum.done || 0, curTotal);
                 }
