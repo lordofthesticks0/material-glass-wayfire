@@ -116,7 +116,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/IslandAudioProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Expanded 48-bar real CAVA visualizer + interactive scrubbable progress bar |
 | `quickshell/components/MediaArtImage.qml` | [quickshell-components.md](quickshell-components.md#10-mediaartimage-quickshellcomponentsmediaartimageqml) | Resilient album art image with `Image.Ready` fallback icon & transient error retry |
 | `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
-| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | `34px` top bar (workspaces, weather pill, Dynamic Island, tray, status) |
+| `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | Transparent `34px` top bar with unified left/right Liquid Glass pills & center Dynamic Island |
 | `quickshell/modules/DynamicIslandBar.qml` | [quickshell-modules.md](quickshell-modules.md#18-dynamicislandbarqml--dynamicislandexpandedqml) | Compact Apple-style Dynamic Island pill (clock, media, Antigravity agents & peek banners) |
 | `quickshell/modules/DynamicIslandExpanded.qml` | [quickshell-modules.md](quickshell-modules.md#18-dynamicislandbarqml--dynamicislandexpandedqml) | Morphing expanded Dynamic Island overlay (Media visualizer/controls + Antigravity Mission Control) |
 | `quickshell/modules/Dock.qml` | [quickshell-modules.md](quickshell-modules.md#2-dockqml) | Floating auto-hide Liquid Glass dock |

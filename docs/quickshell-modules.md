@@ -15,7 +15,7 @@ Related docs:
 | Module | Root / Host | `WlrLayer` | `namespace` | Anchors / Size | `exclusionMode` / `exclusiveZone` | `keyboardFocus` | Input `mask` | Glass Surface & Backdrop | Trigger |
 |---|---|---|---|---|---|---|---|---|---|
 | `WallpaperLayer.qml` | `PanelWindow` | `Background` | `material-glass-wallpaper` | Full screen | `Ignore` | `None` | Empty (`Region {}`) | Dual-slot `Image` (`650ms` crossfade) | Always visible |
-| `TopBar.qml` | `PanelWindow` | `Top` | `material-glass-bar` | `top,left,right`; `h=34` | `exclusiveZone: 34` | `None` | Full bar | Global glass (`barMode: true`), static wallpaper | Always visible |
+| `TopBar.qml` | `PanelWindow` | `Top` | `material-glass-bar` | `top,left,right`; `h=70` (`34px` bar strip + shadow headroom) | `exclusiveZone: 34` | `None` | `leftPill` + `dynamicIsland` + `rightPill` only | Transparent bar background; two unified floating `GlassCard` pills (`leftPill`, `rightPill`), static wallpaper fallback | Always visible |
 | `Dock.qml` | `PanelWindow` | `Top` | `material-glass-dock` | `bottom`; `w=max(760, pill+160)`, `h=112` | `exclusiveZone: autoHide ? 0 : 64` | `None` | Hidden: bottom `14px`; Shown: full window | Global glass, live `ScreencopyView` | Always visible / hover bottom `14px` |
 | `DesktopWidgets.qml` | `PanelWindow` | `Bottom` | `material-glass-widget` | Full screen (internal column margins `t=50, l=20, r=20` so global shadows never clip) | `Ignore` | `None` | `leftCol` + `rightCol` only (0x0 when hidden) | Global glass (`widgetSurface: true` fallback), static wallpaper | `Super+W`, Control Center, System Menu, Settings |
 | `OverlayHost.qml` | `PanelWindow` | `Overlay` | `material-glass-popover` | Full screen | `Ignore` | `Exclusive` (`spotlight`, `clipboard`, `power`, `screenshare`), `OnDemand` (other modal), `None` | Full (modal), `358px` right strip (revealed toasts only), else `0x0` | Shared live `ScreencopyView` | Always mapped (`visible: true`) |
@@ -38,17 +38,17 @@ Related docs:
 
 ## 1. `TopBar.qml`
 
-Full-width `34px` top bar (`Theme.barHeight`). Uses static top-cropped wallpaper backdrop (`useScreencopy: false`, `cropHeight: 128` at full 1:1 native DPR) and `barMode: true` with a `1px` bottom `Theme.glassBorder` hairline.
+Transparent full-width top bar (`exclusiveZone: Theme.barHeight` = `34px`, `implicitHeight: Theme.barHeight + 36` so fallback drop shadows never clip) with **no full-bar glass strip or divider** — the desktop background shows straight through. Input `mask` is restricted to `leftPill`, `dynamicIsland`, and `rightPill` so empty bar space stays click-through. All three floating pills align horizontally at `y: IslandService.compactTopY` (`4px`) and `height: IslandService.compactHeight` (`26px`, `radius: height * 0.5`).
 
-- **Left Cluster (`spacing: 8`, `leftMargin: 10`, all borderless & transparent at rest with hover/active pill tint):**
-  1. **System Menu button (`32x24`):** Adaptive vector `FedoraLogo` (`size: 17`, badge tracks `Theme.accent`, inner `"f"` stays white). Click toggles `"system"` popover.
-  2. **Workspaces indicator (`24px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click calls `WayfireService.toggleOverview()`; wheel steps workspace `±1`.
-  3. **Weather control (`24px` tall):** Displays `SystemService.weatherIcon` (`15px`) and `SystemService.weatherTemp` (`12px` DemiBold). Left-click stores screen X and calls `ShellState.openWeatherPopover(pos.x)` to expand `WeatherPopover`; right-click calls `SystemService.refreshWeather()`.
+- **Left Pill (`leftPill`, unified `GlassCard` at `leftMargin: 12`, `spacing: 3`, `1x12` subtle vertical dividers between segments; inner segments `22px` tall, transparent at rest with concentric hover/active pill tint & press glow on `leftPill`):**
+  1. **System Menu button (`30x22`):** Adaptive vector `FedoraLogo` (`size: 16`, badge tracks `Theme.accent`, inner `"f"` stays white). Click toggles `"system"` popover.
+  2. **Workspaces segment (`22px` tall):** Repeats `WayfireService.workspaces`. Active dot `22x7` (`Theme.accent`), occupied `9x7`, empty `7x7`. Left-click dot switches workspace; right-click calls `WayfireService.toggleOverview()`; wheel steps workspace `±1`.
+  3. **Weather segment (`22px` tall):** Displays `SystemService.weatherIcon` (`15px`) and `SystemService.weatherTemp` (`12px` DemiBold). Left-click stores screen X and calls `ShellState.openWeatherPopover(pos.x)` to expand `WeatherPopover`; right-click calls `SystemService.refreshWeather()`.
 - **Center Cluster:**
-  - **Dynamic Island (`DynamicIslandBar.qml`, `26px` tall):** Replaces the old clock pill with a pitch-black (dark mode) / pure-white (light mode) Apple-style Dynamic Island pill with a `1px` `islandBorder` outline (the only bordered element on the top bar) and Material 3 accents. Hosts the live clock (keeping all `ShellConfig.clock*` keys), configurable compact activity (`Antigravity` static system-themed symbol + circular progress ring, or `Media` album art + tap-to-pause faux visualizer), and vertical scroll-down/scroll-up peek banners. Left-click expands `"island"`; right-click opens `"calendar"`.
-- **Right Cluster (`spacing: 6`, `rightMargin: 10`, borderless & transparent at rest):**
-  1. **System Tray (`SystemTray.items`):** `24x24` buttons (`15x15` `IconImage`). Left-click activates (or opens menu if `onlyMenu`); right-click displays menu at `(trayBtn.x, bar.height)`; middle-click calls `secondaryActivate()`.
-  2. **Control Center Status cluster (`24px` tall):** Shows Wi-Fi/Ethernet icon, Bluetooth icon (accent when connected), Volume icon, and Battery icon + percent (if `hasBattery`; green charging, red `<= 18%`). Click toggles `"control"`; wheel adjusts volume `±5%` and shows OSD.
+  - **Dynamic Island (`DynamicIslandBar.qml`, `26px` tall):** Pitch-black (dark mode) / pure-white (light mode) Apple-style Dynamic Island pill with a `1px` `islandBorder` outline and Material 3 accents. Hosts the live clock (keeping all `ShellConfig.clock*` keys), configurable compact activity (`Antigravity` static system-themed symbol + circular progress ring, or `Media` album art + tap-to-pause faux visualizer), and vertical scroll-down/scroll-up peek banners. Left-click expands `"island"`; right-click opens `"calendar"`.
+- **Right Pill (`rightPill`, unified `GlassCard` at `rightMargin: 12`, `spacing: 3`, `1x12` subtle vertical divider shown when tray items exist; inner segments `22px` tall, transparent at rest with concentric hover/active pill tint & press glow on `rightPill`):**
+  1. **System Tray (`SystemTray.items`):** `24x22` buttons (`15x15` `IconImage`). Left-click activates (or opens menu if `onlyMenu`); right-click displays menu at mapped `(pos.x, Theme.barHeight)`; middle-click calls `secondaryActivate()`.
+  2. **Control Center Status segment (`22px` tall):** Shows Wi-Fi/Ethernet icon, Bluetooth icon (accent when connected), Volume icon, and Battery icon + percent (if `hasBattery`; green charging, red `<= 18%`). Click toggles `"control"`; wheel adjusts volume `±5%` and shows OSD.
 
 ---
 

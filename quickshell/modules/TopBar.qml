@@ -19,7 +19,9 @@ PanelWindow {
         right: true
     }
 
-    implicitHeight: Theme.barHeight
+    // Extra vertical headroom lets fallback drop shadows render unclipped while
+    // exclusiveZone stays Theme.barHeight and mask restricts input strictly to the pills.
+    implicitHeight: Theme.barHeight + 36
     exclusiveZone: Theme.barHeight
     color: "transparent"
 
@@ -28,49 +30,46 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     readonly property string glassSurfaceNamespace: "material-glass-bar"
 
+    mask: Region {
+        Region { item: leftPill }
+        Region { item: dynamicIsland }
+        Region { item: rightPill }
+    }
+
     LiquidGlassBackdrop {
         id: barBackdrop
         targetScreen: bar.targetScreen
         useScreencopy: false
         surfaceNamespace: "material-glass-bar"
         suspended: GlassBridge.connected
-        cropHeight: 128
     }
 
-    // Material Glass top bar surface
+    // LEFT PILL: Unified Liquid Glass pill hosting System Menu, Workspaces & Weather
     GlassCard {
-        id: barSurface
-        anchors.fill: parent
+        id: leftPill
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        y: IslandService.compactTopY
+        implicitWidth: Math.round(leftCluster.implicitWidth + 4)
+        height: IslandService.compactHeight
+        radius: height * 0.5
         backdrop: barBackdrop
-        barMode: true
-        radius: 0
         color: Theme.barBg
-        borderAlpha: 0.16
-        showSpecular: false
+        borderAlpha: 0.22
 
-        // Bottom subtle glass divider
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 1
-            color: Theme.glassBorder
-        }
+        Behavior on implicitWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
-        // LEFT CLUSTER: System Menu + GNOME Workspace Pill + Weather Pill
         RowLayout {
             id: leftCluster
-            anchors.left: parent.left
-            anchors.leftMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
+            anchors.centerIn: parent
+            spacing: 3
 
             // System Menu Button (macOS Apple / GNOME menu hybrid)
             Rectangle {
                 id: sysBtn
-                implicitWidth: 32
-                implicitHeight: 24
-                radius: Theme.radiusPill
+                implicitWidth: 30
+                implicitHeight: 22
+                radius: height * 0.5
                 color: ShellState.activePopover === "system"
                     ? Theme.accentSoft
                     : (sysMouse.containsMouse ? Theme.glassTileHover : "transparent")
@@ -81,8 +80,8 @@ PanelWindow {
                     id: sysSpring
                     hovered: sysMouse.containsMouse
                     pressed: sysMouse.pressed
-                    hoverScaleX: 1.06; hoverScaleY: 1.07
-                    pressScaleX: 0.93; pressScaleY: 0.92
+                    hoverScaleX: 1.06; hoverScaleY: 1.06
+                    pressScaleX: 0.93; pressScaleY: 0.93
                 }
                 transform: Scale {
                     xScale: sysSpring.scaleX; yScale: sysSpring.scaleY
@@ -91,7 +90,7 @@ PanelWindow {
 
                 FedoraLogo {
                     anchors.centerIn: parent
-                    size: 17
+                    size: 16
                 }
 
                 MouseArea {
@@ -100,19 +99,26 @@ PanelWindow {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        const pt = sysBtn.mapToItem(barSurface, sysBtn.width * 0.5, sysBtn.height * 0.5);
-                        barSurface.triggerGlow(pt.x, pt.y, 0.85);
+                        const pt = sysBtn.mapToItem(leftPill, sysBtn.width * 0.5, sysBtn.height * 0.5);
+                        leftPill.triggerGlow(pt.x, pt.y, 0.55);
                         ShellState.togglePopover("system");
                     }
                 }
             }
 
-            // Overview / Workspaces Pill
+            Rectangle {
+                implicitWidth: 1
+                implicitHeight: 12
+                radius: 0.5
+                color: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, Theme.isLight ? 0.14 : 0.16)
+            }
+
+            // Overview / Workspaces Segment
             Rectangle {
                 id: wsPill
-                implicitWidth: wsRow.implicitWidth + 16
-                implicitHeight: 24
-                radius: Theme.radiusPill
+                implicitWidth: wsRow.implicitWidth + 14
+                implicitHeight: 22
+                radius: height * 0.5
                 color: wsMouse.containsMouse ? Theme.glassTileHover : "transparent"
                 clip: true
 
@@ -160,8 +166,8 @@ PanelWindow {
                                 anchors.margins: -4
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    const pt = parent.mapToItem(barSurface, parent.width * 0.5, parent.height * 0.5);
-                                    barSurface.triggerGlow(pt.x, pt.y, 0.7);
+                                    const pt = parent.mapToItem(leftPill, parent.width * 0.5, parent.height * 0.5);
+                                    leftPill.triggerGlow(pt.x, pt.y, 0.5);
                                     WayfireService.switchWorkspace(modelData.x, modelData.y);
                                 }
                             }
@@ -170,12 +176,19 @@ PanelWindow {
                 }
             }
 
-            // Weather Pill (logo + temperature; expands to WeatherPopover on click)
+            Rectangle {
+                implicitWidth: 1
+                implicitHeight: 12
+                radius: 0.5
+                color: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, Theme.isLight ? 0.14 : 0.16)
+            }
+
+            // Weather Segment (icon + temperature; expands to WeatherPopover on click)
             Rectangle {
                 id: weatherPill
-                implicitWidth: weatherRow.implicitWidth + 16
-                implicitHeight: 24
-                radius: Theme.radiusPill
+                implicitWidth: weatherRow.implicitWidth + 14
+                implicitHeight: 22
+                radius: height * 0.5
                 color: ShellState.activePopover === "weather"
                     ? Theme.accentSoft
                     : (weatherMouse.containsMouse ? Theme.glassTileHover : "transparent")
@@ -188,8 +201,8 @@ PanelWindow {
                     id: weatherSpring
                     hovered: weatherMouse.containsMouse
                     pressed: weatherMouse.pressed
-                    hoverScaleX: 1.05; hoverScaleY: 1.06
-                    pressScaleX: 0.94; pressScaleY: 0.93
+                    hoverScaleX: 1.05; hoverScaleY: 1.05
+                    pressScaleX: 0.94; pressScaleY: 0.94
                 }
                 transform: Scale {
                     xScale: weatherSpring.scaleX; yScale: weatherSpring.scaleY
@@ -228,8 +241,8 @@ PanelWindow {
                         if (mouse.button === Qt.RightButton) {
                             SystemService.refreshWeather();
                         } else {
-                            const pt = weatherPill.mapToItem(barSurface, weatherPill.width * 0.5, weatherPill.height * 0.5);
-                            barSurface.triggerGlow(pt.x, pt.y, 0.85);
+                            const pt = weatherPill.mapToItem(leftPill, weatherPill.width * 0.5, weatherPill.height * 0.5);
+                            leftPill.triggerGlow(pt.x, pt.y, 0.55);
                             const pos = weatherPill.mapToItem(null, 0, 0);
                             ShellState.openWeatherPopover(pos.x);
                         }
@@ -237,28 +250,40 @@ PanelWindow {
                 }
             }
         }
+    }
 
-        // CENTER CLUSTER: Apple-style Dynamic Island (Clock + Media + Antigravity Agents)
-        DynamicIslandBar {
-            id: dynamicIsland
-            anchors.centerIn: parent
-            onActivated: (cx, cy) => {
-                const pt = dynamicIsland.mapToItem(barSurface, cx, cy);
-                barSurface.triggerGlow(pt.x, pt.y, 0.85);
-            }
-        }
+    // CENTER CLUSTER: Apple-style Dynamic Island (Clock + Media + Antigravity Agents)
+    DynamicIslandBar {
+        id: dynamicIsland
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: IslandService.compactTopY
+    }
 
-        // RIGHT CLUSTER: Tray + Control Center Pill
+    // RIGHT PILL: Unified Liquid Glass pill hosting System Tray & Control Center Status
+    GlassCard {
+        id: rightPill
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        y: IslandService.compactTopY
+        implicitWidth: Math.round(rightCluster.implicitWidth + 4)
+        height: IslandService.compactHeight
+        radius: height * 0.5
+        backdrop: barBackdrop
+        color: Theme.barBg
+        borderAlpha: 0.22
+
+        Behavior on implicitWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+
         RowLayout {
             id: rightCluster
-            anchors.right: parent.right
-            anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+            anchors.centerIn: parent
+            spacing: 3
 
             // System Tray Icons
             Row {
-                spacing: 4
+                id: trayRow
+                Layout.leftMargin: 2
+                spacing: 2
                 visible: SystemTray.items && SystemTray.items.values.length > 0
 
                 Repeater {
@@ -268,9 +293,11 @@ PanelWindow {
                         id: trayBtn
                         required property SystemTrayItem modelData
                         width: 24
-                        height: 24
-                        radius: Theme.radiusPill
+                        height: 22
+                        radius: height * 0.5
                         color: trayMouse.containsMouse ? Theme.glassTileHover : "transparent"
+
+                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                         IconImage {
                             anchors.centerIn: parent
@@ -287,11 +314,14 @@ PanelWindow {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
+                                const pt = trayBtn.mapToItem(rightPill, trayBtn.width * 0.5, trayBtn.height * 0.5);
+                                rightPill.triggerGlow(pt.x, pt.y, 0.5);
+                                const pos = trayBtn.mapToItem(null, 0, 0);
                                 if (mouse.button === Qt.LeftButton) {
-                                    if (modelData.onlyMenu) modelData.display(bar, trayBtn.x, bar.height);
+                                    if (modelData.onlyMenu) modelData.display(bar, Math.round(pos.x), Theme.barHeight);
                                     else modelData.activate();
                                 } else if (mouse.button === Qt.RightButton) {
-                                    modelData.display(bar, trayBtn.x, bar.height);
+                                    modelData.display(bar, Math.round(pos.x), Theme.barHeight);
                                 } else if (mouse.button === Qt.MiddleButton) {
                                     modelData.secondaryActivate();
                                 }
@@ -301,12 +331,20 @@ PanelWindow {
                 }
             }
 
-            // Unified GNOME / macOS Control Center Status Pill
+            Rectangle {
+                visible: trayRow.visible
+                implicitWidth: 1
+                implicitHeight: 12
+                radius: 0.5
+                color: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, Theme.isLight ? 0.14 : 0.16)
+            }
+
+            // Unified GNOME / macOS Control Center Status Segment
             Rectangle {
                 id: statusPill
-                implicitWidth: statusRow.implicitWidth + 18
-                implicitHeight: 24
-                radius: Theme.radiusPill
+                implicitWidth: statusRow.implicitWidth + 16
+                implicitHeight: 22
+                radius: height * 0.5
                 color: ShellState.activePopover === "control"
                     ? Theme.accentSoft
                     : (statusMouse.containsMouse ? Theme.glassTileHover : "transparent")
@@ -317,8 +355,8 @@ PanelWindow {
                     id: statusSpring
                     hovered: statusMouse.containsMouse
                     pressed: statusMouse.pressed
-                    hoverScaleX: 1.04; hoverScaleY: 1.06
-                    pressScaleX: 0.95; pressScaleY: 0.93
+                    hoverScaleX: 1.04; hoverScaleY: 1.05
+                    pressScaleX: 0.95; pressScaleY: 0.94
                 }
                 transform: Scale {
                     xScale: statusSpring.scaleX; yScale: statusSpring.scaleY
@@ -382,8 +420,8 @@ PanelWindow {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        const pt = statusPill.mapToItem(barSurface, statusPill.width * 0.5, statusPill.height * 0.5);
-                        barSurface.triggerGlow(pt.x, pt.y, 0.85);
+                        const pt = statusPill.mapToItem(rightPill, statusPill.width * 0.5, statusPill.height * 0.5);
+                        rightPill.triggerGlow(pt.x, pt.y, 0.55);
                         ShellState.togglePopover("control");
                     }
                     onWheel: wheel => {
