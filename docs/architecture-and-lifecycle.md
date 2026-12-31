@@ -95,7 +95,7 @@ Symlinked via `quickshell/` -> `~/.config/quickshell/material-glass`. Launched b
 
 - Top pragma: `//@ pragma UseQApplication` (enables Qt Widgets/QApplication features needed by Quickshell integrations).
 - Root object: `ShellRoot { id: root }`.
-- Imports: `QtQuick`, `Quickshell`, `Quickshell.Io`, `./services`, `./modules`.
+- Imports: `QtQuick`, `Quickshell`, `Quickshell.Io`, `Quickshell.Wayland`, `./services`, `./modules`.
 
 ### Per-Monitor Mounting
 Uses `Variants { model: Quickshell.screens }` with a `Scope { required property ShellScreen modelData }` instantiating 5 `PanelWindow` modules per screen:
@@ -138,6 +138,7 @@ qs -c material-glass ipc call shell <method> [args...]
 - `brightOsdDelay` (`80ms`): gives `brightnessctl -m` async read time to finish after `brightnessctl set`, then maps `> 0.6` -> `"brightness_high"`, `> 0.3` -> `"brightness_medium"`, else `"brightness_low"` and calls `ShellState.showOsd(ic, "Brightness", SystemService.brightness, false)`.
 - `micOsdDelay` (`50ms`): refreshes default audio source state via `SystemService.refreshMicForOsd()` after `toggleMicMute()`.
 - `Connections { target: SystemService }`: `onKbdBacklightEvent(level, maxLevel)` shows the keyboard backlight meter OSD (`"Off"` or `"XX%"`), and `onMicOsdReady(muted, volume)` shows the compact microphone toggle OSD (`"Microphone Off"` / `"Microphone On"`).
+- `IdleMonitor { id: idleLockMonitor }`: subscribes to Wayfire's `ext-idle-notify-v1` protocol (`timeout: ShellConfig.idleLockTimeout`, `enabled: ShellConfig.idleAutoLockEnabled && ShellConfig.idleLockTimeout > 0`, `respectInhibitors: ShellConfig.idleRespectInhibitors`) and launches `hyprlock` (guarded by `pgrep -x hyprlock`) while closing open popovers when `isIdle` becomes `true`.
 
 ---
 

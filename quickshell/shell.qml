@@ -2,6 +2,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import "./services"
 import "./modules"
 
@@ -162,5 +163,19 @@ ShellRoot {
         id: micOsdDelay
         interval: 50
         onTriggered: SystemService.refreshMicForOsd()
+    }
+
+    // Automatic idle lock via Wayland ext-idle-notify-v1 (launches hyprlock if not already running)
+    IdleMonitor {
+        id: idleLockMonitor
+        enabled: ShellConfig.idleAutoLockEnabled && ShellConfig.idleLockTimeout > 0
+        timeout: ShellConfig.idleLockTimeout
+        respectInhibitors: ShellConfig.idleRespectInhibitors
+        onIsIdleChanged: {
+            if (isIdle) {
+                ShellState.closePopovers();
+                Quickshell.execDetached(["sh", "-c", "pgrep -x hyprlock >/dev/null || exec hyprlock"]);
+            }
+        }
     }
 }

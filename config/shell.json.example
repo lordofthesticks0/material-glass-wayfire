@@ -44,5 +44,10 @@
     "dynamicFromAudio": true,
     "schemeType": "scheme-content",
     "applySystem": true
+  },
+  "idle": {
+    "autoLockEnabled": true,
+    "lockTimeout": 300,
+    "respectInhibitors": true
   }
 }

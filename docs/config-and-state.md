@@ -116,6 +116,9 @@ Symlinked to `~/.config/material-glass/shell.json` (gitignored locally; tracked 
 | `theme.dynamicFromAudio` | bool | `true` | `true` | — | `Theme.qml` (when `true`, playing album art overrides wallpaper Material 3 palette) |
 | `theme.schemeType` | string | `"scheme-tonal-spot"` | `"scheme-tonal-spot"` | Valid `matugen` scheme (`scheme-tonal-spot`, `scheme-vibrant`, `scheme-expressive`, `scheme-fidelity`, `scheme-content`, `scheme-fruit-salad`, `scheme-monochrome`, `scheme-neutral`, `scheme-rainbow`, `scheme-smart`) | `Theme.qml` -> `wf-theme --type` |
 | `theme.applySystem` | bool | `true` | `true` | — | `Theme.qml` (when `false`, passes `--no-system` so GTK/GNOME/Wayfire are untouched) |
+| `idle.autoLockEnabled` | bool | `true` | `true` | — | `shell.qml` `IdleMonitor` (`ext-idle-notify-v1` -> `hyprlock`) |
+| `idle.lockTimeout` | int | `300` | `300` | clamped `30..3600` s | `shell.qml` `IdleMonitor.timeout` |
+| `idle.respectInhibitors` | bool | `true` | `true` | — | `shell.qml` `IdleMonitor.respectInhibitors` |
 
 ---
 
@@ -249,7 +252,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 
 ## 4. `config/hyprlock.conf`
 
-Symlinked to `~/.config/hypr/hyprlock.conf`. Launched by `Super+L`, `ControlCenter.qml`, or `SettingsPopover.qml` (Lock Screen tab, which also edits `general`, `background`, and `input-field` parameters).
+Symlinked to `~/.config/hypr/hyprlock.conf`. Launched manually via `Super+L`, `ControlCenter.qml`, or `SettingsPopover.qml` (Lock Screen tab, which also edits idle auto-lock settings plus `general`, `background`, and `input-field` parameters), and automatically on idle via `quickshell/shell.qml`'s `IdleMonitor` (`idle.lockTimeout`, default `300s`).
 
 | Section | Key Settings |
 |---|---|

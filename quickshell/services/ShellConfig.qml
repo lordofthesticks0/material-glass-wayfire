@@ -54,6 +54,11 @@ Singleton {
     property string themeSchemeType: "scheme-tonal-spot"
     property bool themeApplySystem: true
 
+    // Idle auto-lock settings (Wayland ext-idle-notify-v1 -> hyprlock)
+    property bool idleAutoLockEnabled: true
+    property int idleLockTimeout: 300
+    property bool idleRespectInhibitors: true
+
     readonly property string effectiveTimeFormat: {
         if (clockTimeFormat && clockTimeFormat.trim().length > 0) {
             return clockTimeFormat;
@@ -129,6 +134,7 @@ Singleton {
             const ws = (parsed.workspaces && typeof parsed.workspaces === "object") ? parsed.workspaces : {};
             const theme = (parsed.theme && typeof parsed.theme === "object") ? parsed.theme : {};
             const autoSched = (theme.autoSchedule && typeof theme.autoSchedule === "object") ? theme.autoSchedule : {};
+            const idle = (parsed.idle && typeof parsed.idle === "object") ? parsed.idle : {};
 
             clockShowDate = _bool(clock.showDate, clockShowDate);
             clockDateFormat = _str(clock.dateFormat, clockDateFormat);
@@ -171,6 +177,10 @@ Singleton {
             if (validSchemes.indexOf(rawScheme) !== -1) themeSchemeType = rawScheme;
             themeApplySystem = _bool(theme.applySystem, themeApplySystem);
 
+            idleAutoLockEnabled = _bool(idle.autoLockEnabled, idleAutoLockEnabled);
+            idleLockTimeout = Math.max(30, Math.min(3600, Math.round(_num(idle.lockTimeout, idleLockTimeout))));
+            idleRespectInhibitors = _bool(idle.respectInhibitors, idleRespectInhibitors);
+
             revision += 1;
         } catch (e) {
             console.warn("ShellConfig: failed to parse", configPath, e);
@@ -201,6 +211,8 @@ Singleton {
             value = Math.max(340, Math.min(560, Math.round(value)));
         } else if (key === "mediaAllowedPlayers") {
             value = _playerList(value, mediaAllowedPlayers);
+        } else if (key === "idleLockTimeout") {
+            value = Math.max(30, Math.min(3600, Math.round(value)));
         }
         root[key] = value;
         revision += 1;
@@ -253,6 +265,11 @@ Singleton {
                 dynamicFromAudio: themeDynamicFromAudio,
                 schemeType: themeSchemeType,
                 applySystem: themeApplySystem
+            },
+            idle: {
+                autoLockEnabled: idleAutoLockEnabled,
+                lockTimeout: idleLockTimeout,
+                respectInhibitors: idleRespectInhibitors
             }
         }, null, 2) + "\n";
         _suppressReload = true;

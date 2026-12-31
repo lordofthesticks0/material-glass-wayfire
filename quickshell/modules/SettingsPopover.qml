@@ -2471,6 +2471,30 @@ Item {
                         spacing: 12
 
                         SectionCard {
+                            title: "Idle Auto-Lock"
+                            icon: "bedtime"
+
+                            ToggleRow {
+                                label: "Auto-Lock on Idle"
+                                desc: "Automatically launch Hyprlock after inactivity (before DPMS screen-off)"
+                                checked: ShellConfig.idleAutoLockEnabled
+                                onToggled: v => ShellConfig.setSetting("idleAutoLockEnabled", v)
+                            }
+                            SliderRow {
+                                label: "Auto-Lock Timeout"
+                                value: ShellConfig.idleLockTimeout
+                                minValue: 30; maxValue: 1800; stepSize: 30; decimals: 0; suffix: " s"
+                                onValueEdited: v => ShellConfig.setSetting("idleLockTimeout", Math.round(v))
+                            }
+                            ToggleRow {
+                                label: "Respect Media / Fullscreen Inhibitors"
+                                desc: "Skip auto-lock while apps inhibit idle (e.g. video playback)"
+                                checked: ShellConfig.idleRespectInhibitors
+                                onToggled: v => ShellConfig.setSetting("idleRespectInhibitors", v)
+                            }
+                        }
+
+                        SectionCard {
                             title: "General"
                             icon: "lock"
 
