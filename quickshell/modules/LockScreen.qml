@@ -307,14 +307,18 @@ WlSessionLock {
                     id: heroClock
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
-                    anchors.topMargin: Math.max(66, Math.round(lockSurface.height * 0.088))
+                    anchors.topMargin: lockSurface.showBothWidgets
+                        ? Math.max(46, Math.round(lockSurface.height * 0.055))
+                        : Math.max(66, Math.round(lockSurface.height * 0.085))
                     spacing: 2
+
+                    Behavior on anchors.topMargin { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Qt.formatDateTime(SystemService.now, "dddd, MMMM d")
                         font.family: Theme.fontSans
-                        font.pixelSize: 19
+                        font.pixelSize: lockSurface.showBothWidgets ? 17 : 19
                         font.weight: Font.DemiBold
                         color: Qt.rgba(1, 1, 1, 0.88)
                         style: Text.Raised
@@ -325,7 +329,9 @@ WlSessionLock {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Qt.formatDateTime(SystemService.now, ShellConfig.clockUse12Hour ? "h:mm" : "HH:mm")
                         font.family: ShellConfig.clockFontFamily !== "" ? ShellConfig.clockFontFamily : Theme.fontSans
-                        font.pixelSize: Math.max(76, Math.min(104, Math.round(lockSurface.height * 0.105)))
+                        font.pixelSize: lockSurface.showBothWidgets
+                            ? Math.max(64, Math.min(82, Math.round(lockSurface.height * 0.085)))
+                            : Math.max(76, Math.min(104, Math.round(lockSurface.height * 0.105)))
                         font.weight: Font.Bold
                         font.features: ({ "tnum": 1 })
                         font.letterSpacing: -2.0
@@ -336,23 +342,24 @@ WlSessionLock {
                 }
 
                 // -------------------------------------------------------------
-                // 4. CENTER DYNAMIC WIDGETS (Music Circular Visualizer + Antigravity)
+                // 4. UNIFIED LIQUID GLASS HUB (Music above · Antigravity below)
                 // -------------------------------------------------------------
-                Row {
-                    id: widgetsRow
+                Item {
+                    id: hubBand
                     visible: lockSurface.hasMedia || lockSurface.hasAgents
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: 24
-                    spacing: 18
+                    anchors.top: heroClock.bottom
+                    anchors.bottom: authDock.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
 
-                    // 4A. MUSIC WIDGET WITH CIRCULAR M3 VISUALIZER
                     GlassCard {
-                        id: musicLockCard
-                        visible: lockSurface.hasMedia
-                        width: Math.min(410, Math.round(lockSurface.width * (lockSurface.showBothWidgets ? 0.44 : 0.56)))
-                        height: 204
-                        radius: Theme.radiusXl
+                        id: hubCard
+                        anchors.centerIn: parent
+                        width: Math.min(436, Math.round(lockSurface.width * 0.62))
+                        height: Math.min(hubBand.height, hubCol.implicitHeight + 36)
+                        radius: 28
                         backdrop: lockBackdrop
 
                         readonly property real trackLen: SystemService.mediaLength
@@ -360,485 +367,494 @@ WlSessionLock {
                             ? Math.max(0.0, Math.min(1.0, lockSurface._mediaPosSec / trackLen))
                             : 0.0
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 20
-                            anchors.topMargin: 16
-                            anchors.bottomMargin: 16
-                            spacing: 16
-
-                            CircularAudioVisualizer {
-                                id: lockCircularViz
-                                Layout.alignment: Qt.AlignVCenter
-                                size: 166
-                                artSize: 90
-                                artUrl: SystemService.mediaArtUrl
-                                playing: SystemService.mediaPlaying
-                                active: LockState.locked && musicLockCard.visible
-                                progress: musicLockCard.trackProg
-                                spectrum: IslandService.expandedSpectrum
-                                spectrumActive: IslandService.expandedSpectrumActive
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                spacing: 8
-
-                                Item { Layout.fillHeight: true }
-
-                                // Player badge pill
-                                Rectangle {
-                                    visible: SystemService.activePlayer && (SystemService.activePlayer.identity || "") !== ""
-                                    implicitWidth: playerTagRow.implicitWidth + 14
-                                    implicitHeight: 22
-                                    radius: 11
-                                    color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, Theme.isLight ? 0.16 : 0.20)
-                                    border.width: 1
-                                    border.color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.30)
-
-                                    Row {
-                                        id: playerTagRow
-                                        anchors.centerIn: parent
-                                        spacing: 5
-                                        MaterialIcon {
-                                            icon: "graphic_eq"
-                                            size: 12
-                                            color: Theme.m3Primary
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                        Text {
-                                            text: SystemService.activePlayer ? (SystemService.activePlayer.identity || "Music") : "Music"
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 10
-                                            font.weight: Font.DemiBold
-                                            color: Theme.m3Primary
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                    }
-                                }
-
-                                // Track title & artist
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    MarqueeText {
-                                        Layout.fillWidth: true
-                                        height: 22
-                                        text: SystemService.mediaTitle
-                                        maxChars: 16
-                                        fontFamily: Theme.fontSans
-                                        fontPixelSize: 15
-                                        fontWeight: Font.Bold
-                                        color: Theme.textPrimary
-                                        active: LockState.locked && musicLockCard.visible
-                                    }
-
-                                    MarqueeText {
-                                        Layout.fillWidth: true
-                                        height: 18
-                                        text: SystemService.mediaArtist !== ""
-                                            ? SystemService.mediaArtist
-                                            : (SystemService.mediaAlbum !== "" ? SystemService.mediaAlbum : "Playing")
-                                        maxChars: 20
-                                        fontFamily: Theme.fontSans
-                                        fontPixelSize: 12
-                                        fontWeight: Font.Medium
-                                        color: Theme.textSecondary
-                                        active: LockState.locked && musicLockCard.visible
-                                    }
-                                }
-
-                                // Track elapsed / total timestamps
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    visible: musicLockCard.trackLen > 0
-
-                                    Text {
-                                        text: lockSurface._formatMediaTime(lockSurface._mediaPosSec)
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        font.weight: Font.Medium
-                                        font.features: ({ "tnum": 1 })
-                                        color: Theme.m3Primary
-                                    }
-                                    Text {
-                                        text: "/"
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        color: Theme.textMuted
-                                    }
-                                    Text {
-                                        text: lockSurface._formatMediaTime(musicLockCard.trackLen)
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        font.weight: Font.Medium
-                                        font.features: ({ "tnum": 1 })
-                                        color: Theme.textMuted
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                }
-
-                                // Tactile M3 Playback Controls
-                                Row {
-                                    spacing: 10
-                                    Layout.topMargin: 2
-
-                                    Repeater {
-                                        model: [
-                                            { ic: "skip_previous", act: "prev" },
-                                            { ic: SystemService.mediaPlaying ? "pause" : "play_arrow", act: "toggle" },
-                                            { ic: "skip_next", act: "next" }
-                                        ]
-
-                                        Rectangle {
-                                            required property var modelData
-                                            readonly property bool isMain: modelData.act === "toggle"
-                                            width: isMain ? 42 : 34
-                                            height: isMain ? 42 : 34
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            radius: width * 0.5
-                                            color: isMain
-                                                ? (mBtnM.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary)
-                                                : (mBtnM.containsMouse ? Theme.glassTileHover : Theme.glassTile)
-                                            border.width: isMain ? 0 : 1
-                                            border.color: mBtnM.containsMouse ? Theme.glassBorderStrong : Theme.glassBorder
-
-                                            Behavior on color { ColorAnimation { duration: 140 } }
-
-                                            MaterialIcon {
-                                                anchors.centerIn: parent
-                                                icon: modelData.ic
-                                                size: isMain ? 22 : 18
-                                                filled: true
-                                                color: isMain ? Theme.m3OnPrimary : Theme.textPrimary
-                                            }
-
-                                            MouseArea {
-                                                id: mBtnM
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    const p = SystemService.activePlayer;
-                                                    if (p) {
-                                                        if (modelData.act === "prev") p.previous();
-                                                        else if (modelData.act === "next") p.next();
-                                                        else p.togglePlaying();
-                                                    }
-                                                    lockSurface._refocusInput();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Item { Layout.fillHeight: true }
-                            }
-                        }
-                    }
-
-                    // 4B. ANTIGRAVITY AGENT STATUS WIDGET
-                    // Shown ONLY for agents active when locked (or started while locked),
-                    // persisting cleanly as "Done" if they finish before unlock.
-                    GlassCard {
-                        id: agyLockCard
-                        visible: lockSurface.hasAgents
-                        width: Math.min(410, Math.round(lockSurface.width * (lockSurface.showBothWidgets ? 0.44 : 0.56)))
-                        height: Math.max(204, Math.min(276, agyCardContent.implicitHeight + 32))
-                        radius: Theme.radiusXl
-                        backdrop: lockBackdrop
-
-                        readonly property string headerStatusText: {
+                        readonly property string agyHeaderStatusText: {
                             const act = LockState.activeAgentCount;
                             const done = LockState.doneAgentCount;
                             if (act > 0 && done > 0) return act + " running · " + done + " done";
                             if (act > 0) return act === 1 ? "Running" : (act + " running");
                             return done === 1 ? "Done" : (done + " done");
                         }
+                        readonly property bool agyAllDone: LockState.activeAgentCount === 0 && LockState.doneAgentCount > 0
 
-                        readonly property bool allDone: LockState.activeAgentCount === 0 && LockState.doneAgentCount > 0
+                        Flickable {
+                            anchors.fill: parent
+                            anchors.margins: 18
+                            contentWidth: width
+                            contentHeight: hubCol.implicitHeight
+                            clip: true
+                            interactive: contentHeight > height + 2
+                            boundsBehavior: Flickable.StopAtBounds
 
-                        ColumnLayout {
-                            id: agyCardContent
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 16
-                            spacing: 10
-
-                            // Card Header: Antigravity Logo + Title + Summary Badge
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 9
-
-                                Rectangle {
-                                    width: 28
-                                    height: 28
-                                    radius: 14
-                                    color: agyLockCard.allDone
-                                        ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.20)
-                                        : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
-                                    border.width: 1
-                                    border.color: agyLockCard.allDone
-                                        ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.36)
-                                        : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.34)
-
-                                    AntigravityLogo {
-                                        anchors.centerIn: parent
-                                        size: 16
-                                        baseColor: agyLockCard.allDone ? Theme.green : Theme.m3Primary
-                                    }
-                                }
-
-                                Text {
-                                    text: "Antigravity"
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 14
-                                    font.weight: Font.Bold
-                                    color: Theme.textPrimary
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Rectangle {
-                                    implicitWidth: badgeRow.implicitWidth + 14
-                                    implicitHeight: 22
-                                    radius: 11
-                                    color: agyLockCard.allDone
-                                        ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, Theme.isLight ? 0.16 : 0.20)
-                                        : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, Theme.isLight ? 0.16 : 0.20)
-                                    border.width: 1
-                                    border.color: agyLockCard.allDone
-                                        ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.38)
-                                        : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.32)
-
-                                    Row {
-                                        id: badgeRow
-                                        anchors.centerIn: parent
-                                        spacing: 5
-
-                                        MaterialIcon {
-                                            icon: agyLockCard.allDone ? "check_circle" : "neurology"
-                                            size: 12
-                                            filled: agyLockCard.allDone
-                                            color: agyLockCard.allDone ? Theme.green : Theme.m3Primary
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                        Text {
-                                            text: agyLockCard.headerStatusText
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                            color: agyLockCard.allDone ? Theme.green : Theme.m3Primary
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Agent Rows (up to 3 visible cleanly)
                             ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
+                                id: hubCol
+                                width: parent.width
+                                spacing: 14
 
-                                Repeater {
-                                    model: LockState.lockAgentItems.slice(0, 3)
+                                // ---------------------------------------------
+                                // 4A. MUSIC SECTION (Circular M3 Visualizer)
+                                // ---------------------------------------------
+                                RowLayout {
+                                    id: musicSection
+                                    visible: lockSurface.hasMedia
+                                    Layout.fillWidth: true
+                                    spacing: 16
 
-                                    Rectangle {
-                                        id: agRow
-                                        required property var modelData
-                                        readonly property bool isDone: !!modelData.isDone
-                                        readonly property bool isError: modelData.outcome === "error"
-                                        readonly property bool needsInput: modelData.outcome === "needs_input"
-                                        readonly property color rowAccent: isError
-                                            ? Theme.m3Error
-                                            : (isDone ? Theme.green : (needsInput ? Theme.m3Tertiary : Theme.m3Primary))
+                                    CircularAudioVisualizer {
+                                        id: lockCircularViz
+                                        Layout.alignment: Qt.AlignVCenter
+                                        size: lockSurface.showBothWidgets ? 150 : 168
+                                        artSize: lockSurface.showBothWidgets ? 80 : 92
+                                        artUrl: SystemService.mediaArtUrl
+                                        playing: SystemService.mediaPlaying
+                                        active: LockState.locked && musicSection.visible
+                                        progress: hubCard.trackProg
+                                        spectrum: IslandService.expandedSpectrum
+                                        spectrumActive: IslandService.expandedSpectrumActive
+                                    }
 
+                                    ColumnLayout {
                                         Layout.fillWidth: true
-                                        implicitHeight: agRowCol.implicitHeight + 18
-                                        radius: 14
-                                        color: Qt.rgba(rowAccent.r, rowAccent.g, rowAccent.b, isDone ? (Theme.isLight ? 0.12 : 0.14) : (Theme.isLight ? 0.09 : 0.11))
-                                        border.width: 1
-                                        border.color: Qt.rgba(rowAccent.r, rowAccent.g, rowAccent.b, isDone ? 0.34 : 0.24)
+                                        Layout.alignment: Qt.AlignVCenter
+                                        spacing: 7
 
+                                        // Player badge pill
+                                        Rectangle {
+                                            visible: SystemService.activePlayer && (SystemService.activePlayer.identity || "") !== ""
+                                            implicitWidth: playerTagRow.implicitWidth + 14
+                                            implicitHeight: 22
+                                            radius: 11
+                                            color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, Theme.isLight ? 0.16 : 0.20)
+                                            border.width: 1
+                                            border.color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.30)
+
+                                            Row {
+                                                id: playerTagRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                MaterialIcon {
+                                                    icon: "graphic_eq"
+                                                    size: 12
+                                                    color: Theme.m3Primary
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                                Text {
+                                                    text: SystemService.activePlayer ? (SystemService.activePlayer.identity || "Music") : "Music"
+                                                    font.family: Theme.fontSans
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                    color: Theme.m3Primary
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                            }
+                                        }
+
+                                        // Track title & artist
                                         ColumnLayout {
-                                            id: agRowCol
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            anchors.margins: 10
-                                            spacing: 5
+                                            Layout.fillWidth: true
+                                            spacing: 2
 
-                                            // Top line: Status icon/spinner + Workspace · Model + Elapsed/Done time
-                                            RowLayout {
+                                            MarqueeText {
                                                 Layout.fillWidth: true
-                                                spacing: 7
+                                                height: 22
+                                                text: SystemService.mediaTitle
+                                                maxChars: 18
+                                                fontFamily: Theme.fontSans
+                                                fontPixelSize: 15
+                                                fontWeight: Font.Bold
+                                                color: Theme.textPrimary
+                                                active: LockState.locked && musicSection.visible
+                                            }
 
-                                                Item {
-                                                    width: 18
-                                                    height: 18
-                                                    Layout.alignment: Qt.AlignVCenter
+                                            MarqueeText {
+                                                Layout.fillWidth: true
+                                                height: 18
+                                                text: SystemService.mediaArtist !== ""
+                                                    ? SystemService.mediaArtist
+                                                    : (SystemService.mediaAlbum !== "" ? SystemService.mediaAlbum : "Playing")
+                                                maxChars: 22
+                                                fontFamily: Theme.fontSans
+                                                fontPixelSize: 12
+                                                fontWeight: Font.Medium
+                                                color: Theme.textSecondary
+                                                active: LockState.locked && musicSection.visible
+                                            }
+                                        }
+
+                                        // Track elapsed / total timestamps
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            visible: hubCard.trackLen > 0
+
+                                            Text {
+                                                text: lockSurface._formatMediaTime(lockSurface._mediaPosSec)
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 11
+                                                font.weight: Font.Medium
+                                                font.features: ({ "tnum": 1 })
+                                                color: Theme.m3Primary
+                                            }
+                                            Text {
+                                                text: "/"
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 11
+                                                color: Theme.textMuted
+                                            }
+                                            Text {
+                                                text: lockSurface._formatMediaTime(hubCard.trackLen)
+                                                font.family: Theme.fontSans
+                                                font.pixelSize: 11
+                                                font.weight: Font.Medium
+                                                font.features: ({ "tnum": 1 })
+                                                color: Theme.textMuted
+                                            }
+                                            Item { Layout.fillWidth: true }
+                                        }
+
+                                        // Tactile M3 Playback Controls
+                                        Row {
+                                            spacing: 10
+                                            Layout.topMargin: 2
+
+                                            Repeater {
+                                                model: [
+                                                    { ic: "skip_previous", act: "prev" },
+                                                    { ic: SystemService.mediaPlaying ? "pause" : "play_arrow", act: "toggle" },
+                                                    { ic: "skip_next", act: "next" }
+                                                ]
+
+                                                Rectangle {
+                                                    required property var modelData
+                                                    readonly property bool isMain: modelData.act === "toggle"
+                                                    width: isMain ? 40 : 32
+                                                    height: isMain ? 40 : 32
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    radius: width * 0.5
+                                                    color: isMain
+                                                        ? (mBtnM.containsMouse ? Qt.lighter(Theme.m3Primary, 1.08) : Theme.m3Primary)
+                                                        : (mBtnM.containsMouse ? Theme.glassTileHover : Theme.glassTile)
+                                                    border.width: isMain ? 0 : 1
+                                                    border.color: mBtnM.containsMouse ? Theme.glassBorderStrong : Theme.glassBorder
+
+                                                    Behavior on color { ColorAnimation { duration: 140 } }
 
                                                     MaterialIcon {
-                                                        visible: agRow.isDone || agRow.isError
                                                         anchors.centerIn: parent
-                                                        icon: agRow.isError ? "error" : "check_circle"
-                                                        size: 17
+                                                        icon: modelData.ic
+                                                        size: isMain ? 21 : 17
                                                         filled: true
-                                                        color: agRow.rowAccent
+                                                        color: isMain ? Theme.m3OnPrimary : Theme.textPrimary
                                                     }
 
-                                                    IslandCircularProgress {
-                                                        visible: !agRow.isDone && !agRow.isError
-                                                        anchors.centerIn: parent
-                                                        active: visible && LockState.locked
-                                                        size: 17
-                                                        strokeWidth: 2.3
-                                                        value: agRow.modelData.stepsPercent || 0.0
-                                                        indeterminate: (agRow.modelData.stepsTotal || 0) === 0
-                                                        working: !agRow.needsInput
-                                                        trackColor: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, 0.14)
-                                                        fillColor: agRow.rowAccent
-                                                    }
-                                                }
-
-                                                Text {
-                                                    text: agRow.modelData.workspace || "Antigravity"
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Bold
-                                                    color: Theme.textPrimary
-                                                    elide: Text.ElideRight
-                                                    Layout.maximumWidth: 150
-                                                }
-
-                                                Text {
-                                                    visible: (agRow.modelData.model || "") !== ""
-                                                    text: "·  " + agRow.modelData.model
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.Medium
-                                                    color: Theme.textSecondary
-                                                    elide: Text.ElideRight
-                                                    Layout.fillWidth: true
-                                                }
-
-                                                Item {
-                                                    visible: (agRow.modelData.model || "") === ""
-                                                    Layout.fillWidth: true
-                                                }
-
-                                                Text {
-                                                    text: {
-                                                        if (agRow.isDone) {
-                                                            const tStr = agRow.modelData.finishedAtMs > 0
-                                                                ? Qt.formatTime(new Date(agRow.modelData.finishedAtMs), "HH:mm")
-                                                                : "";
-                                                            if (agRow.modelData.durationMs > 0) {
-                                                                return (agRow.isError ? "Error · " : "Done · ") + lockSurface._formatElapsed(agRow.modelData.durationMs);
+                                                    MouseArea {
+                                                        id: mBtnM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            const p = SystemService.activePlayer;
+                                                            if (p) {
+                                                                if (modelData.act === "prev") p.previous();
+                                                                else if (modelData.act === "next") p.next();
+                                                                else p.togglePlaying();
                                                             }
-                                                            return agRow.isError ? ("Error" + (tStr ? " · " + tStr : "")) : ("Done" + (tStr ? " · " + tStr : ""));
+                                                            lockSurface._refocusInput();
                                                         }
-                                                        if (agRow.modelData.startedAtMs > 0) {
-                                                            return lockSurface._formatElapsed(lockSurface._nowTickMs - agRow.modelData.startedAtMs);
-                                                        }
-                                                        return agRow.needsInput ? "Needs input" : "Active";
                                                     }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Hairline divider when both Music and Antigravity are active inside the unified card
+                                Rectangle {
+                                    visible: lockSurface.showBothWidgets
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: Theme.glassBorder
+                                }
+
+                                // ---------------------------------------------
+                                // 4B. ANTIGRAVITY SECTION (below Music, same glass border)
+                                // ---------------------------------------------
+                                ColumnLayout {
+                                    id: agySection
+                                    visible: lockSurface.hasAgents
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    // Header: Antigravity Logo + Title + Summary Badge
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 9
+
+                                        Rectangle {
+                                            width: 26
+                                            height: 26
+                                            radius: 13
+                                            color: hubCard.agyAllDone
+                                                ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.20)
+                                                : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.20)
+                                            border.width: 1
+                                            border.color: hubCard.agyAllDone
+                                                ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.36)
+                                                : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.34)
+
+                                            AntigravityLogo {
+                                                anchors.centerIn: parent
+                                                size: 15
+                                                baseColor: hubCard.agyAllDone ? Theme.green : Theme.m3Primary
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Antigravity"
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 13
+                                            font.weight: Font.Bold
+                                            color: Theme.textPrimary
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Rectangle {
+                                            implicitWidth: badgeRow.implicitWidth + 14
+                                            implicitHeight: 22
+                                            radius: 11
+                                            color: hubCard.agyAllDone
+                                                ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, Theme.isLight ? 0.16 : 0.20)
+                                                : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, Theme.isLight ? 0.16 : 0.20)
+                                            border.width: 1
+                                            border.color: hubCard.agyAllDone
+                                                ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.38)
+                                                : Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.32)
+
+                                            Row {
+                                                id: badgeRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+
+                                                MaterialIcon {
+                                                    icon: hubCard.agyAllDone ? "check_circle" : "neurology"
+                                                    size: 12
+                                                    filled: hubCard.agyAllDone
+                                                    color: hubCard.agyAllDone ? Theme.green : Theme.m3Primary
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                                Text {
+                                                    text: hubCard.agyHeaderStatusText
                                                     font.family: Theme.fontSans
                                                     font.pixelSize: 11
                                                     font.weight: Font.DemiBold
-                                                    font.features: ({ "tnum": 1 })
-                                                    color: agRow.rowAccent
+                                                    color: hubCard.agyAllDone ? Theme.green : Theme.m3Primary
+                                                    anchors.verticalCenter: parent.verticalCenter
                                                 }
-                                            }
-
-                                            // Thread Title
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: agRow.modelData.title || "Antigravity task"
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 13
-                                                font.weight: Font.DemiBold
-                                                color: Theme.textPrimary
-                                                elide: Text.ElideRight
-                                                maximumLineCount: 1
-                                            }
-
-                                            // Activity / Completion detail line
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-
-                                                MaterialIcon {
-                                                    icon: agRow.modelData.activityIcon || (agRow.isDone ? "task_alt" : "neurology")
-                                                    size: 13
-                                                    color: agRow.isDone ? agRow.rowAccent : Theme.textSecondary
-                                                    Layout.alignment: Qt.AlignVCenter
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    text: {
-                                                        if (agRow.isDone) {
-                                                            if (agRow.isError && agRow.modelData.activitySecondary !== "") {
-                                                                return agRow.modelData.activitySecondary;
-                                                            }
-                                                            if (agRow.modelData.stepsTotal > 0) {
-                                                                return "Finished · " + agRow.modelData.stepsDone + "/" + agRow.modelData.stepsTotal + " steps completed";
-                                                            }
-                                                            return agRow.modelData.activityPrimary || "Completed while locked";
-                                                        }
-                                                        const p = agRow.modelData.activityPrimary || "Working…";
-                                                        const s = agRow.modelData.activitySecondary || "";
-                                                        return s !== "" ? (p + " — " + s) : p;
-                                                    }
-                                                    font.family: (!agRow.isDone && agRow.modelData.activityMono) ? Theme.fontMono : Theme.fontSans
-                                                    font.pixelSize: 11
-                                                    color: Theme.textSecondary
-                                                    elide: Text.ElideRight
-                                                    maximumLineCount: 1
-                                                }
-
-                                                // Step ratio readout for active tasks with steps
-                                                Text {
-                                                    visible: !agRow.isDone && (agRow.modelData.stepsTotal || 0) > 0
-                                                    text: agRow.modelData.stepsDone + "/" + agRow.modelData.stepsTotal
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 11
-                                                    font.weight: Font.Bold
-                                                    font.features: ({ "tnum": 1 })
-                                                    color: Theme.textPrimary
-                                                }
-                                            }
-
-                                            // Compact M3 step progress bar (shown when steps exist or done)
-                                            IslandProgressBar {
-                                                visible: (agRow.modelData.stepsTotal || 0) > 0 || !agRow.isDone
-                                                Layout.fillWidth: true
-                                                Layout.topMargin: 2
-                                                barWidth: agRowCol.width
-                                                barHeight: 4
-                                                value: agRow.isDone ? 1.0 : (agRow.modelData.stepsPercent || 0.0)
-                                                indeterminate: !agRow.isDone && (agRow.modelData.stepsTotal || 0) === 0
-                                                active: LockState.locked && !agRow.isDone
-                                                trackColor: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, 0.12)
-                                                fillColor: agRow.rowAccent
                                             }
                                         }
                                     }
-                                }
 
-                                Text {
-                                    visible: LockState.lockAgentItems.length > 3
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: "+" + (LockState.lockAgentItems.length - 3) + " more agent" + (LockState.lockAgentItems.length > 4 ? "s" : "")
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
-                                    color: Theme.textMuted
+                                    // Agent Rows
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: LockState.lockAgentItems.slice(0, 3)
+
+                                            Rectangle {
+                                                id: agRow
+                                                required property var modelData
+                                                readonly property bool isDone: !!modelData.isDone
+                                                readonly property bool isError: modelData.outcome === "error"
+                                                readonly property bool needsInput: modelData.outcome === "needs_input"
+                                                readonly property color rowAccent: isError
+                                                    ? Theme.m3Error
+                                                    : (isDone ? Theme.green : (needsInput ? Theme.m3Tertiary : Theme.m3Primary))
+
+                                                Layout.fillWidth: true
+                                                implicitHeight: agRowCol.implicitHeight + 18
+                                                radius: 16
+                                                color: Qt.rgba(rowAccent.r, rowAccent.g, rowAccent.b, isDone ? (Theme.isLight ? 0.12 : 0.14) : (Theme.isLight ? 0.09 : 0.11))
+                                                border.width: 1
+                                                border.color: Qt.rgba(rowAccent.r, rowAccent.g, rowAccent.b, isDone ? 0.34 : 0.24)
+
+                                                ColumnLayout {
+                                                    id: agRowCol
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.margins: 10
+                                                    spacing: 5
+
+                                                    // Top line: Status icon/spinner + Workspace · Model + Elapsed/Done time
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 7
+
+                                                        Item {
+                                                            width: 18
+                                                            height: 18
+                                                            Layout.alignment: Qt.AlignVCenter
+
+                                                            MaterialIcon {
+                                                                visible: agRow.isDone || agRow.isError
+                                                                anchors.centerIn: parent
+                                                                icon: agRow.isError ? "error" : "check_circle"
+                                                                size: 17
+                                                                filled: true
+                                                                color: agRow.rowAccent
+                                                            }
+
+                                                            IslandCircularProgress {
+                                                                visible: !agRow.isDone && !agRow.isError
+                                                                anchors.centerIn: parent
+                                                                active: visible && LockState.locked
+                                                                size: 17
+                                                                strokeWidth: 2.3
+                                                                value: agRow.modelData.stepsPercent || 0.0
+                                                                indeterminate: (agRow.modelData.stepsTotal || 0) === 0
+                                                                working: !agRow.needsInput
+                                                                trackColor: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, 0.14)
+                                                                fillColor: agRow.rowAccent
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            text: agRow.modelData.workspace || "Antigravity"
+                                                            font.family: Theme.fontSans
+                                                            font.pixelSize: 12
+                                                            font.weight: Font.Bold
+                                                            color: Theme.textPrimary
+                                                            elide: Text.ElideRight
+                                                            Layout.maximumWidth: 160
+                                                        }
+
+                                                        Text {
+                                                            visible: (agRow.modelData.model || "") !== ""
+                                                            text: "·  " + agRow.modelData.model
+                                                            font.family: Theme.fontSans
+                                                            font.pixelSize: 11
+                                                            font.weight: Font.Medium
+                                                            color: Theme.textSecondary
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+
+                                                        Item {
+                                                            visible: (agRow.modelData.model || "") === ""
+                                                            Layout.fillWidth: true
+                                                        }
+
+                                                        Text {
+                                                            text: {
+                                                                if (agRow.isDone) {
+                                                                    const tStr = agRow.modelData.finishedAtMs > 0
+                                                                        ? Qt.formatTime(new Date(agRow.modelData.finishedAtMs), "HH:mm")
+                                                                        : "";
+                                                                    if (agRow.modelData.durationMs > 0) {
+                                                                        return (agRow.isError ? "Error · " : "Done · ") + lockSurface._formatElapsed(agRow.modelData.durationMs);
+                                                                    }
+                                                                    return agRow.isError ? ("Error" + (tStr ? " · " + tStr : "")) : ("Done" + (tStr ? " · " + tStr : ""));
+                                                                }
+                                                                if (agRow.modelData.startedAtMs > 0) {
+                                                                    return lockSurface._formatElapsed(lockSurface._nowTickMs - agRow.modelData.startedAtMs);
+                                                                }
+                                                                return agRow.needsInput ? "Needs input" : "Active";
+                                                            }
+                                                            font.family: Theme.fontSans
+                                                            font.pixelSize: 11
+                                                            font.weight: Font.DemiBold
+                                                            font.features: ({ "tnum": 1 })
+                                                            color: agRow.rowAccent
+                                                        }
+                                                    }
+
+                                                    // Thread Title
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: agRow.modelData.title || "Antigravity task"
+                                                        font.family: Theme.fontSans
+                                                        font.pixelSize: 13
+                                                        font.weight: Font.DemiBold
+                                                        color: Theme.textPrimary
+                                                        elide: Text.ElideRight
+                                                        maximumLineCount: 1
+                                                    }
+
+                                                    // Activity / Completion detail line
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 6
+
+                                                        MaterialIcon {
+                                                            icon: agRow.modelData.activityIcon || (agRow.isDone ? "task_alt" : "neurology")
+                                                            size: 13
+                                                            color: agRow.isDone ? agRow.rowAccent : Theme.textSecondary
+                                                            Layout.alignment: Qt.AlignVCenter
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: {
+                                                                if (agRow.isDone) {
+                                                                    if (agRow.isError && agRow.modelData.activitySecondary !== "") {
+                                                                        return agRow.modelData.activitySecondary;
+                                                                    }
+                                                                    if (agRow.modelData.stepsTotal > 0) {
+                                                                        return "Finished · " + agRow.modelData.stepsDone + "/" + agRow.modelData.stepsTotal + " steps completed";
+                                                                    }
+                                                                    return agRow.modelData.activityPrimary || "Completed while locked";
+                                                                }
+                                                                const p = agRow.modelData.activityPrimary || "Working…";
+                                                                const s = agRow.modelData.activitySecondary || "";
+                                                                return s !== "" ? (p + " — " + s) : p;
+                                                            }
+                                                            font.family: (!agRow.isDone && agRow.modelData.activityMono) ? Theme.fontMono : Theme.fontSans
+                                                            font.pixelSize: 11
+                                                            color: Theme.textSecondary
+                                                            elide: Text.ElideRight
+                                                            maximumLineCount: 1
+                                                        }
+
+                                                        // Step ratio readout for active tasks with steps
+                                                        Text {
+                                                            visible: !agRow.isDone && (agRow.modelData.stepsTotal || 0) > 0
+                                                            text: agRow.modelData.stepsDone + "/" + agRow.modelData.stepsTotal
+                                                            font.family: Theme.fontSans
+                                                            font.pixelSize: 11
+                                                            font.weight: Font.Bold
+                                                            font.features: ({ "tnum": 1 })
+                                                            color: Theme.textPrimary
+                                                        }
+                                                    }
+
+                                                    // Compact M3 step progress bar
+                                                    IslandProgressBar {
+                                                        visible: (agRow.modelData.stepsTotal || 0) > 0 || !agRow.isDone
+                                                        Layout.fillWidth: true
+                                                        Layout.topMargin: 2
+                                                        barWidth: agRowCol.width
+                                                        barHeight: 4
+                                                        value: agRow.isDone ? 1.0 : (agRow.modelData.stepsPercent || 0.0)
+                                                        indeterminate: !agRow.isDone && (agRow.modelData.stepsTotal || 0) === 0
+                                                        active: LockState.locked && !agRow.isDone
+                                                        trackColor: Qt.rgba(Theme.m3OnSurface.r, Theme.m3OnSurface.g, Theme.m3OnSurface.b, 0.12)
+                                                        fillColor: agRow.rowAccent
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: LockState.lockAgentItems.length > 3
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: "+" + (LockState.lockAgentItems.length - 3) + " more agent" + (LockState.lockAgentItems.length > 4 ? "s" : "")
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: Theme.textMuted
+                                        }
+                                    }
                                 }
                             }
                         }

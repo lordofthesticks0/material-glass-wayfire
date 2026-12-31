@@ -167,20 +167,30 @@ Item {
         }
     }
 
-    // 1. Soft bass-reactive Material 3 ambient halo behind album art
-    Rectangle {
+    // 1. Soft radial bass-reactive Material 3 ambient halo behind album art (concentric discs)
+    Item {
         anchors.centerIn: parent
-        width: root.artSize + 36
-        height: root.artSize + 36
-        radius: width * 0.5
-        scale: 0.96 + root._bassEnergy * 0.16
-        opacity: root.playing ? (0.18 + root._bassEnergy * 0.24) : 0.08
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.m3Primary }
-            GradientStop { position: 0.65; color: Theme.m3Tertiary }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
+        width: root.size
+        height: root.size
+        scale: 0.96 + root._bassEnergy * 0.14
+        opacity: root.playing ? (0.34 + root._bassEnergy * 0.36) : 0.14
         Behavior on opacity { NumberAnimation { duration: 240 } }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: root.artSize + 52
+            height: root.artSize + 52
+            radius: width * 0.5
+            color: Qt.rgba(Theme.m3Tertiary.r, Theme.m3Tertiary.g, Theme.m3Tertiary.b, 0.16)
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: root.artSize + 28
+            height: root.artSize + 28
+            radius: width * 0.5
+            color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g, Theme.m3Primary.b, 0.24)
+        }
     }
 
     // 2. Concentric track progress ring hugging the circular album cover
