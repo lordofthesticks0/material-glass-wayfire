@@ -48,6 +48,7 @@
   "idle": {
     "autoLockEnabled": true,
     "lockTimeout": 300,
+    "lockGraceSec": 2,
     "respectInhibitors": true
   }
 }

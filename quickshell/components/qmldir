@@ -14,3 +14,4 @@ IslandProgressBar 1.0 IslandProgressBar.qml
 IslandCircularProgress 1.0 IslandCircularProgress.qml
 IslandAudioProgress 1.0 IslandAudioProgress.qml
 MediaArtImage 1.0 MediaArtImage.qml
+CircularAudioVisualizer 1.0 CircularAudioVisualizer.qml

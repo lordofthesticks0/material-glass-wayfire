@@ -915,7 +915,7 @@ Item {
 
                 Repeater {
                     model: [
-                        { label: "Lock", ic: "lock", cmd: ["hyprlock"], powerAction: "", danger: false },
+                        { label: "Lock", ic: "lock", cmd: [], powerAction: "lock", danger: false },
                         { label: "Sleep", ic: "bedtime", cmd: ["systemctl", "suspend"], powerAction: "", danger: false },
                         { label: "Reboot", ic: "restart_alt", cmd: [], powerAction: "reboot", danger: false },
                         { label: "Shutdown", ic: "power_settings_new", cmd: [], powerAction: "shutdown", danger: true }
@@ -956,7 +956,9 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (modelData.powerAction !== "") {
+                                if (modelData.powerAction === "lock") {
+                                    LockState.lock(false);
+                                } else if (modelData.powerAction !== "") {
                                     ShellState.requestPowerAction(modelData.powerAction);
                                 } else {
                                     ShellState.closePopovers();

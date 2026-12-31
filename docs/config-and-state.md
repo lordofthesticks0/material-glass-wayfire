@@ -116,8 +116,9 @@ Symlinked to `~/.config/material-glass/shell.json` (gitignored locally; tracked 
 | `theme.dynamicFromAudio` | bool | `true` | `true` | — | `Theme.qml` (when `true`, playing album art overrides wallpaper Material 3 palette) |
 | `theme.schemeType` | string | `"scheme-tonal-spot"` | `"scheme-tonal-spot"` | Valid `matugen` scheme (`scheme-tonal-spot`, `scheme-vibrant`, `scheme-expressive`, `scheme-fidelity`, `scheme-content`, `scheme-fruit-salad`, `scheme-monochrome`, `scheme-neutral`, `scheme-rainbow`, `scheme-smart`) | `Theme.qml` -> `wf-theme --type` |
 | `theme.applySystem` | bool | `true` | `true` | — | `Theme.qml` (when `false`, passes `--no-system` so GTK/GNOME/Wayfire are untouched) |
-| `idle.autoLockEnabled` | bool | `true` | `true` | — | `shell.qml` `IdleMonitor` (`ext-idle-notify-v1` -> `hyprlock`) |
+| `idle.autoLockEnabled` | bool | `true` | `true` | — | `shell.qml` `IdleMonitor` (`ext-idle-notify-v1` -> `LockState.lock(true)`) |
 | `idle.lockTimeout` | int | `300` | `300` | clamped `30..3600` s | `shell.qml` `IdleMonitor.timeout` |
+| `idle.lockGraceSec` | int | `2` | `2` | clamped `0..15` s | `LockState.qml` idle-lock grace period before requiring password |
 | `idle.respectInhibitors` | bool | `true` | `true` | — | `shell.qml` `IdleMonitor.respectInhibitors` |
 
 ---
@@ -233,7 +234,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 | `Super+Enter` / `Super+T` | `[command]` | `kitty` |
 | `Super+E` | `[command]` | `env -u GTK_THEME nautilus` |
 | `Super+B` | `[command]` | `gtk-launch helium.desktop` |
-| `Super+L` | `[command]` | `hyprlock` |
+| `Super+L` | `[command]` | `sh -c 'qs -c material-glass ipc call shell lock \|\| exec hyprlock'` |
 | `Print` / `Super+Shift+S` / `Super+Shift+4` | `[command]` | `/home/lordofthesticks/.local/bin/wf-screenshot area` |
 | `Super+Print` / `Shift+Print` / `Super+Shift+3` | `[command]` | `/home/lordofthesticks/.local/bin/wf-screenshot full` |
 | `XF86AudioRaiseVolume` (repeatable) | `[command]` | `wpctl set-volume -l 1.25 @DEFAULT_AUDIO_SINK@ 5%+ && qs -c material-glass ipc call shell showVolumeOsd` |
@@ -252,7 +253,7 @@ Symlinked to `~/.config/wayfire.ini`. Auto-reloaded on save (`[workarounds] auto
 
 ## 4. `config/hyprlock.conf`
 
-Symlinked to `~/.config/hypr/hyprlock.conf`. Launched manually via `Super+L`, `ControlCenter.qml`, or `SettingsPopover.qml` (Lock Screen tab, which also edits idle auto-lock settings plus `general`, `background`, and `input-field` parameters), and automatically on idle via `quickshell/shell.qml`'s `IdleMonitor` (`idle.lockTimeout`, default `300s`).
+Symlinked to `~/.config/hypr/hyprlock.conf`. Retained as an automatic fallback locker when Quickshell is unavailable (`Super+L` tries `qs -c material-glass ipc call shell lock` first and falls back to `hyprlock`). Primary locking is handled natively by `quickshell/modules/LockScreen.qml` (`WlSessionLock` + `PamContext` in `LockState.qml`) via `Super+L`, `ControlCenter.qml`, `SettingsPopover.qml`, and `shell.qml`'s `IdleMonitor`.
 
 | Section | Key Settings |
 |---|---|

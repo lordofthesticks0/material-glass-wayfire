@@ -54,9 +54,10 @@ Singleton {
     property string themeSchemeType: "scheme-tonal-spot"
     property bool themeApplySystem: true
 
-    // Idle auto-lock settings (Wayland ext-idle-notify-v1 -> hyprlock)
+    // Idle auto-lock settings (Wayland ext-idle-notify-v1 -> Material Glass LockScreen)
     property bool idleAutoLockEnabled: true
     property int idleLockTimeout: 300
+    property int idleLockGraceSec: 2
     property bool idleRespectInhibitors: true
 
     readonly property string effectiveTimeFormat: {
@@ -179,6 +180,7 @@ Singleton {
 
             idleAutoLockEnabled = _bool(idle.autoLockEnabled, idleAutoLockEnabled);
             idleLockTimeout = Math.max(30, Math.min(3600, Math.round(_num(idle.lockTimeout, idleLockTimeout))));
+            idleLockGraceSec = Math.max(0, Math.min(15, Math.round(_num(idle.lockGraceSec, idleLockGraceSec))));
             idleRespectInhibitors = _bool(idle.respectInhibitors, idleRespectInhibitors);
 
             revision += 1;
@@ -213,6 +215,8 @@ Singleton {
             value = _playerList(value, mediaAllowedPlayers);
         } else if (key === "idleLockTimeout") {
             value = Math.max(30, Math.min(3600, Math.round(value)));
+        } else if (key === "idleLockGraceSec") {
+            value = Math.max(0, Math.min(15, Math.round(value)));
         }
         root[key] = value;
         revision += 1;
@@ -269,6 +273,7 @@ Singleton {
             idle: {
                 autoLockEnabled: idleAutoLockEnabled,
                 lockTimeout: idleLockTimeout,
+                lockGraceSec: idleLockGraceSec,
                 respectInhibitors: idleRespectInhibitors
             }
         }, null, 2) + "\n";

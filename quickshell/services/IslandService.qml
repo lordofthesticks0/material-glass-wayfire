@@ -369,7 +369,7 @@ Singleton {
     property bool expandedSpectrumActive: false
     property bool _expandedCavaAvailable: true
 
-    readonly property bool shouldRunExpandedCava: isExpanded && hasMedia && SystemService.mediaPlaying && SystemService.cavaAvailable && _expandedCavaAvailable
+    readonly property bool shouldRunExpandedCava: (isExpanded || LockState.locked) && hasMedia && SystemService.mediaPlaying && SystemService.cavaAvailable && _expandedCavaAvailable
 
     function _resetExpandedSpectrum() {
         const zeros = new Array(root.expandedBars);

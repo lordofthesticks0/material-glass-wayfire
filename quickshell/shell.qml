@@ -38,6 +38,9 @@ ShellRoot {
         }
     }
 
+    // Native Wayland ext-session-lock-v1 Material Glass Lock Screen (auto-spawns per monitor)
+    LockScreen {}
+
     // IPC endpoints triggered by Wayfire keybinds (qs -c material-glass ipc call shell <method>)
     IpcHandler {
         target: "shell"
@@ -127,6 +130,10 @@ ShellRoot {
         function closeScreenSharePicker(requestId: string): void {
             ShellState.cancelScreenShare(requestId);
         }
+
+        function lock(): void {
+            LockState.lock(false);
+        }
     }
 
     Connections {
@@ -165,7 +172,7 @@ ShellRoot {
         onTriggered: SystemService.refreshMicForOsd()
     }
 
-    // Automatic idle lock via Wayland ext-idle-notify-v1 (launches hyprlock if not already running)
+    // Automatic idle lock via Wayland ext-idle-notify-v1 -> Material Glass LockScreen
     IdleMonitor {
         id: idleLockMonitor
         enabled: ShellConfig.idleAutoLockEnabled && ShellConfig.idleLockTimeout > 0
@@ -173,8 +180,7 @@ ShellRoot {
         respectInhibitors: ShellConfig.idleRespectInhibitors
         onIsIdleChanged: {
             if (isIdle) {
-                ShellState.closePopovers();
-                Quickshell.execDetached(["sh", "-c", "pgrep -x hyprlock >/dev/null || exec hyprlock"]);
+                LockState.lock(true);
             }
         }
     }

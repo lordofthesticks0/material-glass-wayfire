@@ -2471,12 +2471,12 @@ Item {
                         spacing: 12
 
                         SectionCard {
-                            title: "Idle Auto-Lock"
+                            title: "Material Glass Lock Screen & Idle Auto-Lock"
                             icon: "bedtime"
 
                             ToggleRow {
                                 label: "Auto-Lock on Idle"
-                                desc: "Automatically launch Hyprlock after inactivity (before DPMS screen-off)"
+                                desc: "Automatically show the Material Glass lock screen after inactivity (before DPMS screen-off)"
                                 checked: ShellConfig.idleAutoLockEnabled
                                 onToggled: v => ShellConfig.setSetting("idleAutoLockEnabled", v)
                             }
@@ -2486,6 +2486,12 @@ Item {
                                 minValue: 30; maxValue: 1800; stepSize: 30; decimals: 0; suffix: " s"
                                 onValueEdited: v => ShellConfig.setSetting("idleLockTimeout", Math.round(v))
                             }
+                            SliderRow {
+                                label: "Idle Unlock Grace Period"
+                                value: ShellConfig.idleLockGraceSec
+                                minValue: 0; maxValue: 15; stepSize: 1; decimals: 0; suffix: " s"
+                                onValueEdited: v => ShellConfig.setSetting("idleLockGraceSec", Math.round(v))
+                            }
                             ToggleRow {
                                 label: "Respect Media / Fullscreen Inhibitors"
                                 desc: "Skip auto-lock while apps inhibit idle (e.g. video playback)"
@@ -2494,8 +2500,28 @@ Item {
                             }
                         }
 
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            radius: Theme.radiusPill
+                            color: mgLockTestM.containsMouse ? Theme.accentSoft : Theme.glassTile
+                            border.width: 1
+                            border.color: mgLockTestM.containsMouse ? Theme.accentBorder : Theme.glassBorder
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                MaterialIcon { icon: "lock"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "Test Material Glass Lock Screen"; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.textPrimary; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            MouseArea {
+                                id: mgLockTestM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: LockState.lock(false)
+                            }
+                        }
+
                         SectionCard {
-                            title: "General"
+                            title: "Hyprlock Fallback (General)"
                             icon: "lock"
 
                             SliderRow {

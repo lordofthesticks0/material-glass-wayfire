@@ -133,12 +133,14 @@ qs -c material-glass ipc call shell <method> [args...]
 | `setThemeMode` | `setThemeMode(mode: string): void` | `Theme.setMode(mode)` | Manual IPC |
 | `openScreenSharePicker` | `openScreenSharePicker(payloadJson: string): void` | `ShellState.openScreenSharePicker(payloadJson)` | `bin/wf-screencast-picker` (`xdg-desktop-portal-wlr`) |
 | `closeScreenSharePicker` | `closeScreenSharePicker(requestId: string): void` | `ShellState.cancelScreenShare(requestId)` | `bin/wf-screencast-picker` cleanup |
+| `lock` | `lock(): void` | `LockState.lock(false)` (locks immediately without idle grace) | `Super+L` (`wayfire.ini`), manual IPC |
 
 **Internal timers & `SystemService` OSD connections:**
 - `brightOsdDelay` (`80ms`): gives `brightnessctl -m` async read time to finish after `brightnessctl set`, then maps `> 0.6` -> `"brightness_high"`, `> 0.3` -> `"brightness_medium"`, else `"brightness_low"` and calls `ShellState.showOsd(ic, "Brightness", SystemService.brightness, false)`.
 - `micOsdDelay` (`50ms`): refreshes default audio source state via `SystemService.refreshMicForOsd()` after `toggleMicMute()`.
 - `Connections { target: SystemService }`: `onKbdBacklightEvent(level, maxLevel)` shows the keyboard backlight meter OSD (`"Off"` or `"XX%"`), and `onMicOsdReady(muted, volume)` shows the compact microphone toggle OSD (`"Microphone Off"` / `"Microphone On"`).
-- `IdleMonitor { id: idleLockMonitor }`: subscribes to Wayfire's `ext-idle-notify-v1` protocol (`timeout: ShellConfig.idleLockTimeout`, `enabled: ShellConfig.idleAutoLockEnabled && ShellConfig.idleLockTimeout > 0`, `respectInhibitors: ShellConfig.idleRespectInhibitors`) and launches `hyprlock` (guarded by `pgrep -x hyprlock`) while closing open popovers when `isIdle` becomes `true`.
+- `LockScreen {}`: native `WlSessionLock` (`quickshell/modules/LockScreen.qml`) paired with `LockState` (`quickshell/services/LockState.qml`) for PAM auth (`/etc/pam.d/hyprlock`), blurred wallpaper + Liquid Glass shader cards, circular M3 CAVA music visualizer (`CircularAudioVisualizer.qml`), and lock-scoped Antigravity status (shows active agents and persists completions that finish while locked until unlock; hides agents that finished prior to locking).
+- `IdleMonitor { id: idleLockMonitor }`: subscribes to Wayfire's `ext-idle-notify-v1` protocol (`timeout: ShellConfig.idleLockTimeout`, `enabled: ShellConfig.idleAutoLockEnabled && ShellConfig.idleLockTimeout > 0`, `respectInhibitors: ShellConfig.idleRespectInhibitors`) and invokes `LockState.lock(true)` (with `ShellConfig.idleLockGraceSec` grace window) when `isIdle` becomes `true`.
 
 ---
 

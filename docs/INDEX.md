@@ -99,6 +99,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/services/NotifService.qml` | [quickshell-services.md](quickshell-services.md#7-notifservice-quickshellservicesnotifserviceqml) | D-Bus `NotificationServer`, history & toasts |
 | `quickshell/services/AntigravityService.qml` | [quickshell-services.md](quickshell-services.md#8-antigravityservice-quickshellservicesantigravityserviceqml) | Zero-polling Antigravity state-bridge watcher, agent ranking, activity formatting & transition signals |
 | `quickshell/services/IslandService.qml` | [quickshell-services.md](quickshell-services.md#9-islandservice-quickshellservicesislandserviceqml) | Dynamic Island compact/expanded coordination, clash-safe peek banner priority queue & 48-bar CAVA spectrum |
+| `quickshell/services/LockState.qml` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#3-quickshell-root-quickshellshellqml) | Native session lock state, PAM authentication & lock-scoped Antigravity completion persistence |
 | `quickshell/components/qmldir` | [quickshell-components.md](quickshell-components.md#qmldir-registration) | Component registration |
 | `quickshell/components/GlassCard.qml` | [quickshell-components.md](quickshell-components.md#1-glasscard-quickshellcomponentsglasscardqml) | Shader + shadow + fallback glass container |
 | `quickshell/components/LiquidGlassBackdrop.qml` | [quickshell-components.md](quickshell-components.md#2-liquidglassbackdrop-quickshellcomponentsliquidglassbackdropqml) | Wallpaper / `ScreencopyView` + `MultiEffect` blur |
@@ -115,6 +116,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/components/IslandCircularProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Compact `18x18` circular M3 progress ring & morphing breathing working dot |
 | `quickshell/components/IslandAudioProgress.qml` | [quickshell-components.md](quickshell-components.md#9-dynamic-island-components) | Expanded 48-bar real CAVA visualizer + interactive scrubbable progress bar |
 | `quickshell/components/MediaArtImage.qml` | [quickshell-components.md](quickshell-components.md#10-mediaartimage-quickshellcomponentsmediaartimageqml) | Resilient album art image with `Image.Ready` fallback icon & transient error retry |
+| `quickshell/components/CircularAudioVisualizer.qml` | [quickshell-components.md](quickshell-components.md) | 48-bar circular Material 3 CAVA audio visualizer wrapping album art with progress ring & bass halo |
 | `quickshell/modules/WallpaperLayer.qml` | [quickshell-modules.md](quickshell-modules.md#15-wallpaperlayerqml) | Bottom-most `WlrLayer.Background` dual-slot crossfading wallpaper window |
 | `quickshell/modules/TopBar.qml` | [quickshell-modules.md](quickshell-modules.md#1-topbarqml) | Transparent `34px` top bar with unified left/right Liquid Glass pills & center Dynamic Island |
 | `quickshell/modules/DynamicIslandBar.qml` | [quickshell-modules.md](quickshell-modules.md#18-dynamicislandbarqml--dynamicislandexpandedqml) | Compact Apple-style Dynamic Island pill (clock, media, Antigravity agents & peek banners) |
@@ -135,6 +137,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/OsdOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#11-osdoverlayqml) | Volume, brightness, keyboard backlight & microphone HUD pill |
 | `quickshell/modules/WeatherPopover.qml` | [quickshell-modules.md](quickshell-modules.md#12-weatherpopoverqml) | Detailed weather, sun times & 3-day forecast popover |
 | `quickshell/modules/SettingsPopover.qml` | [quickshell-modules.md](quickshell-modules.md#13-settingspopoverqml) | Live GUI editor for `shell.json`, `liquid-glass.json`, `wayfire.ini`, `hyprlock.conf` & wallpapers |
+| `quickshell/modules/LockScreen.qml` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#3-quickshell-root-quickshellshellqml) | Native Wayland `WlSessionLock` Material Glass lock screen with circular M3 music visualizer & persistent lock-scoped Antigravity status |
 
 **Generated / Ignored Artifacts (not in git):**
 - `decor/.deps/` — auto-fetched Fedora dev RPM headers (`wayfire-devel`, `wf-config-devel`, `wlroots0.19-devel`, `glm-devel`)
