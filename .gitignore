@@ -15,3 +15,7 @@ build/
 .cache/
 compile_commands.json
 message-board/
+video/.media/
+video/assets/footage/
+video/out/
+video/node_modules/

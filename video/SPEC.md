@@ -7,18 +7,25 @@ GOAL:    The viewer finishes thinking "every pane on that desktop is real glass,
          with me", then opens the repo.
 OUTPUT:  HyperFrames, 1920 x 1080, 60 fps (the shell's springs are tuned for 60 Hz; source captures are 60 fps)
 TIME:    192 s (3:12) x 60 fps = 11520 frames (length unconstrained so every widget, plugin & setting breathes).
-         Reference grid: 120 BPM -> 30 frames/beat, 120 frames/bar (2.0 s), 96 bars (3 x 32-bar phrases).
-         Once the HyperFrames catalog track is resolved, snap every act seam, unlock Enter hit, and payoff drop
-         to its measured downbeats from `npx hyperframes beats --json`.
+         Locked beat grid: 120.0 BPM -> 30 f/beat, 120 f/bar (2.000 s), 96 bars (3 x 32-bar phrases),
+         verified via `npx hyperframes beats --json` on both resolved HyperFrames catalog tracks:
+         - `bgm_001.wav` (main bed, 120.0 BPM, 58 s, C major / G pentatonic, exact 8-bar / 16 s seamless cycles + 8 s natural tail)
+         - `bgm_002.wav` (S23 Track 2 payoff, 119.8 BPM, 10 s, C major, exact 4-bar / 8 s phrase + 2 s tail)
+         Zero voiceover / zero narration.
 ```
 
 ## Locked production decisions
 
 1. **Storyline:** A ("One Day in Glass").
-2. **Music:** HyperFrames catalog BGM (requires one-time free `npx hyperframes auth login` before resolving; resolved track is also played in `Aeri` during capture so all CAVA visualizers sync to the soundtrack).
-3. **Clock control:** Set system clock forward per take via `timedatectl` (same calendar date, `06:12` → `23:40`; NTP restored after shoot).
-4. **Tone & assets:** Casual personal showcase (non-commercial) — keep your real wallpapers (`unika.png` dark, `nago.png` light, plus `cloudberry.png` / `strivemay.png` / `dizzynoth.png` in the picker) and everyday apps.
-5. **Length:** Free — ~3:12 across 31 shots in 7 acts, giving all 19 modules, 5 custom C++ Wayfire plugins, and all 4 Settings tabs (141 live controls across 23 sections) full room to breathe.
+2. **Music (resolved & beat-locked):** Two harmonically matched (C major, 120 BPM) HyperFrames catalog tracks resolved into `video/.media/audio/bgm/`:
+   - **Main bed (`bgm_001.wav`, 58 s, 120.0 BPM):** *"upbeat modern electronic, 120 BPM, warm synth pads, soft kick/snare, gentle arp"* (HeyGen track `3e2c582b76a54810aacf599d0982442a`). Three seamless 16 s (8-bar) phrases (`0–48 s`) + natural 8 s resolving tail (`48–56 s`).
+   - **Payoff Track 2 (`bgm_002.wav`, 10 s, 119.8 BPM):** *"upbeat modern electronic pop beat, energetic, fast-paced, 120bpm"* (HeyGen track `d6d37c914faf4e36aebaf3b228afc2a5`). Exact 8 s (4-bar) energetic phrase + 2 s decay for S23's Next Track switch.
+   Both tracks are queued in `Aeri` during capture (with two contrasting album covers) so every filmed CAVA visualizer dances in lockstep with the final soundtrack.
+3. **Voiceover:** **None.** Zero narration, zero TTS — the visuals, sparse on-screen titles, keycaps, catalog music, and foley SFX carry the entire film.
+4. **Clock control:** Set system clock forward per take via `timedatectl` (same calendar date, `06:12` → `23:40`; NTP restored after shoot).
+5. **Tone & assets:** Casual personal showcase (non-commercial) — keep your real wallpapers (`unika.png` dark, `nago.png` light, plus `cloudberry.png` / `strivemay.png` / `dizzynoth.png` in the picker) and everyday apps.
+6. **Length:** Free — 3:12 (192 s, 96 bars at 120 BPM) across 31 shots in 7 acts, giving all 19 modules, 5 custom C++ Wayfire plugins, and all 4 Settings tabs (141 live controls across 23 sections) full room to breathe.
+7. **Capture automation (optional):** `computer-use-linux` MCP is verified ready on Wayfire (`uinput` pointer, `wtype`, `wlr-foreign-toplevel`, `grim`, AT-SPI), so most takes can be driven programmatically alongside OBS once ready to capture (only `sudo timedatectl` and PAM unlock stay manual).
 
 ---
 
@@ -216,7 +223,7 @@ Everything listed below is real screen footage unless explicitly marked `(drawn)
 |---|---|---|---|---|---|
 | S21 | 5880–6240 (98–104 s) | W (with Files open on left so GTK sync is unmistakable). Island ticks `16:59:58` → **`17:00:00` on f5940**. Auto-schedule flips light → dark: 650 ms `WallpaperLayer` crossfade (`nago.png` → `unika.png`), every pane shifts from Light `frosted` to Dark `liquid` glass, **Files/GTK turns dark live (`applySystem`)**, and celestial glare rotates to the warm sunset angle. | `"Dark mode, right on time"` f6000–6156 | Bed filter closes darker on f5940 | Keycap |
 | S22 | 6240–6360 (104–106 s) | Keycap ▶ (`KEY_PLAYPAUSE`) drops in on f6258 and **presses down on f6330**. Desktop holds completely still. | none | **Riser f6240–6300, near-silence f6300–6360** | **Iris** opens from keycap |
-| **S23** | **6360–7320 (106–122 s)** | **PAYOFF — 100% at 1.0× speed.** Iris opens over 9 f from the Play keycap. The **Now Playing desktop widget** glides in (`750 ms` fade + `800 ms` slide, 10-bar `cava` spectrum + `MarqueeText`), while the Dynamic Island cross-morphs to album art + faux visualizer and peeks the track title. **`wf-theme` recolours the entire desktop from Track 1's album art** (f6450–6570): dock dots, workspace pill, telemetry rings, island accents, Files. Two smooth 30 f camera moves follow the colour (P on widgets f6540, P on dock f6630). Click island (f6690): **Expanded Media** reveals the **48-bar real CAVA visualizer** dancing in lockstep with *this soundtrack* + interactive scrub bar (C 1.5, f6720–6870). Click **Next Track** (f6876) → Track 2's contrasting album art triggers a **second full-desktop Material 3 recolour** (f6900–7020). Pull back to W (f7140–7260) showing the whole recoloured desktop alive. | **`"Your music picks the colours"`** f6960–7152 (`"colours"` in the new accent) | **Impact + full drop on f6360** (song "starts"); bar-line accent on f6900 | Seam A3 starts f7266 |
+| **S23** | **6360–7320 (106–122 s)** | **PAYOFF — 100% at 1.0× speed (8 bars = 2 × 4 bars).** Iris opens over 9 f from the Play keycap on **bar 54 (`f6360`)**. The **Now Playing desktop widget** glides in (`750 ms` fade + `800 ms` slide, 10-bar `cava` spectrum + `MarqueeText`), while the Dynamic Island cross-morphs to album art + faux visualizer and peeks the track title. **`wf-theme` recolours the entire desktop from Track 1's album art** (`f6420–6540`): dock dots, workspace pill, telemetry rings, island accents, Files. Two smooth 30 f camera moves follow the colour (P on widgets `f6510`, P on dock `f6580`). Click island (`f6630`): **Expanded Media** reveals the **48-bar real CAVA visualizer** dancing in lockstep with Track 1 (`bgm_001` bright 16–24 s phrase) + interactive scrub bar (C 1.5, `f6660–6834`). Click **Next Track on bar 58 downbeat (`f6840`)** → Track 2 (`bgm_002`, 4 bars) kicks in while its contrasting album art triggers a **second full-desktop Material 3 recolour** (`f6860–6980`). Pull back to W (`f7110–7230`) showing the whole recoloured desktop alive. | **`"Your music picks the colours"`** f6900–7110 (`"colours"` in the new accent) | **Impact + Track 1 full drop (`bgm_001` @ 16 s) on f6360**; **Track 2 (`bgm_002`) enters dead-on bar 58 f6840** | Seam A3 starts f7266 |
 
 ### Seam A3 · f7266–7350 (121.1–122.5 s): `17:00` → `20:00` (dark: black pill, white digits; lands on bar 62 f7320) · whoosh take 3
 
@@ -262,24 +269,35 @@ Every module, component, C++ Wayfire plugin, helper CLI, and Settings section in
 
 ## Composition plan (for the build phase)
 
-- **Root:** `video/index.html`, `1920×1080`, `data-fps="60"`, `data-duration="192"` (adjusted to exact catalog track bar alignment), `data-motion-blur="on"`. Holds only scene hosts, footage, and audio.
+- **Root:** `video/index.html`, `1920×1080`, `data-fps="60"`, `data-duration="192"` (96 bars at 120.0 BPM), `data-motion-blur="on"`. Holds only scene hosts, footage, and audio.
 - **Scenes:** `compositions/act1-dawn.html` … `compositions/act7-end.html` (one per act, each registering its own paused GSAP timeline), plus `compositions/island-seam.html` mounted 5 times with `data-variable-values` (`from`, `to`, `mode`, `kind: grow|inplace`).
 - **Custom reusable components:** `keycap`, `title-line`, `step-label` (hand-built; keycap gap was logged with HyperFrames).
 - **Registry items to install:** `slot-machine-roll` (island digits), `zoom-through-transition` (Seam A), `cursor-zoom-follow` (auto-zoom camera wrapper on screen recordings), `iris-reveal` (S22 → S23), `whip-pan-cut` (S11 → S12), `logo-brand-close` (end-card wordmark per-letter cascade).
-- **Footage & audio:** `assets/footage/<id>.mp4` trimmed via `data-media-start`, `muted`; catalog BGM on `<audio id="bed">`; SFX on one dedicated audio lane, each with a unique `id`.
+- **Footage & audio:** `assets/footage/<id>.mp4` trimmed via `data-media-start`, `muted`; master arranged music bed (built from `.media/audio/bgm/bgm_001.wav` + `bgm_002.wav`) on `<audio id="bed">`; SFX on one dedicated audio lane, each with a unique `id`. No voiceover track.
 
 ---
 
 ## Sound
 
-- **Music source:** HyperFrames catalog BGM (free with `npx hyperframes auth login`), resolved via `npx hyperframes media-use resolve --type bgm --intent "warm minimal electronic, felt piano plucks, crisp percussion building to a bright drop, 120 bpm" --project video`.
-  - **Pre-capture step:** resolve the catalog track **before recording**, measure its beats (`npx hyperframes beats --json`), and copy/tag two sections (or two catalog tracks) with two contrasting album covers into `Aeri` so every filmed CAVA visualizer moves to the exact track the viewer hears.
-- **Musical arc:**
-  - Act 1 dawn: sparse pad/plucks; kick enters on unlock Enter (f360).
-  - Acts 2–4: steady upbeat groove carrying the working day.
-  - Act 5 17:00 flip: filter dips warm/dark; riser into half-second near-silence before Play; **full drop on S23 iris open (f6360)**.
-  - Act 6 night: calm, steady bed under the Settings deep dive; strips back to the Act 1 pad when `Super+L` locks the screen.
-  - Act 7: single pluck on `"Glass that keeps time"`, final bar resolves on f11400 with a 2 s fade.
+- **No voiceover (hard rule):** Zero narration, zero TTS, zero dialogue. Because there is no spoken bed to duck under, the music plays at full musical presence (`BGM_SILENT_VOLUME`, ~0.9 pre-normalization) with crisp foley SFX layered 3–6 dB above it.
+- **Resolved HyperFrames catalog music** (in `video/.media/audio/bgm/`, both verified at 120 BPM & C major):
+  - **`bgm_001.wav`** (`58.0 s`, `120.0 BPM`, beats every `0.500 s`, HeyGen `3e2c582b76a54810aacf599d0982442a`): *"upbeat modern electronic, 120 BPM, warm synth pads, soft kick/snare, gentle arp"*. Three seamless 16 s (8-bar) cycles (`0–16 s` intro groove, `16–32 s` brighter full layer, `32–48 s` sustained peak) + natural 8 s resolving tail (`48–56 s`).
+  - **`bgm_002.wav`** (`10.0 s`, `119.8 BPM`, HeyGen `d6d37c914faf4e36aebaf3b228afc2a5`): *"upbeat modern electronic pop beat, energetic, fast-paced, 120bpm"*. Exact 8 s (4-bar) phrase (`0–8 s`) + natural 2 s decay (`8–10 s`).
+  - **Pre-capture playback in `Aeri`:** Queue `bgm_001` as Track 1 (warm album cover) and `bgm_002` as Track 2 (cool album cover) in `Aeri` during capture so every filmed CAVA ring/bar dances to the exact track the viewer hears.
+- **192 s (96-bar) musical arrangement (all edits on exact 120 BPM bar boundaries):**
+
+  | Section | Time (bars) | Source & treatment |
+  |---|---|---|
+  | Act 1 Dawn (`06:12`) | `0–6 s` (bars 1–3) | `bgm_001` `0–6 s`, warm 650 Hz low-pass filter (muted pad/pulse before unlock) |
+  | Unlock & 07:00 Light | `6–18 s` (bars 4–9) | `bgm_001` `6–18 s`, filter sweeps open on `f360` (unlock Enter) and fully bright at `f540` (`07:00`) |
+  | Acts 2–4 Working Day | `18–98 s` (bars 10–49) | `bgm_001` seamless 16 s cycles (`16–48 s` → `0–48 s` on exact 8-bar downbeats), open full mix |
+  | Act 5 17:00 Dark Flip | `98–104 s` (bars 50–52) | `bgm_001` `0–6 s`, filter dips warm/dark on `f5940` (`17:00:00`) |
+  | S22 Play Beat | `104–106 s` (bars 53) | 1 s upward riser (`f6240–6300`) into 1 s near-silence (`f6300–6360`) |
+  | **S23 Payoff · Track 1** | **`106–114 s` (bars 54–57)** | **Impact + `bgm_001` bright `16–24 s` phrase at full presence (+1 dB lift)** |
+  | **S23 Payoff · Track 2** | **`114–122 s` (bars 58–61)** | **`bgm_002` `0–8 s` dead-on bar 58 (`f6840`) on Next Track click; natural `8–10 s` tail decays across Seam A3** |
+  | Act 6 Night Settings | `122–173.5 s` (bars 62–87) | `bgm_001` seamless cycles (`0–48 s` + `0–3.5 s`), calm 2.2 kHz warmth, stripping to 700 Hz pad on `Super+L` lock (`f10410`) |
+  | Act 7 Claim & End Card | `173.5–192 s` (bars 88–96) | `bgm_001` `38–48 s` (gentle filtered bed into `"Glass that keeps time"`) → **`48–56 s` natural resolving fade-out (`184–192 s`)** to clean silence |
+
 - **Sound effects** (resolved from HyperFrames / Openverse via `media-use`, each placed 1 frame after its visual onset, 3–6 dB above the bed, ≥ 2 rotating takes for anything repeated):
   - subtle mouse clicks on real clicks;
   - soft key ticks on typing, Tab cycling, and shader debug steps;
@@ -307,6 +325,7 @@ HyperFrames anti-slop defaults:
 **Glass cards are allowed only because they are the product's own material, and only as real filmed UI (plus the faithful `liquid_glass.frag` WebGL port on the end card).**
 
 Film-specific bans:
+- **Voiceover, narration, or TTS of any kind.** Only music, foley SFX, real UI, keycaps, and sparse on-screen titles.
 - **Redrawn or mocked shell UI.** Only keycaps, the solid black/white island pill during clock-roll seams (pixel-matched to footage), and the end-card WebGL `liquid_glass.frag` lens are rendered in HTML/WebGL.
 - Device frames, laptop mockups, 3D-tilted monitors, or small windows floating in an empty void.
 - Speed-ramping any shell spring, morph, or crossfade (ramps belong strictly on typing, blank cursor travel, and long Settings scrolls).
@@ -332,7 +351,7 @@ Film-specific bans:
 | 78.0 | Island Antigravity peek banner readable |
 | 99.0 / 99.6 | 17:00 dark flip mid-crossfade, then fully landed with dark GTK Files window |
 | 106.1 | Iris mid-open from the Play keycap origin |
-| 108.5 / 115.5 | Track 1 and Track 2 album-art recolours clearly showing two different M3 accents on dock dots, rings, and Files |
+| 108.5 / 115.0 | Track 1 (`bgm_001`) and Track 2 (`bgm_002`, bar 58 = 114.0 s) album-art recolours clearly showing two different M3 accents on dock dots, rings, and Files |
 | 112.5 | Expanded Media 48-bar CAVA visibly locked to the soundtrack beat (`npx hyperframes beats`) |
 | 142.5 | Shader debug step 1 (rainbow surface normals) filling the frame, `"Surface normals"` legible |
 | 150.5 | Preview Hour scrub visibly rotating glare around the bevel |

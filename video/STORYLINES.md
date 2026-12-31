@@ -1,6 +1,6 @@
 # Material Glass show reel: three storylines
 
-**Picked:** **A ("One Day in Glass")** — locked with catalog music, `timedatectl` per-take clock control, casual desktop/wallpapers, and unconstrained runtime (~3:12). See [`SPEC.md`](SPEC.md) and [`CAPTURE.md`](CAPTURE.md).
+**Picked:** **A ("One Day in Glass")** — locked with resolved 120 BPM HyperFrames catalog music (`bgm_001.wav` + `bgm_002.wav`), zero voiceover, `timedatectl` per-take clock control, casual desktop/wallpapers, and unconstrained runtime (3:12). See [`SPEC.md`](SPEC.md) and [`CAPTURE.md`](CAPTURE.md).
 
 **The one thing:** every surface on this desktop is real, refracting glass, and it changes through your day.
 **What a viewer should remember:** "The glass follows the sun, the theme follows the clock, the colours follow the music."
@@ -19,7 +19,7 @@ Defaults for all three: 1920×1080, 60 fps (the shell's springs are tuned for 60
 - **First 2 seconds:** a close-up of the lock screen's unified glass hub (`hubCard`) top-left bevel. A highlight walks along the curve and warms from cool moon blue to dawn amber, the blurred wallpaper bends through it with RGB fringes and curved rim mirroring, then the camera pulls back to the whole lock screen (`06:12`, circular CAVA visualizer, Antigravity status).
 - **Beats:** glass at dawn → unlock → 07:00 light mode, name lands → glass physics (pointer catchlight, gel pull, live refraction) → morning desk (widgets, weather, calendar, idle island, Spotlight, windows, snapping, dock) → midday flow (Alt+Tab, System Menu, Overview, Window Spread, Show Desktop, clipboard, screen share, OSD) → afternoon (Antigravity island, toasts, Notification Center, DND, Control Center) → 17:00 dark mode → **press play: the music recolours everything** (payoff) → night: Settings (all 4 tabs, glass styles & x-ray, Wayfire, Lock Screen) → shutdown countdown cancelled, lock → claim → end card.
 - **Look:** the real desktop on its own wallpapers (`unika.png` dark, `nago.png` light) is the world. The one material is the shell's Liquid Glass, filmed, never redrawn. Type is Adwaita Sans Bold with tabular clock numerals. The accent is whatever Material 3 primary colour the desktop has at that moment.
-- **Sound:** HyperFrames catalog warm minimal electronic (~120 BPM; exact beat grid locked to `npx hyperframes beats` once resolved). Sparse at dawn, builds through the day, drops almost to silence before "play", then the full drop arrives as if the song came out of `Aeri`. Clicks only on real clicks, soft key ticks on typing, rotating whooshes on clock-roll seams, and one riser into the payoff.
+- **Sound:** Zero voiceover. Two harmonically matched 120 BPM C-major HyperFrames catalog tracks: `bgm_001.wav` (*upbeat modern electronic, warm synth pads, soft kick/snare, gentle arp*, 58 s) across the day with filter/energy shaping and its natural 8 s fade-out at the end, plus `bgm_002.wav` (*energetic modern electronic pop beat*, 10 s / 4 bars) dropping in on S23's Next Track click. Clicks only on real clicks, soft key ticks on typing, rotating whooshes on clock-roll seams, and one riser into the payoff.
 
 ## B. "Made of Glass"
 

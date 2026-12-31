@@ -1,6 +1,6 @@
 # CAPTURE: shot-by-shot recording guide for "One Day in Glass"
 
-Every pixel of the shell in this film is a real screen recording. Footage ids match [`SPEC.md`](SPEC.md). Decisions locked in: **HyperFrames catalog music**, **`timedatectl` per-take clock control**, **casual wallpapers & everyday setup**, and **unconstrained runtime**.
+Every pixel of the shell in this film is a real screen recording. Footage ids match [`SPEC.md`](SPEC.md). Decisions locked in: **resolved 120 BPM HyperFrames catalog music (`bgm_001.wav` + `bgm_002.wav`)**, **zero voiceover**, **`timedatectl` per-take clock control**, **casual wallpapers & everyday setup**, and **unconstrained runtime (3:12)**.
 
 ---
 
@@ -8,18 +8,42 @@ Every pixel of the shell in this film is a real screen recording. Footage ids ma
 
 | Setting | Value | Notes |
 |---|---|---|
-| Recorder | OBS (installed) or `wf-recorder -r 60 -c libx264 -p crf=12 -p preset=veryfast` | 60 fps, near-lossless so punch-ins stay sharp |
+| Recorder | **OBS Studio** (`/usr/bin/obs`, installed) — PipeWire Screen Capture, 60 fps, CQP 12–14 / near-lossless x264. (Optional CLI alternative if installed: `wf-recorder -r 60 -c libx264 -p crf=12 -p preset=veryfast`) | 60 fps, near-lossless so punch-ins stay sharp |
 | Resolution | `1920×1080` at `60 Hz` (`eDP-1` native) | Matches render output 1:1 |
 | Normal passes | Display Scale `1.25x` (default) | Used for **W** and **P** framings |
 | **Macro passes** | Display Scale `2.0x` (switchable live in **Settings → Wayfire → Display Scale** or `config/wayfire.ini`) | UI renders natively 1.6× larger so **C** close-ups are razor-sharp |
 | Cursor | `Cursor Size = 64` (switchable live in **Settings → Wayfire → Input & Touchpad** or `config/wayfire.ini`, currently `24`) | ~6% of frame height so clicks read clearly on phones |
 | Wallpapers | Keep your casual wallpapers (`unika.png` dark, `nago.png` light; plus `cloudberry.png` / `strivemay.png` / `dizzynoth.png` in `~/Pictures/Wallpapers/` for the Settings swap) | Casual personal showcase |
 | Identity & apps | Your normal user & everyday apps (`Files`, `kitty`, `Helium`, `Aeri`, `Antigravity`). Just close anything you personally don't want on screen (DMs, passwords, banking) | Casual, zero fuss |
-| Music during capture | Record **silent** (no desktop audio track). Queue the **resolved HyperFrames catalog track** inside `Aeri` during every pass where media/visualizers appear | Every filmed CAVA ring/bar then dances in lockstep with the final soundtrack |
-| Two contrasting album covers (for S23) | Before recording `play-recolor`, prepare two queued items in `Aeri` using the catalog audio (e.g., Track 1 = first half / Track 2 = second half, or two catalog tracks) tagged with **two strongly contrasting covers** (one warm, one cool) so `wf-theme` performs two dramatic full-desktop recolours | Easy 1-line `ffmpeg` metadata tag once the catalog track is downloaded |
+| Music during capture | Record **silent** (no desktop audio track; zero voiceover). Queue the two resolved HyperFrames catalog tracks in `Aeri`: **Track 1 = `video/.media/audio/bgm/bgm_001.wav`** (58 s, 120 BPM) and **Track 2 = `video/.media/audio/bgm/bgm_002.wav`** (10 s, 120 BPM, looped or padded to ~20 s for capture) | Every filmed CAVA ring/bar dances in lockstep with the final soundtrack |
+| Two contrasting album covers (for S23) | Wrap `bgm_001.wav` and `bgm_002.wav` into two MP3s with **two strongly contrasting embedded covers** (one warm, one cool) so `wf-theme` triggers two vivid full-desktop recolours in `play-recolor`: see snippet below | Ready to run immediately with `ffmpeg` |
 
 > [!CAUTION]
 > `config/wayfire.ini` is tracked in git and symlinked to `~/.config/wayfire.ini`. Changing Display Scale, Cursor Size, or `[animate]` duration (even via the Settings GUI) edits the tracked file in place. Revert it after the shoot (see §5).
+
+### Preparing the two `Aeri` capture tracks (with contrasting covers)
+
+```bash
+# Pick any two contrasting square/wallpaper images as covers (e.g. warm orange/red vs cool cyan/blue)
+ffmpeg -y -i video/.media/audio/bgm/bgm_001.wav -i <warm-cover.jpg> \
+  -map 0:a -map 1:v -c:a libmp3lame -b:a 320k -id3v2_version 3 \
+  -metadata title="Glass at Dusk" -metadata artist="Material Glass" \
+  /tmp/mg-track1-warm.mp3
+
+# Loop bgm_002's exact 8 s (4-bar) musical phrase seamlessly 3x (24 s total) for capture
+ffmpeg -y -i video/.media/audio/bgm/bgm_002.wav -i <cool-cover.jpg> \
+  -filter_complex "[0:a]atrim=0:8,asetpts=PTS-STARTPTS,aloop=loop=2:size=352800[a]" \
+  -map "[a]" -map 1:v -c:a libmp3lame -b:a 320k -id3v2_version 3 \
+  -metadata title="Refraction" -metadata artist="Material Glass" \
+  /tmp/mg-track2-cool.mp3
+```
+
+### Optional desktop automation (`computer-use-linux` MCP)
+
+`computer-use-linux` is verified ready on this Wayfire session (`uinput` absolute pointer, `wtype` keyboard input, `wlr-foreign-toplevel` window listing/focus, `grim`, and AT-SPI — zero blockers). Once you decide to start recording:
+
+- **Automatable takes (~24 of 29 clips):** cursor sweeps (`pointer-gel-macro`, `titlebar-macro`), clicking top-bar pills / widgets / Control Center / Dock context menu / all 4 Settings tabs, Spotlight & Window Spread typing, shortcut chords (`Super+W/R/D/S/V/H/←/→/↑/↓`, `Alt+Tab`), scripted `config/liquid-glass.json` sweeps (`lock-macro-dawn`, `glass-steps-macro`, `lock-macro-night`), and triggering notifications (`notify-send`).
+- **Manual / assisted steps:** `sudo timedatectl` clock jumps (unless granted temporary NOPASSWD), PAM password entry in `lock-dawn`, and starting/stopping OBS (or installing `wf-recorder` so the agent can start/stop recordings directly per take).
 
 ---
 
