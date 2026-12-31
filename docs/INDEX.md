@@ -36,7 +36,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 |---|---|---|
 | `AGENTS.md` | (self) | AI agent guidelines: docs-first tips, doc sync suggestions, build/Wayland gotchas & commits |
 | `README.md` | (self) | High-level overview & quick setup |
-| `video/STORYLINES.md`, `video/SPEC.md`, `video/CAPTURE.md` | (self) | HyperFrames show-reel plan: 3 storylines, picked "One Day in Glass" spec (shots, look, sound, feature coverage) & screen-recording capture list |
+| `video/` (`index.html`, `compositions/*`, `STORYLINES.md`, `SPEC.md`, `CAPTURE.md`, `REVIEW.md`) | (self) | Built HyperFrames show-reel project ("One Day in Glass", 192 s @ 60 fps): 7 act compositions, Dynamic Island clock seams, WebGL `liquid_glass.frag` end card, capture guide & review notes |
 | `.gitignore` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#6-gitignore) | Ignored backups, `__pycache__/`, `decor/.deps/`, `*.so`, `message-board/` |
 | `install.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#4-installation-script-installsh) | Builds shader/decor, symlinks configs/scripts |
 | `scripts/build-shaders.sh` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#scriptsbuild-shaderssh) | Compiles `liquid_glass.frag` via `qsb-qt6` |

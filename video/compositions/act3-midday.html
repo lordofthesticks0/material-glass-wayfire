@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en" data-composition-id="act3-midday" data-composition-duration="28">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Act 3: Midday (11:10 -> 11:15)</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="act3-midday" data-width="1920" data-height="1080">
+        <link rel="stylesheet" href="assets/showreel-ui.css" />
+        <script src="assets/showreel-ui.js"></script>
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: #f5ebe8;
+          }
+          .a3-whip-strip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 3840px;
+            height: 1080px;
+            display: flex;
+            will-change: transform, filter;
+          }
+          .a3-whip-pane {
+            position: relative;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            flex: 0 0 1920px;
+          }
+        </style>
+
+        <div id="a3-stage" class="mg-stage" data-layout-allow-overflow>
+          <!-- S11 -> S12a on a single whip-pan strip (0.0 -> 9.4s) -->
+          <div id="a3-whip-wrap" class="mg-shot" style="z-index: 2">
+            <div id="a3-whip-strip" class="a3-whip-strip">
+              <div class="a3-whip-pane">
+                <video
+                  id="v-alttab"
+                  class="clip mg-video"
+                  src="assets/footage/alttab.mp4"
+                  data-start="0"
+                  data-duration="4.12"
+                  data-media-start="0.35"
+                  data-track-index="0"
+                  muted
+                  playsinline
+                ></video>
+              </div>
+              <div class="a3-whip-pane">
+                <video
+                  id="v-menu-overview"
+                  class="clip mg-video"
+                  src="assets/footage/menu-overview-spread.mp4"
+                  data-start="3.7"
+                data-hf-media-start-basis="local"
+                  data-duration="5.75"
+                  data-media-start="0.3"
+                  data-track-index="0"
+                  muted
+                  playsinline
+                ></video>
+              </div>
+            </div>
+          </div>
+
+          <!-- S12b: Window Spread scale + scale-title-filter "kit" (9.4 -> 12.0s) -->
+          <div id="a3-s12b" class="mg-shot" style="z-index: 3; opacity: 0">
+            <video
+              id="v-spread"
+              class="clip mg-video"
+              src="assets/footage/menu-overview-spread.mp4"
+              data-start="9.4"
+                data-hf-media-start-basis="local"
+              data-duration="2.65"
+              data-media-start="8.9"
+              data-track-index="0"
+              muted
+              playsinline
+            ></video>
+          </div>
+
+          <!-- S13: Show Desktop staggered sweep (12.0 -> 16.0s) -->
+          <div id="a3-s13" class="mg-shot" style="z-index: 4; opacity: 0">
+            <video
+              id="v-showdesk"
+              class="clip mg-video"
+              src="assets/footage/showdesk.mp4"
+              data-start="12.0"
+                data-hf-media-start-basis="local"
+              data-duration="4.05"
+              data-media-start="0.45"
+              data-track-index="0"
+              muted
+              playsinline
+            ></video>
+          </div>
+
+          <!-- S14a: slurp screenshot capture (16.0 -> 17.6s) -->
+          <div id="a3-s14a" class="mg-shot" style="z-index: 5; opacity: 0">
+            <video
+              id="v-shot-a"
+              class="clip mg-video"
+              src="assets/footage/shot-clip.mp4"
+              data-start="16.0"
+                data-hf-media-start-basis="local"
+              data-duration="1.65"
+              data-media-start="0.4"
+              data-track-index="0"
+              muted
+              playsinline
+            ></video>
+          </div>
+
+          <!-- S14b: ClipboardPopover PNG thumbnail + filter (17.6 -> 20.0s) -->
+          <div id="a3-s14b" class="mg-shot" style="z-index: 6; opacity: 0">
+            <div id="a3-cam-s14b" class="mg-cam" style="transform-origin: 50% 34%">
+              <video
+                id="v-shot-b"
+                class="clip mg-video"
+                src="assets/footage/shot-clip.mp4"
+                data-start="17.6"
+                data-hf-media-start-basis="local"
+                data-duration="2.45"
+                data-media-start="3.0"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S15: ScreenSharePicker with live grim thumbnail (20.0 -> 24.0s) -->
+          <div id="a3-s15" class="mg-shot" style="z-index: 7; opacity: 0">
+            <div id="a3-cam-s15" class="mg-cam" style="transform-origin: 50% 48%">
+              <video
+                id="v-screenshare"
+                class="clip mg-video"
+                src="assets/footage/screenshare.mp4"
+                data-start="20.0"
+                data-hf-media-start-basis="local"
+                data-duration="4.05"
+                data-media-start="0.5"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S16: OsdOverlay all 4 real states at native 2.0x macro (24.0 -> 28.0s) -->
+          <div id="a3-s16-1" class="mg-shot" style="z-index: 8; opacity: 0">
+            <div class="mg-cam" style="transform-origin: 50% 92%" id="a3-cam-osd1">
+              <video
+                id="v-osd-vol"
+                class="clip mg-video"
+                src="assets/footage/osd-macro.mp4"
+                data-start="24.0"
+                data-hf-media-start-basis="local"
+                data-duration="1.05"
+                data-media-start="0.7"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+          <div id="a3-s16-2" class="mg-shot" style="z-index: 9; opacity: 0">
+            <div class="mg-cam" style="transform-origin: 50% 92%" id="a3-cam-osd2">
+              <video
+                id="v-osd-bri"
+                class="clip mg-video"
+                src="assets/footage/osd-macro.mp4"
+                data-start="25.0"
+                data-hf-media-start-basis="local"
+                data-duration="1.05"
+                data-media-start="2.4"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+          <div id="a3-s16-3" class="mg-shot" style="z-index: 10; opacity: 0">
+            <div class="mg-cam" style="transform-origin: 50% 92%" id="a3-cam-osd3">
+              <video
+                id="v-osd-kbd"
+                class="clip mg-video"
+                src="assets/footage/osd-macro.mp4"
+                data-start="26.0"
+                data-hf-media-start-basis="local"
+                data-duration="1.05"
+                data-media-start="5.4"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+          <div id="a3-s16-4" class="mg-shot" style="z-index: 11; opacity: 0">
+            <div class="mg-cam" style="transform-origin: 50% 92%" id="a3-cam-osd4">
+              <video
+                id="v-osd-mic"
+                class="clip mg-video"
+                src="assets/footage/osd-macro.mp4"
+                data-start="27.0"
+                data-hf-media-start-basis="local"
+                data-duration="1.0"
+                data-media-start="7.2"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- 3-finger touchpad swipe gesture hint during Overview -->
+          <div id="a3-gesture" class="mg-gesture">
+            <span class="ic">swipe_up</span>
+            <span>3 fingers</span>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            "use strict";
+            const stage = document.getElementById("a3-stage");
+            const $ = (s) => stage.querySelector(s);
+
+            const tl = gsap.timeline({ paused: true });
+
+            // S11 -> S12a Whip pan right across 3.75 -> 4.05s (18f) with peak blur 14px
+            const strip = $("#a3-whip-strip");
+            tl.fromTo(strip, { x: 0 }, { x: -1920, duration: 0.30, ease: "power3.inOut" }, 3.75);
+            tl.fromTo(strip, { filter: "blur(0px)" }, { filter: "blur(14px)", duration: 0.15, ease: "power3.in" }, 3.75);
+            tl.fromTo(
+              strip,
+              { filter: "blur(14px)" },
+              { filter: "blur(0px)", duration: 0.15, ease: "power3.out", immediateRender: false },
+              3.90,
+            );
+
+            // 3-finger gesture stamp when Overview springs open (5.4 -> 6.6s)
+            const gest = $("#a3-gesture");
+            gsap.set(gest, { xPercent: -50 });
+            tl.fromTo(gest, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.22, ease: "expo.out" }, 5.45);
+            tl.fromTo(gest, { opacity: 1 }, { opacity: 0, duration: 0.20, ease: "power3.in", immediateRender: false }, 6.45);
+
+            // S12b Window Spread (9.4 -> 12.0s)
+            tl.set($("#a3-s12b"), { opacity: 1 }, 9.4);
+            tl.set($("#a3-whip-wrap"), { opacity: 0 }, 9.42);
+
+            // S13 Show Desktop (12.0 -> 16.0s)
+            tl.set($("#a3-s13"), { opacity: 1 }, 12.0);
+            tl.set($("#a3-s12b"), { opacity: 0 }, 12.02);
+
+            // S14a slurp screenshot (16.0 -> 17.6s)
+            tl.set($("#a3-s14a"), { opacity: 1 }, 16.0);
+            tl.set($("#a3-s13"), { opacity: 0 }, 16.02);
+
+            // S14b ClipboardPopover (17.6 -> 20.0s)
+            tl.set($("#a3-s14b"), { opacity: 1 }, 17.6);
+            tl.set($("#a3-s14a"), { opacity: 0 }, 17.62);
+            tl.fromTo($("#a3-cam-s14b"), { scale: 1.0 }, { scale: 1.24, duration: 0.40, ease: "power3.inOut" }, 17.75);
+
+            // S15 ScreenSharePicker (20.0 -> 24.0s)
+            tl.set($("#a3-s15"), { opacity: 1 }, 20.0);
+            tl.set($("#a3-s14b"), { opacity: 0 }, 20.02);
+            tl.fromTo($("#a3-cam-s15"), { scale: 1.0 }, { scale: 1.22, duration: 0.45, ease: "power3.inOut" }, 20.4);
+
+            // S16 OsdOverlay all 4 states at native 2.0x macro (24.0 -> 28.0s)
+            const osds = [
+              { wrap: "#a3-s16-1", cam: "#a3-cam-osd1", t: 24.0 },
+              { wrap: "#a3-s16-2", cam: "#a3-cam-osd2", t: 25.0 },
+              { wrap: "#a3-s16-3", cam: "#a3-cam-osd3", t: 26.0 },
+              { wrap: "#a3-s16-4", cam: "#a3-cam-osd4", t: 27.0 },
+            ];
+            osds.forEach((o, idx) => {
+              tl.set($(o.wrap), { opacity: 1 }, o.t);
+              if (idx === 0) tl.set($("#a3-s15"), { opacity: 0 }, o.t + 0.02);
+              else tl.set($(osds[idx - 1].wrap), { opacity: 0 }, o.t + 0.02);
+              tl.fromTo($(o.cam), { scale: 1.48 }, { scale: 1.48, duration: 1.0 }, o.t);
+            });
+
+            // Titles & Keycaps
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Alt" }, { label: "Tab" }],
+              mode: "light",
+              enterAt: 0.25,
+              pressAt: 0.45,
+              holdSec: 0.70,
+              beat: "alttab",
+            });
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Drag windows between workspaces",
+              mode: "light",
+              start: 6.5,
+              end: 9.2,
+              beat: "overview-drag",
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "S" }],
+              mode: "light",
+              enterAt: 9.4,
+              pressAt: 9.55,
+              holdSec: 0.55,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "D" }],
+              mode: "light",
+              enterAt: 12.0,
+              pressAt: 12.15,
+              holdSec: 0.55,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "D" }],
+              mode: "light",
+              enterAt: 13.7,
+              pressAt: 13.85,
+              holdSec: 0.50,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "Shift" }, { label: "S" }],
+              mode: "light",
+              enterAt: 16.0,
+              pressAt: 16.15,
+              holdSec: 0.55,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "V" }],
+              mode: "light",
+              enterAt: 17.6,
+              pressAt: 17.75,
+              holdSec: 0.55,
+              beat: "clipboard",
+            });
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Screenshots land in your clipboard",
+              mode: "light",
+              start: 17.55,
+              end: 19.92,
+            });
+
+            tl.set({}, {}, 28.0);
+            window.__timelines = window.__timelines || {};
+            window.__timelines["act3-midday"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

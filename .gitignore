@@ -16,6 +16,11 @@ build/
 compile_commands.json
 message-board/
 video/.media/
+video/.hyperframes/
+video/.transcode-cache/
+video/.waveform-cache/
+video/assets/audio/
+video/assets/fonts/
 video/assets/footage/
 video/out/
 video/node_modules/

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-composition-id="act4-afternoon" data-composition-duration="22">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Act 4: Afternoon (15:20 -> 15:24)</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="act4-afternoon" data-width="1920" data-height="1080">
+        <link rel="stylesheet" href="assets/showreel-ui.css" />
+        <script src="assets/showreel-ui.js"></script>
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: #f5ebe8;
+          }
+        </style>
+
+        <div id="a4-stage" class="mg-stage" data-layout-allow-overflow>
+          <!-- S17: Macro Dynamic Island Antigravity Mission Control (0.0 -> 6.0s) -->
+          <div id="a4-s17" class="mg-shot" style="z-index: 1">
+            <div id="a4-cam-s17" class="mg-cam" style="transform-origin: 50% 14%">
+              <video
+                id="v-island-agents"
+                class="clip mg-video"
+                src="assets/footage/island-agents-macro.mp4"
+                data-start="0"
+                data-duration="6.05"
+                data-media-start="0.7"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S18: Real NotificationToasts stacking top-right & click dismiss (6.0 -> 10.0s) -->
+          <div id="a4-s18" class="mg-shot" style="z-index: 2; opacity: 0">
+            <div id="a4-cam-s18" class="mg-cam" style="transform-origin: 86% 18%">
+              <video
+                id="v-toasts"
+                class="clip mg-video"
+                src="assets/footage/toasts.mp4"
+                data-start="6.0"
+                data-hf-media-start-basis="local"
+                data-duration="4.05"
+                data-media-start="0.55"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S19: Desktop Bell -> NotificationsPopover -> DND toggle -> purple dot (10.0 -> 14.0s) -->
+          <div id="a4-s19" class="mg-shot" style="z-index: 3; opacity: 0">
+            <div id="a4-cam-s19" class="mg-cam" style="transform-origin: 18% 42%">
+              <video
+                id="v-notif-dnd"
+                class="clip mg-video"
+                src="assets/footage/notif-dnd.mp4"
+                data-start="10.0"
+                data-hf-media-start-basis="local"
+                data-duration="4.05"
+                data-media-start="0.6"
+                data-playback-rate="1.25"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S20: ControlCenter (Account dwell, toggles, Power Profiles, sliders, PipeWire sinks) (14.0 -> 22.0s) -->
+          <div id="a4-s20" class="mg-shot" style="z-index: 4; opacity: 0">
+            <div id="a4-cam-s20" class="mg-cam" style="transform-origin: 88% 36%">
+              <video
+                id="v-control"
+                class="clip mg-video"
+                src="assets/footage/control.mp4"
+                data-start="14.0"
+                data-hf-media-start-basis="local"
+                data-duration="8.0"
+                data-media-start="0.45"
+                data-playback-rate="1.55"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            "use strict";
+            const stage = document.getElementById("a4-stage");
+            const $ = (s) => stage.querySelector(s);
+
+            const tl = gsap.timeline({ paused: true });
+
+            // S17: Macro punch onto Dynamic Island -> gently pull out as Mission Control expands
+            tl.fromTo($("#a4-cam-s17"), { scale: 1.42 }, { scale: 1.18, duration: 2.2, ease: "power2.inOut" }, 1.2);
+
+            // S18: Toasts top-right punch
+            tl.set($("#a4-s18"), { opacity: 1 }, 6.0);
+            tl.set($("#a4-s17"), { opacity: 0 }, 6.02);
+            tl.fromTo($("#a4-cam-s18"), { scale: 1.38 }, { scale: 1.34, duration: 4.0, ease: "none" }, 6.0);
+
+            // S19: NotificationsPopover & DND bell
+            tl.set($("#a4-s19"), { opacity: 1 }, 10.0);
+            tl.set($("#a4-s18"), { opacity: 0 }, 10.02);
+            tl.fromTo($("#a4-cam-s19"), { scale: 1.32 }, { scale: 1.40, duration: 3.9, ease: "power2.inOut" }, 10.0);
+
+            // S20: ControlCenter punch right, pull back to W near end for handoff into Act 5
+            tl.set($("#a4-s20"), { opacity: 1 }, 14.0);
+            tl.set($("#a4-s19"), { opacity: 0 }, 14.02);
+            tl.fromTo($("#a4-cam-s20"), { scale: 1.0 }, { scale: 1.30, duration: 0.50, ease: "power3.inOut" }, 14.3);
+            tl.fromTo(
+              $("#a4-cam-s20"),
+              { scale: 1.30 },
+              { scale: 1.0, duration: 0.55, ease: "power2.inOut", immediateRender: false },
+              21.35,
+            );
+
+            // Titles & Keycaps
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Your agents live in the island",
+              mode: "light",
+              pos: "pos-br",
+              start: 0.75,
+              end: 3.55,
+              beat: "agents-island",
+            });
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Quiet when you need it",
+              mode: "light",
+              pos: "pos-br",
+              start: 11.15,
+              end: 13.75,
+              beat: "dnd-quiet",
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }],
+              mode: "light",
+              enterAt: 14.0,
+              pressAt: 14.16,
+              holdSec: 0.55,
+              beat: "control-center",
+            });
+
+            tl.set({}, {}, 22.0);
+            window.__timelines = window.__timelines || {};
+            window.__timelines["act4-afternoon"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

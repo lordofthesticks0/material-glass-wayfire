@@ -1,0 +1,237 @@
+@font-face {
+  font-family: "Adwaita Sans";
+  src: url("fonts/AdwaitaSans-Regular.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Adwaita Sans";
+  src: url("fonts/AdwaitaSans-Italic.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Material Symbols Rounded";
+  src: url("fonts/MaterialSymbolsRounded.ttf") format("truetype");
+  font-weight: 100 700;
+  font-style: normal;
+}
+
+.mg-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-family: "Adwaita Sans", Inter, sans-serif;
+}
+
+.mg-shot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.mg-cam {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  will-change: transform, filter;
+}
+
+.mg-video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  object-fit: cover;
+}
+
+/* Display titles: Adwaita Sans 700, 68px, -1.5% tracking, inside 80% title-safe */
+.mg-title {
+  position: absolute;
+  left: 144px;
+  bottom: 164px;
+  font-family: "Adwaita Sans", Inter, sans-serif;
+  font-size: 68px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
+  white-space: nowrap;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.mg-title.pos-br {
+  left: auto;
+  right: 144px;
+  text-align: right;
+}
+
+.mg-title.pos-tl {
+  bottom: auto;
+  top: 136px;
+}
+
+.mg-title.pos-tr {
+  left: auto;
+  right: 144px;
+  bottom: auto;
+  top: 136px;
+  text-align: right;
+}
+
+.mg-title.dark {
+  color: #e3e2e5;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.38);
+}
+
+.mg-title.light {
+  color: #ffffff;
+  text-shadow:
+    0 3px 22px rgba(0, 0, 0, 0.65),
+    0 0 8px rgba(0, 0, 0, 0.42);
+}
+
+.mg-title .w {
+  display: inline-block;
+  margin-right: 0.24em;
+  opacity: 0;
+}
+
+.mg-title .w:last-child {
+  margin-right: 0;
+}
+
+.mg-title .acc {
+  color: var(--mg-accent, #acc9ea);
+}
+
+/* Hero display name: Adwaita Sans 800, 112px, -2.5% tracking */
+.mg-hero {
+  position: absolute;
+  left: 144px;
+  bottom: 164px;
+  font-family: "Adwaita Sans", Inter, sans-serif;
+  font-size: 112px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  white-space: nowrap;
+  z-index: 22;
+  pointer-events: none;
+}
+
+.mg-hero.light {
+  color: #ffffff;
+  text-shadow:
+    0 4px 26px rgba(0, 0, 0, 0.68),
+    0 0 10px rgba(0, 0, 0, 0.45);
+}
+
+.mg-hero.dark {
+  color: #e3e2e5;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.42);
+}
+
+.mg-hero .ch {
+  display: inline-block;
+  opacity: 0;
+}
+
+/* Drawn keycap chord overlay: 72px tall, r=14, bottom 240px */
+.mg-chord {
+  position: absolute;
+  left: 50%;
+  bottom: 240px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.mg-key {
+  min-width: 72px;
+  height: 72px;
+  padding: 0 22px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Adwaita Sans", Inter, sans-serif;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-sizing: border-box;
+}
+
+.mg-chord.light .mg-key {
+  background: #f5ebe8;
+  border: 1.5px solid #d7c1bc;
+  color: #2a1613;
+}
+
+.mg-chord.dark .mg-key {
+  background: #292a2c;
+  border: 1.5px solid #43474d;
+  color: #e3e2e5;
+}
+
+.mg-key.sym {
+  font-family: "Material Symbols Rounded";
+  font-size: 34px;
+  font-variation-settings: "FILL" 1, "wght" 500, "GRAD" 0, "opsz" 32;
+}
+
+/* Shader debug step label (swapped in place one at a time) */
+.mg-step-label {
+  position: absolute;
+  left: 144px;
+  bottom: 144px;
+  padding: 12px 24px;
+  border-radius: 14px;
+  background: rgba(12, 14, 20, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: "Adwaita Sans", Inter, sans-serif;
+  font-size: 34px;
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  z-index: 24;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Gesture pill hint (e.g. 3-finger swipe) */
+.mg-gesture {
+  position: absolute;
+  left: 50%;
+  bottom: 240px;
+  height: 72px;
+  padding: 0 26px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: "Adwaita Sans", Inter, sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  background: #f5ebe8;
+  border: 1.5px solid #d7c1bc;
+  color: #2a1613;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  z-index: 25;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mg-gesture .ic {
+  font-family: "Material Symbols Rounded";
+  font-size: 34px;
+  font-variation-settings: "FILL" 1, "wght" 500, "GRAD" 0, "opsz" 32;
+}

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en" data-composition-id="act2-morning" data-composition-duration="30">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Act 2: Morning (08:30 -> 08:35)</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="act2-morning" data-width="1920" data-height="1080">
+        <link rel="stylesheet" href="assets/showreel-ui.css" />
+        <script src="assets/showreel-ui.js"></script>
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: #f5ebe8;
+          }
+        </style>
+
+        <div id="a2-stage" class="mg-stage" data-layout-allow-overflow>
+          <!-- S05: Desktop Widgets telemetry & Antigravity quota rings (0.0 -> 4.0s) -->
+          <div id="a2-s05" class="mg-shot" style="z-index: 1">
+            <div id="a2-cam-s05" class="mg-cam" style="transform-origin: 85% 15%">
+              <video
+                id="v-widgets"
+                class="clip mg-video"
+                src="assets/footage/widgets.mp4"
+                data-start="0"
+                data-duration="4.05"
+                data-media-start="1.5"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S06a: WeatherPopover (4.0 -> 6.2s) -->
+          <div id="a2-s06a" class="mg-shot" style="z-index: 2; opacity: 0">
+            <div id="a2-cam-s06a" class="mg-cam" style="transform-origin: 12% 20%">
+              <video
+                id="v-weather"
+                class="clip mg-video"
+                src="assets/footage/weather-cal-idle.mp4"
+                data-start="4.0"
+                data-hf-media-start-basis="local"
+                data-duration="2.25"
+                data-media-start="0.8"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S06b: CalendarNotifPopover month stepping (6.2 -> 8.2s) -->
+          <div id="a2-s06b" class="mg-shot" style="z-index: 3; opacity: 0">
+            <div id="a2-cam-s06b" class="mg-cam" style="transform-origin: 50% 24%">
+              <video
+                id="v-calendar"
+                class="clip mg-video"
+                src="assets/footage/weather-cal-idle.mp4"
+                data-start="6.2"
+                data-hf-media-start-basis="local"
+                data-duration="2.05"
+                data-media-start="4.8"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S06c: Dynamic Island expand (8.2 -> 10.0s) -->
+          <div id="a2-s06c" class="mg-shot" style="z-index: 4; opacity: 0">
+            <div id="a2-cam-s06c" class="mg-cam" style="transform-origin: 50% 22%">
+              <video
+                id="v-island-open"
+                class="clip mg-video"
+                src="assets/footage/weather-cal-idle.mp4"
+                data-start="8.2"
+                data-hf-media-start-basis="local"
+                data-duration="1.85"
+                data-media-start="11.0"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S07: SpotlightOverlay calculator =12*(4+3) -> 84 + fuzzy files search (10.0 -> 14.0s) -->
+          <div id="a2-s07" class="mg-shot" style="z-index: 5; opacity: 0">
+            <div id="a2-cam-s07" class="mg-cam" style="transform-origin: 50% 34%">
+              <video
+                id="v-spotlight"
+                class="clip mg-video"
+                src="assets/footage/spotlight.mp4"
+                data-start="10.0"
+                data-hf-media-start-basis="local"
+                data-duration="4.05"
+                data-media-start="0.4"
+                data-playback-rate="1.85"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S08a: Windows launch on mg_open springs (14.0 -> 16.5s) -->
+          <div id="a2-s08a" class="mg-shot" style="z-index: 6; opacity: 0">
+            <div id="a2-cam-s08a" class="mg-cam">
+              <video
+                id="v-windows-open"
+                class="clip mg-video"
+                src="assets/footage/windows-open.mp4"
+                data-start="14.0"
+                data-hf-media-start-basis="local"
+                data-duration="2.55"
+                data-media-start="0.6"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S08b: Macro custom C++ SSD titlebar hover buttons (16.5 -> 18.0s) -->
+          <div id="a2-s08b" class="mg-shot" style="z-index: 7; opacity: 0">
+            <div id="a2-cam-s08b" class="mg-cam" style="transform-origin: 88% 12%">
+              <video
+                id="v-titlebar-macro"
+                class="clip mg-video"
+                src="assets/footage/titlebar-macro.mp4"
+                data-start="16.5"
+                data-hf-media-start-basis="local"
+                data-duration="1.55"
+                data-media-start="0.6"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S09: Snapping, mid-flight retarget, quarter-snap, maximize, vswitch (18.0 -> 24.0s) -->
+          <div id="a2-s09" class="mg-shot" style="z-index: 8; opacity: 0">
+            <div id="a2-cam-s09" class="mg-cam">
+              <video
+                id="v-snap-vswitch"
+                class="clip mg-video"
+                src="assets/footage/snap-vswitch.mp4"
+                data-start="18.0"
+                data-hf-media-start-basis="local"
+                data-duration="6.05"
+                data-media-start="0.5"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S10: Minimize funnel into floating Dock + magnification wave + context menu (24.0 -> 30.0s) -->
+          <div id="a2-s10" class="mg-shot" style="z-index: 9; opacity: 0">
+            <div id="a2-cam-s10" class="mg-cam" style="transform-origin: 50% 92%">
+              <video
+                id="v-minimize-dock"
+                class="clip mg-video"
+                src="assets/footage/minimize-dock.mp4"
+                data-start="24.0"
+                data-hf-media-start-basis="local"
+                data-duration="6.0"
+                data-media-start="0.5"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            "use strict";
+            const stage = document.getElementById("a2-stage");
+            const $ = (s) => stage.querySelector(s);
+
+            const tl = gsap.timeline({ paused: true });
+
+            // S05: Punch gently onto right-side 4 CircularGauge rings (0 -> 4.0s)
+            tl.fromTo($("#a2-cam-s05"), { scale: 1.42 }, { scale: 1.28, duration: 3.9, ease: "power2.out" }, 0);
+
+            // S06a WeatherPopover (4.0 -> 6.2s)
+            tl.set($("#a2-s06a"), { opacity: 1 }, 4.0);
+            tl.set($("#a2-s05"), { opacity: 0 }, 4.02);
+            tl.fromTo($("#a2-cam-s06a"), { scale: 1.42 }, { scale: 1.46, duration: 2.2, ease: "none" }, 4.0);
+
+            // S06b CalendarNotifPopover (6.2 -> 8.2s)
+            tl.set($("#a2-s06b"), { opacity: 1 }, 6.2);
+            tl.set($("#a2-s06a"), { opacity: 0 }, 6.22);
+            tl.fromTo($("#a2-cam-s06b"), { scale: 1.45 }, { scale: 1.45, duration: 2.0 }, 6.2);
+
+            // S06c Expanded Dynamic Island (8.2 -> 10.0s)
+            tl.set($("#a2-s06c"), { opacity: 1 }, 8.2);
+            tl.set($("#a2-s06b"), { opacity: 0 }, 8.22);
+            tl.fromTo($("#a2-cam-s06c"), { scale: 1.42 }, { scale: 1.42, duration: 1.8 }, 8.2);
+
+            // S07 SpotlightOverlay (10.0 -> 14.0s)
+            tl.set($("#a2-s07"), { opacity: 1 }, 10.0);
+            tl.set($("#a2-s06c"), { opacity: 0 }, 10.02);
+            tl.fromTo($("#a2-cam-s07"), { scale: 1.0 }, { scale: 1.38, duration: 0.45, ease: "power3.inOut" }, 10.25);
+
+            // S08a Windows open on springs (14.0 -> 16.5s)
+            tl.set($("#a2-s08a"), { opacity: 1 }, 14.0);
+            tl.set($("#a2-s07"), { opacity: 0 }, 14.02);
+
+            // S08b Titlebar macro (16.5 -> 18.0s)
+            tl.set($("#a2-s08b"), { opacity: 1 }, 16.5);
+            tl.set($("#a2-s08a"), { opacity: 0 }, 16.52);
+            tl.fromTo($("#a2-cam-s08b"), { scale: 1.45 }, { scale: 1.45, duration: 1.5 }, 16.5);
+
+            // S09 Snap + mid-flight retarget + quarter-snap + max + vswitch (18.0 -> 24.0s)
+            tl.set($("#a2-s09"), { opacity: 1 }, 18.0);
+            tl.set($("#a2-s08b"), { opacity: 0 }, 18.02);
+
+            // S10 Minimize funnel + floating Dock magnification wave + context menu (24.0 -> 30.0s)
+            tl.set($("#a2-s10"), { opacity: 1 }, 24.0);
+            tl.set($("#a2-s09"), { opacity: 0 }, 24.02);
+            tl.fromTo($("#a2-cam-s10"), { scale: 1.0 }, { scale: 1.28, duration: 0.55, ease: "power3.inOut" }, 25.5);
+
+            // Titles & Keycaps
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Your day, at a glance",
+              mode: "light",
+              start: 0.75,
+              end: 3.65,
+              beat: "morning-widgets",
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "R" }],
+              mode: "light",
+              enterAt: 10.0,
+              pressAt: 10.18,
+              holdSec: 0.65,
+              beat: "spotlight",
+            });
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Launch or calculate in place",
+              mode: "light",
+              start: 10.9,
+              end: 13.7,
+            });
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Every window moves on springs",
+              mode: "light",
+              start: 14.3,
+              end: 17.2,
+              beat: "windows-springs",
+            });
+            // S09 keycap chords synced to snap-vswitch actions
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "arrow_back", sym: true }],
+              mode: "light",
+              enterAt: 18.0,
+              pressAt: 18.18,
+              holdSec: 0.42,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "arrow_forward", sym: true }],
+              mode: "light",
+              enterAt: 18.9,
+              pressAt: 19.05,
+              holdSec: 0.42,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "KP7" }],
+              mode: "light",
+              enterAt: 19.8,
+              pressAt: 19.95,
+              holdSec: 0.45,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "arrow_upward", sym: true }],
+              mode: "light",
+              enterAt: 20.8,
+              pressAt: 20.95,
+              holdSec: 0.45,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "Alt" }, { label: "arrow_forward", sym: true }],
+              mode: "light",
+              enterAt: 22.3,
+              pressAt: 22.48,
+              holdSec: 0.55,
+            });
+            // S10 minimize keycap
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "H" }],
+              mode: "light",
+              enterAt: 24.0,
+              pressAt: 24.16,
+              holdSec: 0.55,
+              beat: "dock-wave",
+            });
+
+            tl.set({}, {}, 30.0);
+            window.__timelines = window.__timelines || {};
+            window.__timelines["act2-morning"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

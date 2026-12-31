@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en" data-composition-id="act6-night" data-composition-duration="54">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Act 6: Night — Under the Hood & Lock (20:00 -> 23:40)</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="act6-night" data-width="1920" data-height="1080">
+        <link rel="stylesheet" href="assets/showreel-ui.css" />
+        <script src="assets/showreel-ui.js"></script>
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: #0b0d14;
+          }
+        </style>
+
+        <div id="a6-stage" class="mg-stage" data-layout-allow-overflow>
+          <!-- S24 + S25: SettingsPopover opens ("object becomes the world") & Tab 1 Shell & Theme (0.0 -> 16.0s) -->
+          <div id="a6-s24" class="mg-shot" style="z-index: 1">
+            <div id="a6-cam-s24" class="mg-cam" style="transform-origin: 50% 42%">
+              <video
+                id="v-settings-shell"
+                class="clip mg-video"
+                src="assets/footage/settings-shell.mp4"
+                data-start="0"
+                data-duration="16.05"
+                data-media-start="0.4"
+                data-playback-rate="1.25"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S26a: Tab 2 Liquid Glass — Dark/Light profile & all 4 Surface Styles (16.0 -> 21.5s) -->
+          <div id="a6-s26a" class="mg-shot" style="z-index: 2; opacity: 0">
+            <div id="a6-cam-s26a" class="mg-cam" style="transform-origin: 50% 42%">
+              <video
+                id="v-settings-glass-a"
+                class="clip mg-video"
+                src="assets/footage/settings-glass.mp4"
+                data-start="16.0"
+                data-hf-media-start-basis="local"
+                data-duration="5.55"
+                data-media-start="0.5"
+                data-playback-rate="1.20"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S26b: Shader Debug X-Ray Steps 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 9 at native 2.0x macro (21.5 -> 27.8s) -->
+          <div id="a6-s26b" class="mg-shot" style="z-index: 3; opacity: 0" data-beat="shader-xray">
+            <div id="a6-cam-s26b" class="mg-cam" style="transform-origin: 50% 46%">
+              <video
+                id="v-glass-steps"
+                class="clip mg-video"
+                src="assets/footage/glass-steps-macro.mp4"
+                data-start="21.5"
+                data-hf-media-start-basis="local"
+                data-duration="6.35"
+                data-media-start="0.45"
+                data-playback-rate="1.55"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S26c: Spectral Dispersion, Refraction, Celestial Preview Hour 0->24, Bouncy Motion (27.8 -> 32.0s) -->
+          <div id="a6-s26c" class="mg-shot" style="z-index: 4; opacity: 0">
+            <div id="a6-cam-s26c" class="mg-cam" style="transform-origin: 50% 42%">
+              <video
+                id="v-settings-glass-b"
+                class="clip mg-video"
+                src="assets/footage/settings-glass.mp4"
+                data-start="27.8"
+                data-hf-media-start-basis="local"
+                data-duration="4.25"
+                data-media-start="7.2"
+                data-playback-rate="2.10"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S27 + S28: Tab 3 Wayfire (slow-mo kitty) & Tab 4 Lock Screen (32.0 -> 46.0s) -->
+          <div id="a6-s27" class="mg-shot" style="z-index: 5; opacity: 0">
+            <div id="a6-cam-s27" class="mg-cam" style="transform-origin: 50% 42%">
+              <video
+                id="v-settings-wf-lock"
+                class="clip mg-video"
+                src="assets/footage/settings-wf-lock.mp4"
+                data-start="32.0"
+                data-hf-media-start-basis="local"
+                data-duration="14.05"
+                data-media-start="0.35"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- S29: Shutdown countdown 5..4..3 -> Cancel at 2 -> Night Lock 23:40 (46.0 -> 54.0s) -->
+          <div id="a6-s29" class="mg-shot" style="z-index: 6; opacity: 0">
+            <div id="a6-cam-s29" class="mg-cam" style="transform-origin: 50% 50%">
+              <video
+                id="v-power-lock"
+                class="clip mg-video"
+                src="assets/footage/power-lock.mp4"
+                data-start="46.0"
+                data-hf-media-start-basis="local"
+                data-duration="8.0"
+                data-media-start="0.45"
+                data-playback-rate="1.05"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            "use strict";
+            const stage = document.getElementById("a6-stage");
+            const $ = (s) => stage.querySelector(s);
+
+            const tl = gsap.timeline({ paused: true });
+
+            // S24 -> S25: Settings opens -> camera rides smoothly into card ("object becomes the world", 1.0 -> 1.24)
+            tl.fromTo($("#a6-cam-s24"), { scale: 1.0 }, { scale: 1.24, duration: 1.1, ease: "power3.inOut" }, 1.2);
+
+            // S26a: Tab 2 Liquid Glass Surface Styles
+            tl.set($("#a6-s26a"), { opacity: 1 }, 16.0);
+            tl.set($("#a6-s24"), { opacity: 0 }, 16.02);
+            tl.fromTo($("#a6-cam-s26a"), { scale: 1.24 }, { scale: 1.24, duration: 5.5 }, 16.0);
+
+            // S26b: Shader Debug X-Ray macro (21.5 -> 27.8s, 7 steps = ~0.90s each)
+            tl.set($("#a6-s26b"), { opacity: 1 }, 21.5);
+            tl.set($("#a6-s26a"), { opacity: 0 }, 21.52);
+            tl.fromTo($("#a6-cam-s26b"), { scale: 1.18 }, { scale: 1.12, duration: 6.3, ease: "none" }, 21.5);
+
+            // Swap shader step names in place, one at a time (blur swap)
+            const steps = [
+              "Signed distance",
+              "Surface normals",
+              "Bezel pull",
+              "Frosted backdrop",
+              "Tone & tint",
+              "Light & mirror",
+              "Liquid Glass",
+            ];
+            steps.forEach((label, i) => {
+              const el = document.createElement("div");
+              el.className = "mg-step-label";
+              el.textContent = label;
+              stage.appendChild(el);
+              const t0 = 21.55 + i * 0.89;
+              const t1 = t0 + 0.86;
+              tl.fromTo(
+                el,
+                { opacity: 0, filter: "blur(6px)" },
+                { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "expo.out" },
+                t0,
+              );
+              tl.fromTo(
+                el,
+                { opacity: 1, filter: "blur(0px)" },
+                { opacity: 0, filter: "blur(6px)", duration: 0.14, ease: "power3.in", immediateRender: false },
+                t1 - 0.14,
+              );
+            });
+
+            // S26c: Live optics + Celestial Preview Hour 0->24 + Bouncy Motion
+            tl.set($("#a6-s26c"), { opacity: 1 }, 27.8);
+            tl.set($("#a6-s26b"), { opacity: 0 }, 27.82);
+            tl.fromTo($("#a6-cam-s26c"), { scale: 1.24 }, { scale: 1.24, duration: 4.2 }, 27.8);
+
+            // S27 + S28: Tab 3 Wayfire (pull slightly back to 1.08 so slow-mo kitty spring reads full-frame!) & Tab 4 Lock Screen
+            tl.set($("#a6-s27"), { opacity: 1 }, 32.0);
+            tl.set($("#a6-s26c"), { opacity: 0 }, 32.02);
+            tl.fromTo($("#a6-cam-s27"), { scale: 1.24 }, { scale: 1.06, duration: 0.60, ease: "power2.inOut" }, 34.0);
+            tl.to($("#a6-cam-s27"), { scale: 1.22, duration: 0.55, ease: "power2.inOut" }, 39.8);
+            tl.to($("#a6-cam-s27"), { scale: 1.0, duration: 0.55, ease: "expo.out" }, 44.8);
+
+            // S29: PowerCountdownOverlay -> Cancel -> Night Lock 23:40
+            tl.set($("#a6-s29"), { opacity: 1 }, 46.0);
+            tl.set($("#a6-s27"), { opacity: 0 }, 46.02);
+            tl.fromTo($("#a6-cam-s29"), { scale: 1.0 }, { scale: 1.22, duration: 0.45, ease: "power3.inOut" }, 47.6);
+            tl.to($("#a6-cam-s29"), { scale: 1.0, duration: 0.50, ease: "expo.out" }, 50.6);
+
+            // Titles & Keycaps
+            window.__mgUI.addTitle(tl, stage, {
+              text: "51 dials, one pane of glass",
+              mode: "dark",
+              pos: "pos-br",
+              start: 28.1,
+              end: 31.6,
+              beat: "glass-dials",
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }],
+              mode: "dark",
+              enterAt: 46.15,
+              pressAt: 46.30,
+              holdSec: 0.48,
+            });
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "Super" }, { label: "L" }],
+              mode: "dark",
+              enterAt: 50.5,
+              pressAt: 50.70,
+              holdSec: 0.55,
+              beat: "night-lock",
+            });
+
+            tl.set({}, {}, 54.0);
+            window.__timelines = window.__timelines || {};
+            window.__timelines["act6-night"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

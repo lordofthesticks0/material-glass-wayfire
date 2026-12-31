@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en" data-composition-id="act5-evening" data-composition-duration="24">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Act 5: Evening & Payoff (17:00 -> 17:01)</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="act5-evening" data-width="1920" data-height="1080">
+        <link rel="stylesheet" href="assets/showreel-ui.css" />
+        <script src="assets/showreel-ui.js"></script>
+        <style>
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: #0b0d14;
+          }
+          .a5-iris-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 6;
+            overflow: hidden;
+            clip-path: circle(0% at 50% 74%);
+            will-change: clip-path;
+          }
+          .a5-iris-rim {
+            position: absolute;
+            inset: 0;
+            z-index: 8;
+            pointer-events: none;
+            opacity: 0;
+          }
+        </style>
+
+        <div id="a5-stage" class="mg-stage" data-layout-allow-overflow>
+          <!-- S21: Live 17:00:00 light -> dark flip + Files GTK live dark sync (0.0 -> 6.0s) -->
+          <div id="a5-s21" class="mg-shot" style="z-index: 1">
+            <video
+              id="v-flip-1700"
+              class="clip mg-video"
+              src="assets/footage/flip-1700.mp4"
+              data-start="0"
+              data-duration="6.05"
+              data-media-start="3.85"
+              data-track-index="0"
+              muted
+              playsinline
+            ></video>
+          </div>
+
+          <!-- S22: Still pre-play dark desktop under Play keycap breath (6.0 -> 8.2s) -->
+          <div id="a5-s22" class="mg-shot" style="z-index: 2; opacity: 0">
+            <video
+              id="v-preplay"
+              class="clip mg-video"
+              src="assets/footage/play-recolor.mp4"
+              data-start="6.0"
+                data-hf-media-start-basis="local"
+              data-duration="2.25"
+              data-media-start="0.05"
+              data-track-index="0"
+              muted
+              playsinline
+            ></video>
+          </div>
+
+          <!-- S23 PAYOFF (100% 1.0x speed, 8 bars = 16.0s): Iris opens from Play keycap on bar 54 (t=8.0s)! -->
+          <div id="a5-s23-iris" class="a5-iris-layer" data-beat="payoff">
+            <div id="a5-cam-s23" class="mg-cam" style="transform-origin: 50% 22%">
+              <video
+                id="v-play-recolor"
+                class="clip mg-video"
+                src="assets/footage/play-recolor.mp4"
+                data-start="8.0"
+                data-hf-media-start-basis="local"
+                data-duration="16.0"
+                data-media-start="1.40"
+                data-track-index="0"
+                muted
+                playsinline
+              ></video>
+            </div>
+          </div>
+
+          <!-- Accent iris hairline ring synchronized to clip-path opening -->
+          <svg class="a5-iris-rim" viewBox="0 0 1920 1080" preserveAspectRatio="none">
+            <circle id="a5-rim-c" cx="960" cy="799" r="0" fill="none" stroke="#acc9ea" stroke-width="3" />
+          </svg>
+        </div>
+
+        <script>
+          (function () {
+            "use strict";
+            const stage = document.getElementById("a5-stage");
+            const $ = (s) => stage.querySelector(s);
+
+            const tl = gsap.timeline({ paused: true });
+
+            // S22: Clean still pre-play beat (6.0 -> 8.2s)
+            tl.set($("#a5-s22"), { opacity: 1 }, 6.0);
+            tl.set($("#a5-s21"), { opacity: 0 }, 6.02);
+
+            // S23: Iris reveal from Play keycap origin (50%, 74% -> 960, 799) over 9f (0.15s) starting at t=8.0s (bar 54!)
+            const irisLayer = $("#a5-s23-iris");
+            const rimSvg = $(".a5-iris-rim");
+            const rimCircle = $("#a5-rim-c");
+            const irisProxy = { r: 0 };
+            const applyIris = (r) => {
+              irisLayer.style.clipPath = `circle(${r.toFixed(1)}px at 960px 799px)`;
+              rimCircle.setAttribute("r", r.toFixed(1));
+            };
+            applyIris(0);
+
+            tl.fromTo(
+              irisProxy,
+              { r: 0 },
+              { r: 1520, duration: 0.30, ease: "power2.out", onUpdate: () => applyIris(irisProxy.r) },
+              8.0,
+            );
+            tl.fromTo(rimSvg, { opacity: 0 }, { opacity: 0.90, duration: 0.06, ease: "none" }, 8.0);
+            tl.fromTo(
+              rimSvg,
+              { opacity: 0.90 },
+              { opacity: 0, duration: 0.16, ease: "power2.out", immediateRender: false },
+              8.16,
+            );
+            tl.set($("#a5-s22"), { opacity: 0 }, 8.32);
+
+            // S23 camera choreography at 1.0x speed following Track 1 recolour -> 48-bar CAVA -> Track 2 recolour -> W!
+            const cam23 = $("#a5-cam-s23");
+            // 1) Punch right onto Now Playing + 4 gauges as Track 1 warm crimson floods the desktop (10.0 -> 12.4s)
+            tl.fromTo(cam23, { scale: 1.0, x: 0, y: 0 }, { scale: 1.32, x: -340, y: 40, duration: 0.55, ease: "power3.inOut" }, 10.0);
+            // 2) Glide dead-center onto Expanded Media 48-bar CAVA (12.6 -> 20.2s) — Track 2 recolour hits live inside!
+            tl.to(cam23, { scale: 1.38, x: 0, y: 36, duration: 0.60, ease: "power3.inOut" }, 12.6);
+            // 3) Pull smoothly back to W 1.0 showing the whole Track 2 recoloured desktop alive (20.2 -> 21.0s)
+            tl.to(cam23, { scale: 1.0, x: 0, y: 0, duration: 0.70, ease: "expo.out" }, 20.2);
+
+            // Titles & Play Keycap
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Dark mode, right on time",
+              mode: "dark",
+              pos: "pos-br",
+              start: 1.85,
+              end: 4.85,
+              beat: "dark-flip",
+            });
+            // Play keycap enters at 6.3s, presses dead-on 7.5s (f6330) right before iris opens on 8.0s (f6360)
+            window.__mgUI.addKeycapChord(tl, stage, {
+              keys: [{ label: "play_arrow", sym: true }],
+              mode: "dark",
+              enterAt: 6.30,
+              pressAt: 7.50,
+              holdSec: 0.35,
+              beat: "play-keycap",
+            });
+            // Payoff headline with "colours" accented in Track 2's electric cyan
+            window.__mgUI.addTitle(tl, stage, {
+              text: "Your music picks the colours",
+              accentWord: "colours",
+              accentColor: "#5de4c7",
+              mode: "dark",
+              pos: "",
+              start: 17.2,
+              end: 21.4,
+              beat: "payoff-line",
+            });
+
+            tl.set({}, {}, 24.0);
+            window.__timelines = window.__timelines || {};
+            window.__timelines["act5-evening"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

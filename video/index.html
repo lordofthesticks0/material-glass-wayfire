@@ -1,0 +1,254 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    { "id": "title", "type": "string", "label": "Title", "default": "Material Glass" },
+    { "id": "claim", "type": "string", "label": "Closing Claim", "default": "Glass that keeps time" },
+    { "id": "repoUrl", "type": "string", "label": "Repository URL", "default": "github.com/lordofthesticks0/material-glass-wayfire" }
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>One Day in Glass — Material Glass Show Reel</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Adwaita Sans";
+        src: url("assets/fonts/AdwaitaSans-Regular.ttf") format("truetype");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+      :root {
+        --ground: #0b0d14;
+        --ink: #e3e2e5;
+        --accent: #acc9ea;
+        --font-display: "Adwaita Sans", Inter, sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+        font-family: var(--font-display);
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="192"
+      data-fps="60"
+      data-width="1920"
+      data-height="1080"
+      data-motion-blur="on"
+    >
+      <!-- ================================================================
+           TRACK 0: 7 ACT SCENES (0 -> 192 s, 96 bars @ 120.0 BPM)
+           ================================================================ -->
+      <div
+        id="act1-dawn"
+        class="clip scene-host"
+        data-composition-id="act1-dawn"
+        data-composition-src="compositions/act1-dawn.html"
+        data-start="0"
+        data-duration="18"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 1"
+      ></div>
+      <div
+        id="act2-morning"
+        class="clip scene-host"
+        data-composition-id="act2-morning"
+        data-composition-src="compositions/act2-morning.html"
+        data-start="18"
+        data-duration="30"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 2"
+      ></div>
+      <div
+        id="act3-midday"
+        class="clip scene-host"
+        data-composition-id="act3-midday"
+        data-composition-src="compositions/act3-midday.html"
+        data-start="48"
+        data-duration="28"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 3"
+      ></div>
+      <div
+        id="act4-afternoon"
+        class="clip scene-host"
+        data-composition-id="act4-afternoon"
+        data-composition-src="compositions/act4-afternoon.html"
+        data-start="76"
+        data-duration="22"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 4"
+      ></div>
+      <div
+        id="act5-evening"
+        class="clip scene-host"
+        data-composition-id="act5-evening"
+        data-composition-src="compositions/act5-evening.html"
+        data-start="98"
+        data-duration="24"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 5"
+      ></div>
+      <div
+        id="act6-night"
+        class="clip scene-host"
+        data-composition-id="act6-night"
+        data-composition-src="compositions/act6-night.html"
+        data-start="122"
+        data-duration="54"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 6"
+      ></div>
+      <div
+        id="act7-end"
+        class="clip scene-host"
+        data-composition-id="act7-end"
+        data-composition-src="compositions/act7-end.html"
+        data-start="176"
+        data-duration="16"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 7"
+      ></div>
+
+      <!-- ================================================================
+           TRACK 1: ALL 5 DYNAMIC ISLAND CLOCK-ROLL SEAMS (zero multi-mount collision)
+           ================================================================ -->
+      <div
+        id="island-seams"
+        class="clip scene-host"
+        data-composition-id="island-seams"
+        data-composition-src="compositions/island-seams.html"
+        data-start="0"
+        data-duration="192"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-motion-blur="off"
+        style="z-index: 30"
+      ></div>
+
+      <!-- ================================================================
+           TRACK 2: MASTER 120 BPM CATALOG SOUNDTRACK (NO VOICEOVER)
+           ================================================================ -->
+      <audio
+        id="bed"
+        class="clip"
+        src="assets/audio/bed-master.wav"
+        data-start="0"
+        data-duration="192"
+        data-volume="0.76"
+        data-track-index="2"
+      ></audio>
+
+      <!-- ================================================================
+           TRACK 3: ONSET-ALIGNED FOLEY SFX (rotating takes, +1f after visual)
+           ================================================================ -->
+      <!-- Act 1: Unlock Enter hit + gel touch -->
+      <audio id="sfx-unlock-key" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="5.98" data-duration="0.24" data-media-start="0.02" data-volume="0.85" data-track-index="3"></audio>
+      <audio id="sfx-gel-click" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="13.4" data-duration="0.24" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <!-- Seam A1 whoosh -->
+      <audio id="sfx-seam-a1" class="clip" src="assets/audio/sfx/whoosh-a.mp3" data-start="17.15" data-duration="1.15" data-media-start="0.05" data-volume="0.58" data-track-index="3"></audio>
+
+      <!-- Act 2: Widgets pop, popovers clicks, Spotlight chord, window whooshes, snap chords, dock click -->
+      <audio id="sfx-widgets-pop" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="18.65" data-duration="0.45" data-media-start="0.02" data-volume="0.65" data-track-index="3"></audio>
+      <audio id="sfx-weather-clk" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="22.15" data-duration="0.24" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-cal-clk" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="24.30" data-duration="0.24" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-island-clk" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="26.30" data-duration="0.24" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-spot-chord" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="28.20" data-duration="0.24" data-media-start="0.02" data-volume="0.80" data-track-index="3"></audio>
+      <audio id="sfx-win-whoosh" class="clip" src="assets/audio/sfx/whoosh-b.mp3" data-start="32.25" data-duration="0.90" data-media-start="0.04" data-volume="0.48" data-track-index="3"></audio>
+      <audio id="sfx-snap-1" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="36.20" data-duration="0.22" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+      <audio id="sfx-snap-2" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="37.07" data-duration="0.22" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+      <audio id="sfx-snap-3" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="37.97" data-duration="0.22" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+      <audio id="sfx-snap-4" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="38.97" data-duration="0.22" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+      <audio id="sfx-vswitch" class="clip" src="assets/audio/sfx/whoosh-a.mp3" data-start="40.50" data-duration="0.85" data-media-start="0.10" data-volume="0.46" data-track-index="3"></audio>
+      <audio id="sfx-dock-min" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="42.18" data-duration="0.24" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+
+      <!-- Act 3: Alt+Tab ticks, Whip pan, Overview drop, Show Desktop whooshes, Shutter, ScreenShare, OSD pops, Seam A2 -->
+      <audio id="sfx-alttab-1" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="48.48" data-duration="0.22" data-media-start="0.02" data-volume="0.74" data-track-index="3"></audio>
+      <audio id="sfx-alttab-2" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="49.25" data-duration="0.22" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-whip" class="clip" src="assets/audio/sfx/whoosh-b.mp3" data-start="51.72" data-duration="0.65" data-media-start="0.05" data-volume="0.62" data-track-index="3"></audio>
+      <audio id="sfx-overview-drop" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="55.30" data-duration="0.45" data-media-start="0.02" data-volume="0.68" data-track-index="3"></audio>
+      <audio id="sfx-spread-key" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="57.58" data-duration="0.24" data-media-start="0.02" data-volume="0.76" data-track-index="3"></audio>
+      <audio id="sfx-showdesk-out" class="clip" src="assets/audio/sfx/whoosh-a.mp3" data-start="60.18" data-duration="0.80" data-media-start="0.08" data-volume="0.52" data-track-index="3"></audio>
+      <audio id="sfx-showdesk-in" class="clip" src="assets/audio/sfx/whoosh-b.mp3" data-start="61.88" data-duration="0.80" data-media-start="0.05" data-volume="0.52" data-track-index="3"></audio>
+      <audio id="sfx-shutter" class="clip" src="assets/audio/sfx/shutter.mp3" data-start="65.25" data-duration="0.24" data-media-start="0.03" data-volume="0.86" data-track-index="3"></audio>
+      <audio id="sfx-clip-key" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="65.78" data-duration="0.22" data-media-start="0.02" data-volume="0.76" data-track-index="3"></audio>
+      <audio id="sfx-share-clk" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="69.50" data-duration="0.24" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-osd-1" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="72.05" data-duration="0.45" data-media-start="0.02" data-volume="0.62" data-track-index="3"></audio>
+      <audio id="sfx-osd-2" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="73.05" data-duration="0.24" data-media-start="0.02" data-volume="0.62" data-track-index="3"></audio>
+      <audio id="sfx-osd-3" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="74.05" data-duration="0.45" data-media-start="0.02" data-volume="0.62" data-track-index="3"></audio>
+      <audio id="sfx-seam-a2" class="clip" src="assets/audio/sfx/whoosh-b.mp3" data-start="75.15" data-duration="1.15" data-media-start="0.05" data-volume="0.58" data-track-index="3"></audio>
+
+      <!-- Act 4: Island agents expand, Toasts pops, DND click, ControlCenter key -->
+      <audio id="sfx-island-exp" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="77.25" data-duration="0.24" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-toast-1" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="82.25" data-duration="0.45" data-media-start="0.02" data-volume="0.65" data-track-index="3"></audio>
+      <audio id="sfx-toast-2" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="83.45" data-duration="0.45" data-media-start="0.02" data-volume="0.65" data-track-index="3"></audio>
+      <audio id="sfx-dnd-clk" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="87.85" data-duration="0.24" data-media-start="0.02" data-volume="0.74" data-track-index="3"></audio>
+      <audio id="sfx-cc-key" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="90.18" data-duration="0.24" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+
+      <!-- Act 5 Payoff: Riser -> Play press -> Impact on bar 54 (106.0s) -> Next Track bar 58 (114.0s) -> Seam A3 -->
+      <audio id="sfx-riser" class="clip" src="assets/audio/sfx/riser.mp3" data-start="103.95" data-duration="1.10" data-media-start="1.12" data-volume="0.64" data-fade-in="0.15" data-fade-out="0.10" data-track-index="3"></audio>
+      <audio id="sfx-play-key" class="clip" src="assets/audio/sfx/shutter.mp3" data-start="105.52" data-duration="0.24" data-media-start="0.03" data-volume="0.90" data-track-index="3"></audio>
+      <audio id="sfx-payoff-impact" class="clip" src="assets/audio/sfx/impact.mp3" data-start="106.017" data-duration="1.80" data-media-start="0.39" data-volume="0.62" data-fade-out="0.50" data-track-index="3"></audio>
+      <audio id="sfx-next-track" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="114.017" data-duration="0.24" data-media-start="0.02" data-volume="0.80" data-track-index="3"></audio>
+      <audio id="sfx-seam-a3" class="clip" src="assets/audio/sfx/whoosh-a.mp3" data-start="121.15" data-duration="1.15" data-media-start="0.05" data-volume="0.58" data-track-index="3"></audio>
+
+      <!-- Act 6: Settings clicks & 7 shader debug step ticks, slow-mo whoosh, lock chord -->
+      <audio id="sfx-set-open" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="122.70" data-duration="0.24" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-set-tab2" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="138.10" data-duration="0.24" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-step-0" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="143.57" data-duration="0.22" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-step-1" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="144.46" data-duration="0.22" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-step-2" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="145.35" data-duration="0.22" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-step-3" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="146.24" data-duration="0.22" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-step-4" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="147.13" data-duration="0.22" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-step-5" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="148.02" data-duration="0.22" data-media-start="0.02" data-volume="0.72" data-track-index="3"></audio>
+      <audio id="sfx-step-9" class="clip" src="assets/audio/sfx/pop-a.mp3" data-start="148.91" data-duration="0.45" data-media-start="0.02" data-volume="0.76" data-track-index="3"></audio>
+      <audio id="sfx-set-tab3" class="clip" src="assets/audio/sfx/tick-a.mp3" data-start="154.15" data-duration="0.24" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-set-tab4" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="162.15" data-duration="0.24" data-media-start="0.02" data-volume="0.70" data-track-index="3"></audio>
+      <audio id="sfx-lock-chord" class="clip" src="assets/audio/sfx/click-a.mp3" data-start="172.72" data-duration="0.24" data-media-start="0.02" data-volume="0.78" data-track-index="3"></audio>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.set({}, {}, 192);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
