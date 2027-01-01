@@ -395,5 +395,5 @@ Coordinates compact/expanded Dynamic Island geometry handoff (`compactWidth`, `c
 Singleton display management bridge backed by `~/.local/bin/wf-displays` (`wlr-randr --json` + symlink-safe Wayfire `[output:<NAME>]` config hot-reload).
 
 - **State properties:** `displays` (array of connected display objects), `activeMode` (`"single"` / `"extend"` / `"mirror"` / `"builtin-only"` / `"external-only"`), `effectiveMode`, `extendSide` (`"right"` / `"left"` / `"above"` / `"below"`), `primaryOutput`, `externalCount`, `hasExternal`, `busy`, `errorMessage`, plus formatted `modeLabel`, `shortModeLabel`, and `modeIcon` for `ControlCenter.qml` and `DisplayModeOverlay.qml`.
-- **Methods:** `refresh()`, `applyMode(mode, side)`, `setExtendSide(side)`, and `setScale(outputName, scaleVal)` (each action triggers a `320ms` `postApplyRefresh` once Wayfire finishes reloading `wayfire.ini`).
+- **Methods:** `refresh()`, `applyMode(mode, side)`, `setExtendSide(side)`, `setPositions(posMap)`, and `setScale(outputName, scaleVal)` (each action triggers a `320ms` `postApplyRefresh` once Wayfire finishes reloading `wayfire.ini`).
 - **Reactive updates:** Auto-refreshes on startup, on `Quickshell.screens.length` changes (debounced `220ms` hotplug detection), and whenever `ShellState.activePopover` switches to `"displays"` or `"control"`.

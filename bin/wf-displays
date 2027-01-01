@@ -50,8 +50,10 @@ def save_state(state: Dict[str, Any]) -> None:
         pass
 
 
-def parse_wayfire_outputs(path: str = WAYFIRE_INI) -> Dict[str, Dict[str, str]]:
+def parse_wayfire_outputs(path: Optional[str] = None) -> Dict[str, Dict[str, str]]:
     """Parse `[output:<NAME>]` sections from wayfire.ini."""
+    if path is None:
+        path = WAYFIRE_INI
     outputs: Dict[str, Dict[str, str]] = {}
     if not os.path.isfile(path):
         return outputs
@@ -79,8 +81,10 @@ def parse_wayfire_outputs(path: str = WAYFIRE_INI) -> Dict[str, Dict[str, str]]:
     return outputs
 
 
-def write_wayfire_outputs(updates: Dict[str, Dict[str, str]], path: str = WAYFIRE_INI) -> None:
+def write_wayfire_outputs(updates: Dict[str, Dict[str, str]], path: Optional[str] = None) -> None:
     """Surgically update/insert `[output:<NAME>]` sections in wayfire.ini (symlink-safe)."""
+    if path is None:
+        path = WAYFIRE_INI
     real_path = os.path.realpath(path)
     if os.path.isfile(real_path):
         with open(real_path, "r", encoding="utf-8") as f:
@@ -292,6 +296,7 @@ def build_status() -> Dict[str, Any]:
         pos_x = int(pos.get("x") or 0)
         pos_y = int(pos.get("y") or 0)
 
+        lw, lh = logical_size({"width": w, "height": h, "scale": scale, "transform": transform})
         displays.append(
             {
                 "name": name,
@@ -303,6 +308,8 @@ def build_status() -> Dict[str, Any]:
                 "wfMode": wf_mode,
                 "width": w,
                 "height": h,
+                "logicalWidth": lw,
+                "logicalHeight": lh,
                 "refresh": round(hz, 2),
                 "scale": scale,
                 "transform": transform,
@@ -371,39 +378,77 @@ def compute_extend_positions(
     externals: List[Dict[str, Any]],
     side: str,
 ) -> Dict[str, str]:
-    """Compute non-negative Wayfire `x,y` positions for extend mode."""
+    """Compute centered, non-negative Wayfire `x,y` positions for extend mode."""
     pw, ph = logical_size(primary)
     ext_sizes = [(e["name"], *logical_size(e)) for e in externals]
     positions: Dict[str, str] = {}
 
     if side == "right":
-        positions[primary["name"]] = "0,0"
+        max_h = max([ph] + [eh for _, _, eh in ext_sizes])
+        py = int(round((max_h - ph) / 2.0))
+        positions[primary["name"]] = f"0,{py}"
         x = pw
-        for name, ew, _ in ext_sizes:
-            positions[name] = f"{x},0"
+        for name, ew, eh in ext_sizes:
+            ey = int(round((max_h - eh) / 2.0))
+            positions[name] = f"{x},{ey}"
             x += ew
     elif side == "left":
+        max_h = max([ph] + [eh for _, _, eh in ext_sizes])
         total_ew = sum(ew for _, ew, _ in ext_sizes)
         x = 0
-        for name, ew, _ in ext_sizes:
-            positions[name] = f"{x},0"
-            x += ew
-        positions[primary["name"]] = f"{total_ew},0"
-    elif side == "above":
-        max_eh = max((eh for _, _, eh in ext_sizes), default=0)
-        x = 0
         for name, ew, eh in ext_sizes:
-            positions[name] = f"{x},{max_eh - eh}"
+            ey = int(round((max_h - eh) / 2.0))
+            positions[name] = f"{x},{ey}"
             x += ew
-        positions[primary["name"]] = f"0,{max_eh}"
+        py = int(round((max_h - ph) / 2.0))
+        positions[primary["name"]] = f"{total_ew},{py}"
+    elif side == "above":
+        total_ew = sum(ew for _, ew, _ in ext_sizes)
+        max_eh = max((eh for _, _, eh in ext_sizes), default=0)
+        row_w = max(pw, total_ew)
+        ext_x = int(round((row_w - total_ew) / 2.0))
+        for name, ew, eh in ext_sizes:
+            positions[name] = f"{ext_x},{max_eh - eh}"
+            ext_x += ew
+        px = int(round((row_w - pw) / 2.0))
+        positions[primary["name"]] = f"{px},{max_eh}"
     else:  # below
-        positions[primary["name"]] = "0,0"
-        x = 0
+        total_ew = sum(ew for _, ew, _ in ext_sizes)
+        row_w = max(pw, total_ew)
+        px = int(round((row_w - pw) / 2.0))
+        positions[primary["name"]] = f"{px},0"
+        ext_x = int(round((row_w - total_ew) / 2.0))
         for name, ew, _ in ext_sizes:
-            positions[name] = f"{x},{ph}"
-            x += ew
+            positions[name] = f"{ext_x},{ph}"
+            ext_x += ew
 
     return positions
+
+
+def layout_key(displays: List[Dict[str, Any]]) -> str:
+    return "+".join(sorted(d["name"] for d in displays))
+
+
+def infer_side_from_positions(
+    primary: Dict[str, Any],
+    externals: List[Dict[str, Any]],
+    coords: Dict[str, Tuple[int, int]],
+    fallback: str = "right",
+) -> str:
+    if not externals or primary["name"] not in coords:
+        return fallback
+    ext0 = externals[0]
+    if ext0["name"] not in coords:
+        return fallback
+    px, py = coords[primary["name"]]
+    pw, ph = logical_size(primary)
+    ex, ey = coords[ext0["name"]]
+    ew, eh = logical_size(ext0)
+    dx = (ex + ew / 2.0) - (px + pw / 2.0)
+    dy = (ey + eh / 2.0) - (py + ph / 2.0)
+    if abs(dx) >= abs(dy):
+        return "left" if dx < 0 else "right"
+    return "above" if dy < 0 else "below"
 
 
 def apply_mode(mode: str, side: Optional[str] = None, primary_name: Optional[str] = None) -> Dict[str, Any]:
@@ -431,6 +476,13 @@ def apply_mode(mode: str, side: Optional[str] = None, primary_name: Optional[str
     use_side = side if side in VALID_SIDES else state.get("extendSide", "right")
     if use_side not in VALID_SIDES:
         use_side = "right"
+    lkey = layout_key(displays)
+    custom_layouts = state.get("customLayouts")
+    if not isinstance(custom_layouts, dict):
+        custom_layouts = {}
+    if mode == "extend" and side in VALID_SIDES and lkey in custom_layouts:
+        del custom_layouts[lkey]
+        state["customLayouts"] = custom_layouts
     state["extendSide"] = use_side
     state["lastMode"] = mode
     save_state(state)
@@ -482,7 +534,19 @@ def apply_mode(mode: str, side: Optional[str] = None, primary_name: Optional[str
                 "transform": str(wf_outputs.get(primary["name"], {}).get("transform", primary["transform"])),
             }
         else:
-            positions = compute_extend_positions(primary, externals, use_side)
+            saved_custom = custom_layouts.get(lkey) if side is None else None
+            if isinstance(saved_custom, dict) and all(
+                d["name"] in saved_custom
+                and isinstance(saved_custom[d["name"]], list)
+                and len(saved_custom[d["name"]]) == 2
+                for d in [primary] + externals
+            ):
+                positions = {
+                    name: f"{int(round(saved_custom[name][0]))},{int(round(saved_custom[name][1]))}"
+                    for name in (d["name"] for d in [primary] + externals)
+                }
+            else:
+                positions = compute_extend_positions(primary, externals, use_side)
             for disp in [primary] + externals:
                 name = disp["name"]
                 updates[name] = {
@@ -547,6 +611,72 @@ def set_output_scale(output_name: str, scale_val: float) -> Dict[str, Any]:
     return result
 
 
+def set_custom_positions(positions_json: str) -> Dict[str, Any]:
+    """Apply arbitrary normalized (x,y) extend positions from the arrangement canvas."""
+    try:
+        raw_map = json.loads(positions_json)
+    except Exception:
+        return {"ok": False, "error": "Invalid positions JSON"}
+    if not isinstance(raw_map, dict) or not raw_map:
+        return {"ok": False, "error": "Positions map must be a non-empty JSON object"}
+
+    status = build_status()
+    displays = status["displays"]
+    if not displays:
+        return {"ok": False, "error": "No displays detected"}
+
+    by_name = {d["name"]: d for d in displays}
+    coords: Dict[str, Tuple[int, int]] = {}
+    for name, val in raw_map.items():
+        if name not in by_name:
+            continue
+        if isinstance(val, list) and len(val) >= 2:
+            coords[name] = (int(round(float(val[0]))), int(round(float(val[1]))))
+        elif isinstance(val, dict) and "x" in val and "y" in val:
+            coords[name] = (int(round(float(val["x"]))), int(round(float(val["y"]))))
+
+    if not coords:
+        return {"ok": False, "error": "No matching connected displays in positions map"}
+
+    # Normalize so minimum x and minimum y are both 0
+    min_x = min(x for x, _ in coords.values())
+    min_y = min(y for _, y in coords.values())
+    norm: Dict[str, Tuple[int, int]] = {
+        name: (x - min_x, y - min_y) for name, (x, y) in coords.items()
+    }
+
+    wf_outputs = parse_wayfire_outputs()
+    updates: Dict[str, Dict[str, str]] = {}
+    for name, (nx, ny) in norm.items():
+        disp = by_name[name]
+        updates[name] = {
+            "mode": preserved_active_mode(wf_outputs, name),
+            "position": f"{nx},{ny}",
+            "scale": str(wf_outputs.get(name, {}).get("scale", disp["scale"])),
+            "transform": str(wf_outputs.get(name, {}).get("transform", disp["transform"])),
+        }
+
+    primary = displays[0]
+    externals = [d for d in displays if d["name"] != primary["name"]]
+    inferred_side = infer_side_from_positions(primary, externals, norm, status["extendSide"])
+
+    state = load_state()
+    state["extendSide"] = inferred_side
+    state["lastMode"] = "extend"
+    custom_layouts = state.get("customLayouts")
+    if not isinstance(custom_layouts, dict):
+        custom_layouts = {}
+    custom_layouts[layout_key(displays)] = {name: [x, y] for name, (x, y) in norm.items()}
+    state["customLayouts"] = custom_layouts
+    save_state(state)
+
+    write_wayfire_outputs(updates)
+    result = build_status()
+    result["appliedMode"] = "extend"
+    result["extendSide"] = inferred_side
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Material Glass Wayfire display manager")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -562,6 +692,9 @@ def main() -> int:
     p_scale.add_argument("output")
     p_scale.add_argument("scale", type=float)
 
+    p_pos = sub.add_parser("set-positions", help="Apply custom logical positions JSON map")
+    p_pos.add_argument("positions_json")
+
     args = parser.parse_args()
 
     if args.cmd == "status":
@@ -570,6 +703,8 @@ def main() -> int:
         res = apply_mode(args.mode, side=args.side, primary_name=args.primary)
     elif args.cmd == "set-scale":
         res = set_output_scale(args.output, args.scale)
+    elif args.cmd == "set-positions":
+        res = set_custom_positions(args.positions_json)
     else:
         res = {"ok": False, "error": "Unsupported command"}
 

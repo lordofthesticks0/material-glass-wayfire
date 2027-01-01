@@ -621,85 +621,605 @@ Item {
                 }
             }
 
-            // EXTEND PLACEMENT SELECTOR (visible when external display connected & Extend active/selected)
+            // INTERACTIVE EXTEND ARRANGEMENT CANVAS + CENTERED QUICK PRESETS
             Rectangle {
+                id: arrangeCard
                 visible: displayWin.showExtendPlacement
                 Layout.fillWidth: true
-                implicitHeight: 42
+                implicitHeight: arrangeCol.implicitHeight + 18
                 radius: Theme.radiusMd
                 color: Theme.glassTile
                 border.width: 1
                 border.color: Theme.glassBorder
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 8
+                ColumnLayout {
+                    id: arrangeCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 9
                     spacing: 8
 
-                    MaterialIcon {
-                        icon: "open_with"
-                        size: 16
-                        color: Theme.textSecondary
-                    }
+                    // Header row: label + drag hint + centered Left/Right/Above/Below presets
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
 
-                    Text {
-                        text: "External Placement"
-                        font.family: Theme.fontSans
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        color: Theme.textSecondary
-                    }
+                        MaterialIcon {
+                            icon: "open_with"
+                            size: 15
+                            color: arrangeCanvas.dragIndex >= 0 ? Theme.accent : Theme.textSecondary
+                        }
 
-                    Item { Layout.fillWidth: true }
+                        Text {
+                            text: arrangeCanvas.dragIndex >= 0 && arrangeCanvas.dragHint !== ""
+                                ? arrangeCanvas.dragHint
+                                : "Arrange Displays"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: arrangeCanvas.dragIndex >= 0 ? Theme.accent : Theme.textPrimary
+                        }
 
-                    Repeater {
-                        model: displayWin.extendSides
+                        Text {
+                            visible: arrangeCanvas.dragIndex < 0
+                            text: "· Drag to position"
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            color: Theme.textMuted
+                            elide: Text.ElideRight
+                        }
 
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool activeSide: DisplayService.extendSide === modelData.id
+                        Item { Layout.fillWidth: true }
 
-                            implicitWidth: sideRow.implicitWidth + 16
-                            height: 28
-                            radius: Theme.radiusPill
-                            color: activeSide
-                                ? Theme.accentSoft
-                                : (sideM.containsMouse ? Theme.glassTileHover : "transparent")
-                            border.width: 1
-                            border.color: activeSide
-                                ? Theme.accentBorder
-                                : (sideM.containsMouse ? Theme.glassBorder : "transparent")
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                        Repeater {
+                            model: displayWin.extendSides
 
-                            Row {
-                                id: sideRow
-                                anchors.centerIn: parent
-                                spacing: 4
+                            Rectangle {
+                                required property var modelData
+                                readonly property bool activeSide: DisplayService.extendSide === modelData.id
 
-                                MaterialIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    icon: modelData.icon
-                                    size: 13
-                                    color: activeSide ? Theme.accent : Theme.textSecondary
+                                implicitWidth: sideRow.implicitWidth + 14
+                                height: 26
+                                radius: Theme.radiusPill
+                                color: activeSide
+                                    ? Theme.accentSoft
+                                    : (sideM.containsMouse ? Theme.glassTileHover : "transparent")
+                                border.width: 1
+                                border.color: activeSide
+                                    ? Theme.accentBorder
+                                    : (sideM.containsMouse ? Theme.glassBorder : "transparent")
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                Row {
+                                    id: sideRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+
+                                    MaterialIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        icon: modelData.icon
+                                        size: 12
+                                        color: activeSide ? Theme.accent : Theme.textSecondary
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.label
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: activeSide ? Font.DemiBold : Font.Medium
+                                        color: activeSide ? Theme.accent : Theme.textPrimary
+                                    }
                                 }
 
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.label
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: activeSide ? Font.DemiBold : Font.Medium
-                                    color: activeSide ? Theme.accent : Theme.textPrimary
+                                MouseArea {
+                                    id: sideM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: DisplayService.setExtendSide(modelData.id)
+                                }
+                            }
+                        }
+                    }
+
+                    // Draggable magnetic-snap monitor canvas
+                    Rectangle {
+                        id: arrangeCanvas
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 164
+                        radius: Theme.radiusSm
+                        color: Theme.inputBg
+                        border.width: 1
+                        border.color: dragIndex >= 0 ? Theme.accentBorder : Theme.glassBorder
+                        clip: true
+
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                        property var nodes: []
+                        property int dragIndex: -1
+                        property string dragHint: ""
+                        property var snapGuide: null // { orient: "h"|"v", pos: logicalCoord }
+
+                        // Frozen viewport transform while dragging so non-dragged monitors stay stationary
+                        property real frozenScale: 0.04
+                        property real frozenOriginX: 0
+                        property real frozenOriginY: 0
+
+                        readonly property var liveMetrics: computeViewport(nodes, width, height)
+                        readonly property real viewScale: dragIndex >= 0 ? frozenScale : liveMetrics.scale
+                        readonly property real viewOriginX: dragIndex >= 0 ? frozenOriginX : liveMetrics.originX
+                        readonly property real viewOriginY: dragIndex >= 0 ? frozenOriginY : liveMetrics.originY
+
+                        function logicalDims(d) {
+                            if (d && d.logicalWidth > 0 && d.logicalHeight > 0) {
+                                return { w: Number(d.logicalWidth), h: Number(d.logicalHeight) };
+                            }
+                            let w = Number(d && d.width ? d.width : 1920);
+                            let h = Number(d && d.height ? d.height : 1080);
+                            const sc = Math.max(0.5, Number(d && d.scale ? d.scale : 1.0));
+                            const tr = String(d && d.transform ? d.transform : "normal").toLowerCase();
+                            if (tr === "90" || tr === "270" || tr === "flipped-90" || tr === "flipped-270") {
+                                const tmp = w; w = h; h = tmp;
+                            }
+                            return { w: Math.max(1, Math.round(w / sc)), h: Math.max(1, Math.round(h / sc)) };
+                        }
+
+                        function buildCenteredFallback(list, side) {
+                            if (!list || list.length === 0) return [];
+                            const primary = list[0];
+                            const exts = list.slice(1);
+                            const pw = primary.lw, ph = primary.lh;
+                            const out = list.map(n => Object.assign({}, n));
+                            if (side === "right") {
+                                let maxH = ph;
+                                for (let i = 0; i < exts.length; i++) maxH = Math.max(maxH, exts[i].lh);
+                                out[0].x = 0;
+                                out[0].y = Math.round((maxH - ph) / 2);
+                                let x = pw;
+                                for (let i = 1; i < out.length; i++) {
+                                    out[i].x = x;
+                                    out[i].y = Math.round((maxH - out[i].lh) / 2);
+                                    x += out[i].lw;
+                                }
+                            } else if (side === "left") {
+                                let maxH = ph, totalEw = 0;
+                                for (let i = 0; i < exts.length; i++) {
+                                    maxH = Math.max(maxH, exts[i].lh);
+                                    totalEw += exts[i].lw;
+                                }
+                                let x = 0;
+                                for (let i = 1; i < out.length; i++) {
+                                    out[i].x = x;
+                                    out[i].y = Math.round((maxH - out[i].lh) / 2);
+                                    x += out[i].lw;
+                                }
+                                out[0].x = totalEw;
+                                out[0].y = Math.round((maxH - ph) / 2);
+                            } else if (side === "above") {
+                                let maxEh = 0, totalEw = 0;
+                                for (let i = 0; i < exts.length; i++) {
+                                    maxEh = Math.max(maxEh, exts[i].lh);
+                                    totalEw += exts[i].lw;
+                                }
+                                const rowW = Math.max(pw, totalEw);
+                                let x = Math.round((rowW - totalEw) / 2);
+                                for (let i = 1; i < out.length; i++) {
+                                    out[i].x = x;
+                                    out[i].y = maxEh - out[i].lh;
+                                    x += out[i].lw;
+                                }
+                                out[0].x = Math.round((rowW - pw) / 2);
+                                out[0].y = maxEh;
+                            } else {
+                                let totalEw = 0;
+                                for (let i = 0; i < exts.length; i++) totalEw += exts[i].lw;
+                                const rowW = Math.max(pw, totalEw);
+                                out[0].x = Math.round((rowW - pw) / 2);
+                                out[0].y = 0;
+                                let x = Math.round((rowW - totalEw) / 2);
+                                for (let i = 1; i < out.length; i++) {
+                                    out[i].x = x;
+                                    out[i].y = ph;
+                                    x += out[i].lw;
+                                }
+                            }
+                            return out;
+                        }
+
+                        function syncFromService() {
+                            if (dragIndex >= 0) return;
+                            const src = DisplayService.displays || [];
+                            if (src.length === 0) {
+                                nodes = [];
+                                return;
+                            }
+                            let built = [];
+                            let overlappingOrInactive = false;
+                            for (let i = 0; i < src.length; i++) {
+                                const d = src[i];
+                                const dims = logicalDims(d);
+                                if (!d.enabled || (d.mirrorOf && d.mirrorOf !== "")) {
+                                    overlappingOrInactive = true;
+                                }
+                                built.push({
+                                    name: d.name,
+                                    title: d.isBuiltin ? "Built-in" : (d.title || d.name),
+                                    isBuiltin: !!d.isBuiltin,
+                                    lw: dims.w,
+                                    lh: dims.h,
+                                    x: Number(d.posX || 0),
+                                    y: Number(d.posY || 0),
+                                    width: Number(d.width || 1920),
+                                    height: Number(d.height || 1080),
+                                    scale: Number(d.scale || 1.0)
+                                });
+                            }
+                            // Detect stacked/overlapping monitors (e.g. previewing Extend while in Mirror/Off)
+                            if (!overlappingOrInactive && built.length > 1) {
+                                for (let i = 0; i < built.length && !overlappingOrInactive; i++) {
+                                    for (let j = i + 1; j < built.length; j++) {
+                                        const a = built[i], b = built[j];
+                                        if (a.x < b.x + b.lw && a.x + a.lw > b.x && a.y < b.y + b.lh && a.y + a.lh > b.y) {
+                                            overlappingOrInactive = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if (overlappingOrInactive) {
+                                built = buildCenteredFallback(built, DisplayService.extendSide || "right");
+                            }
+                            nodes = built;
+                        }
+
+                        function computeViewport(list, cw, ch) {
+                            if (!list || list.length === 0 || cw <= 0 || ch <= 0) {
+                                return { scale: 0.04, originX: cw * 0.5, originY: ch * 0.5 };
+                            }
+                            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                            let maxW = 0, maxH = 0;
+                            for (let i = 0; i < list.length; i++) {
+                                const n = list[i];
+                                minX = Math.min(minX, n.x);
+                                minY = Math.min(minY, n.y);
+                                maxX = Math.max(maxX, n.x + n.lw);
+                                maxY = Math.max(maxY, n.y + n.lh);
+                                maxW = Math.max(maxW, n.lw);
+                                maxH = Math.max(maxH, n.lh);
+                            }
+                            const spanW = Math.max(1, maxX - minX);
+                            const spanH = Math.max(1, maxY - minY);
+                            // Reserve breathing space around the arrangement so monitors can be dragged
+                            // freely to any side (above/below/left/right) without clipping.
+                            const padLogicW = Math.max(spanW, maxW * 1.45);
+                            const padLogicH = Math.max(spanH, maxH * 1.55);
+                            const usableW = Math.max(80, cw - 36);
+                            const usableH = Math.max(60, ch - 26);
+                            const scale = Math.min(usableW / (padLogicW * 1.18), usableH / (padLogicH * 1.24), 0.068);
+                            const cx = (minX + maxX) * 0.5;
+                            const cy = (minY + maxY) * 0.5;
+                            return {
+                                scale: scale,
+                                originX: cw * 0.5 - cx * scale,
+                                originY: ch * 0.5 - cy * scale
+                            };
+                        }
+
+                        function overlapsAny(dragIdx, cx, cy, aw, ah) {
+                            for (let i = 0; i < nodes.length; i++) {
+                                if (i === dragIdx) continue;
+                                const o = nodes[i];
+                                if (cx < o.x + o.lw && cx + aw > o.x && cy < o.y + o.lh && cy + ah > o.y) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }
+
+                        function snapPosition(dragIdx, candX, candY) {
+                            const me = nodes[dragIdx];
+                            if (!me || nodes.length < 2) {
+                                return { x: Math.round(candX), y: Math.round(candY), guide: null, hint: "" };
+                            }
+                            const aw = me.lw, ah = me.lh;
+                            const alignTol = 95;
+                            let best = null;
+
+                            function tryCandidate(x, y, guide, sideName, alignName) {
+                                const rx = Math.round(x);
+                                const ry = Math.round(y);
+                                if (overlapsAny(dragIdx, rx, ry, aw, ah)) return;
+                                const dx = rx - candX;
+                                const dy = ry - candY;
+                                const dist2 = dx * dx + dy * dy;
+                                if (!best || dist2 < best.dist2) {
+                                    best = {
+                                        x: rx,
+                                        y: ry,
+                                        dist2: dist2,
+                                        guide: guide,
+                                        hint: alignName ? (sideName + " · " + alignName) : sideName
+                                    };
                                 }
                             }
 
-                            MouseArea {
-                                id: sideM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: DisplayService.setExtendSide(modelData.id)
+                            for (let i = 0; i < nodes.length; i++) {
+                                if (i === dragIdx) continue;
+                                const b = nodes[i];
+                                const bx = b.x, by = b.y, bw = b.lw, bh = b.lh;
+                                const minOvX = Math.min(200, Math.round(Math.min(aw, bw) * 0.28));
+                                const minOvY = Math.min(180, Math.round(Math.min(ah, bh) * 0.28));
+
+                                // Vertical slide along Left or Right edge of B
+                                const clampY = Math.max(by - ah + minOvY, Math.min(by + bh - minOvY, candY));
+                                let snapY = clampY;
+                                let hGuide = null;
+                                let vAlign = "";
+                                const centerY = by + (bh - ah) * 0.5;
+                                const bottomY = by + bh - ah;
+                                if (Math.abs(clampY - centerY) <= alignTol) {
+                                    snapY = centerY;
+                                    hGuide = { orient: "h", pos: by + bh * 0.5 };
+                                    vAlign = "Centered";
+                                } else if (Math.abs(clampY - by) <= alignTol) {
+                                    snapY = by;
+                                    hGuide = { orient: "h", pos: by };
+                                    vAlign = "Top-aligned";
+                                } else if (Math.abs(clampY - bottomY) <= alignTol) {
+                                    snapY = bottomY;
+                                    hGuide = { orient: "h", pos: by + bh };
+                                    vAlign = "Bottom-aligned";
+                                }
+                                tryCandidate(bx - aw, snapY, hGuide, "Left", vAlign);
+                                tryCandidate(bx + bw, snapY, hGuide, "Right", vAlign);
+
+                                // Horizontal slide along Top or Bottom edge of B
+                                const clampX = Math.max(bx - aw + minOvX, Math.min(bx + bw - minOvX, candX));
+                                let snapX = clampX;
+                                let vGuide = null;
+                                let hAlign = "";
+                                const centerX = bx + (bw - aw) * 0.5;
+                                const rightX = bx + bw - aw;
+                                if (Math.abs(clampX - centerX) <= alignTol) {
+                                    snapX = centerX;
+                                    vGuide = { orient: "v", pos: bx + bw * 0.5 };
+                                    hAlign = "Centered";
+                                } else if (Math.abs(clampX - bx) <= alignTol) {
+                                    snapX = bx;
+                                    vGuide = { orient: "v", pos: bx };
+                                    hAlign = "Left-aligned";
+                                } else if (Math.abs(clampX - rightX) <= alignTol) {
+                                    snapX = rightX;
+                                    vGuide = { orient: "v", pos: bx + bw };
+                                    hAlign = "Right-aligned";
+                                }
+                                tryCandidate(snapX, by - ah, vGuide, "Above", hAlign);
+                                tryCandidate(snapX, by + bh, vGuide, "Below", hAlign);
+                            }
+
+                            if (!best) {
+                                return { x: Math.round(me.x), y: Math.round(me.y), guide: null, hint: "" };
+                            }
+                            return best;
+                        }
+
+                        function commitDrag() {
+                            if (dragIndex < 0 || nodes.length === 0) return;
+                            let minX = Infinity, minY = Infinity;
+                            for (let i = 0; i < nodes.length; i++) {
+                                minX = Math.min(minX, nodes[i].x);
+                                minY = Math.min(minY, nodes[i].y);
+                            }
+                            const normalized = [];
+                            const posMap = {};
+                            for (let i = 0; i < nodes.length; i++) {
+                                const nx = Math.round(nodes[i].x - minX);
+                                const ny = Math.round(nodes[i].y - minY);
+                                normalized.push(Object.assign({}, nodes[i], { x: nx, y: ny }));
+                                posMap[nodes[i].name] = [nx, ny];
+                            }
+                            nodes = normalized;
+                            dragIndex = -1;
+                            dragHint = "";
+                            snapGuide = null;
+                            DisplayService.setPositions(posMap);
+                        }
+
+                        Component.onCompleted: syncFromService()
+
+                        Connections {
+                            target: DisplayService
+                            function onDisplaysChanged() { arrangeCanvas.syncFromService(); }
+                            function onActiveModeChanged() { arrangeCanvas.syncFromService(); }
+                            function onExtendSideChanged() { arrangeCanvas.syncFromService(); }
+                        }
+
+                        // Subtle architectural dot grid background
+                        Canvas {
+                            id: gridBg
+                            anchors.fill: parent
+                            onWidthChanged: requestPaint()
+                            onHeightChanged: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.clearRect(0, 0, width, height);
+                                ctx.fillStyle = Theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.08)";
+                                const step = 16;
+                                for (let gx = 10; gx < width; gx += step) {
+                                    for (let gy = 10; gy < height; gy += step) {
+                                        ctx.fillRect(gx, gy, 1.5, 1.5);
+                                    }
+                                }
+                            }
+                        }
+
+                        // Live magnetic alignment guide line while dragging
+                        Rectangle {
+                            visible: arrangeCanvas.dragIndex >= 0 && arrangeCanvas.snapGuide !== null
+                            x: (arrangeCanvas.snapGuide && arrangeCanvas.snapGuide.orient === "v")
+                                ? Math.round(arrangeCanvas.viewOriginX + arrangeCanvas.snapGuide.pos * arrangeCanvas.viewScale)
+                                : 0
+                            y: (arrangeCanvas.snapGuide && arrangeCanvas.snapGuide.orient === "h")
+                                ? Math.round(arrangeCanvas.viewOriginY + arrangeCanvas.snapGuide.pos * arrangeCanvas.viewScale)
+                                : 0
+                            width: (arrangeCanvas.snapGuide && arrangeCanvas.snapGuide.orient === "v") ? 1.5 : arrangeCanvas.width
+                            height: (arrangeCanvas.snapGuide && arrangeCanvas.snapGuide.orient === "h") ? 1.5 : arrangeCanvas.height
+                            color: Theme.accent
+                            opacity: 0.55
+                            z: 1
+                        }
+
+                        // Draggable proportional monitor tiles
+                        Repeater {
+                            model: arrangeCanvas.nodes.length
+
+                            delegate: Rectangle {
+                                id: monTile
+                                required property int index
+                                readonly property var node: arrangeCanvas.nodes[index] || { name: "", title: "", isBuiltin: false, lw: 1920, lh: 1080, x: 0, y: 0 }
+                                readonly property bool isDragged: arrangeCanvas.dragIndex === index
+                                readonly property bool isPrimary: node.name === DisplayService.primaryOutput
+
+                                x: Math.round(arrangeCanvas.viewOriginX + node.x * arrangeCanvas.viewScale)
+                                y: Math.round(arrangeCanvas.viewOriginY + node.y * arrangeCanvas.viewScale)
+                                width: Math.max(46, Math.round(node.lw * arrangeCanvas.viewScale))
+                                height: Math.max(30, Math.round(node.lh * arrangeCanvas.viewScale))
+                                z: isDragged ? 10 : (isPrimary ? 4 : 3)
+                                radius: 7
+                                scale: isDragged ? 1.035 : 1.0
+
+                                color: isDragged
+                                    ? Theme.accentStrong
+                                    : (isPrimary
+                                        ? Theme.accentSoft
+                                        : (tileDragM.containsMouse ? Theme.glassTileHover : Theme.glassTile))
+                                border.width: (isDragged || isPrimary || tileDragM.containsMouse) ? 1.5 : 1
+                                border.color: (isDragged || isPrimary)
+                                    ? Theme.accent
+                                    : (tileDragM.containsMouse ? Theme.accentBorder : Theme.glassBorderStrong)
+
+                                Behavior on x { enabled: arrangeCanvas.dragIndex < 0; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on y { enabled: arrangeCanvas.dragIndex < 0; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                // Tiny simulated top bar strip at the top of each monitor
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: 3
+                                    height: 3
+                                    radius: 1.5
+                                    color: (monTile.isPrimary || monTile.isDragged) ? Theme.accent : Theme.textMuted
+                                    opacity: (monTile.isPrimary || monTile.isDragged) ? 0.65 : 0.35
+                                }
+
+                                Column {
+                                    anchors.centerIn: parent
+                                    anchors.verticalCenterOffset: 2
+                                    width: parent.width - 8
+                                    spacing: 1
+
+                                    Text {
+                                        width: parent.width
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: monTile.node.name
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: monTile.width >= 76 ? 11 : 9
+                                        font.weight: Font.Bold
+                                        color: (monTile.isPrimary || monTile.isDragged) ? Theme.accent : Theme.textPrimary
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        visible: monTile.height >= 42
+                                        width: parent.width
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: monTile.isDragged
+                                            ? (monTile.node.x + ", " + monTile.node.y)
+                                            : monTile.node.title
+                                        font.family: monTile.isDragged ? Theme.fontMono : Theme.fontSans
+                                        font.pixelSize: 9
+                                        color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: tileDragM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: monTile.isDragged ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+
+                                    property real pressCanvasX: 0
+                                    property real pressCanvasY: 0
+                                    property real startNodeX: 0
+                                    property real startNodeY: 0
+                                    property bool didMove: false
+
+                                    onPressed: mouse => {
+                                        const pt = mapToItem(arrangeCanvas, mouse.x, mouse.y);
+                                        pressCanvasX = pt.x;
+                                        pressCanvasY = pt.y;
+                                        startNodeX = monTile.node.x;
+                                        startNodeY = monTile.node.y;
+                                        didMove = false;
+                                        arrangeCanvas.frozenScale = arrangeCanvas.liveMetrics.scale;
+                                        arrangeCanvas.frozenOriginX = arrangeCanvas.liveMetrics.originX;
+                                        arrangeCanvas.frozenOriginY = arrangeCanvas.liveMetrics.originY;
+                                        arrangeCanvas.dragIndex = monTile.index;
+                                        arrangeCanvas.dragHint = "Dragging " + monTile.node.name;
+                                        arrangeCanvas.snapGuide = null;
+                                    }
+
+                                    onPositionChanged: mouse => {
+                                        if (arrangeCanvas.dragIndex !== monTile.index) return;
+                                        const pt = mapToItem(arrangeCanvas, mouse.x, mouse.y);
+                                        const dxPx = pt.x - pressCanvasX;
+                                        const dyPx = pt.y - pressCanvasY;
+                                        if (!didMove && (Math.abs(dxPx) > 2 || Math.abs(dyPx) > 2)) {
+                                            didMove = true;
+                                        }
+                                        if (!didMove) return;
+                                        const sc = Math.max(0.005, arrangeCanvas.frozenScale);
+                                        const candX = startNodeX + dxPx / sc;
+                                        const candY = startNodeY + dyPx / sc;
+                                        const snapped = arrangeCanvas.snapPosition(monTile.index, candX, candY);
+                                        const updated = arrangeCanvas.nodes.slice();
+                                        updated[monTile.index] = Object.assign({}, updated[monTile.index], {
+                                            x: snapped.x,
+                                            y: snapped.y
+                                        });
+                                        arrangeCanvas.nodes = updated;
+                                        arrangeCanvas.snapGuide = snapped.guide;
+                                        arrangeCanvas.dragHint = snapped.hint !== ""
+                                            ? ("Snapped · " + snapped.hint)
+                                            : ("Dragging " + monTile.node.name);
+                                    }
+
+                                    onReleased: {
+                                        if (arrangeCanvas.dragIndex !== monTile.index) return;
+                                        if (didMove) {
+                                            arrangeCanvas.commitDrag();
+                                        } else {
+                                            arrangeCanvas.dragIndex = -1;
+                                            arrangeCanvas.dragHint = "";
+                                            arrangeCanvas.snapGuide = null;
+                                        }
+                                    }
+
+                                    onCanceled: {
+                                        if (arrangeCanvas.dragIndex === monTile.index) {
+                                            arrangeCanvas.dragIndex = -1;
+                                            arrangeCanvas.dragHint = "";
+                                            arrangeCanvas.snapGuide = null;
+                                            arrangeCanvas.syncFromService();
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

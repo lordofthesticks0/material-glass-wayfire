@@ -113,6 +113,16 @@ Singleton {
         applyProc.running = true;
     }
 
+    function setPositions(posMap) {
+        if (!posMap || root.busy) return;
+        const payload = JSON.stringify(posMap);
+        if (!payload || payload === "{}") return;
+        root.busy = true;
+        root.errorMessage = "";
+        applyProc.command = [root._binPath, "set-positions", payload];
+        applyProc.running = true;
+    }
+
     Component.onCompleted: refresh()
 
     // Re-query automatically on monitor hotplug / unplug
