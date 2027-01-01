@@ -121,6 +121,7 @@ qs -c material-glass ipc call shell <method> [args...]
 | `toggleSystemMenu` | `toggleSystemMenu(): void` | `ShellState.togglePopover("system")` | Manual IPC only (GUI trigger is top-bar logo) |
 | `toggleWeather` | `toggleWeather(): void` | `ShellState.togglePopover("weather")` | Manual IPC only (GUI trigger is top-bar weather pill) |
 | `toggleSettings` | `toggleSettings(): void` | `ShellState.togglePopover("settings")` | Manual IPC only (GUI trigger is desktop gear button) |
+| `toggleDisplays` | `toggleDisplays(): void` | `ShellState.togglePopover("displays")` | `Super+P`, Control Center Display pill |
 | `toggleWidgets` | `toggleWidgets(): void` | `ShellState.widgetsVisible = !ShellState.widgetsVisible` | `Super+W` |
 | `showVolumeOsd` | `showVolumeOsd(): void` | `ShellState.showOsd(SystemService.volumeIcon(), "Volume", SystemService.volume, SystemService.muted)` | `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN`, `KEY_MUTE` |
 | `showMicOsd` | `showMicOsd(): void` | Calls `SystemService.refreshMicForOsd()` (`wpctl get-volume @DEFAULT_AUDIO_SOURCE@`) and displays compact mic on/off OSD via `onMicOsdReady` | `KEY_MICMUTE`, `KEY_F20` (`Fn+F4`) |

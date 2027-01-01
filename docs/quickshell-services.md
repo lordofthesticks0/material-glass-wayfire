@@ -387,3 +387,13 @@ Coordinates compact/expanded Dynamic Island geometry handoff (`compactWidth`, `c
 
 - **Priority queue:** `question (3) > done (2) > step (1) = media (1)` (FIFO on ties), `1.2s` minimum dwell before higher-priority preemption (`banner_to_banner`), coalescing (media replaces queued media, multiple steps merge per conversation, done drops queued steps, duplicate `toolCallId` ignored), `350ms` media debounce (skips `Paused -> Playing` resume), `8s` staleness pruning (except questions), max queue depth 4, and automatic suppression/flush when expanded.
 - **On-demand 48-bar CAVA spectrum:** spawns a 48-bar `cava` `Process` (`expandedSpectrum`, `expandedSpectrumActive`) strictly while `isExpanded && hasMedia && SystemService.mediaPlaying && cavaAvailable`.
+
+---
+
+## 10. `DisplayService` (`quickshell/services/DisplayService.qml`)
+
+Singleton display management bridge backed by `~/.local/bin/wf-displays` (`wlr-randr --json` + symlink-safe Wayfire `[output:<NAME>]` config hot-reload).
+
+- **State properties:** `displays` (array of connected display objects), `activeMode` (`"single"` / `"extend"` / `"mirror"` / `"builtin-only"` / `"external-only"`), `effectiveMode`, `extendSide` (`"right"` / `"left"` / `"above"` / `"below"`), `primaryOutput`, `externalCount`, `hasExternal`, `busy`, `errorMessage`, plus formatted `modeLabel`, `shortModeLabel`, and `modeIcon` for `ControlCenter.qml` and `DisplayModeOverlay.qml`.
+- **Methods:** `refresh()`, `applyMode(mode, side)`, `setExtendSide(side)`, and `setScale(outputName, scaleVal)` (each action triggers a `320ms` `postApplyRefresh` once Wayfire finishes reloading `wayfire.ini`).
+- **Reactive updates:** Auto-refreshes on startup, on `Quickshell.screens.length` changes (debounced `220ms` hotplug detection), and whenever `ShellState.activePopover` switches to `"displays"` or `"control"`.

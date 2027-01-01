@@ -62,6 +62,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `bin/wf-touchpad-gestures` | [cli-tools.md](cli-tools.md#4-binwf-touchpad-gestures) | PTY `libinput` 3-finger swipe-up daemon |
 | `bin/wf-theme` | [cli-tools.md](cli-tools.md#5-binwf-theme) | Material 3 dynamic color scheme generator & system applier (`matugen`) |
 | `bin/wf-screencast-picker` | [cli-tools.md](cli-tools.md#6-binwf-screencast-picker) | PipeWire / `xdg-desktop-portal-wlr` chooser bridge with `grim` previews & Quickshell IPC |
+| `bin/wf-displays` | [cli-tools.md](cli-tools.md#7-binwf-displays) | Multi-monitor Wayfire display manager (`status`, `apply` Extend/Mirror/Built-in/External, `set-scale`) |
 | `decor/decoration.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordecorationcpp-plugin-entry--lifecycle) | Plugin entry, exports, tx/view hooks |
 | `decor/deco-subsurface.hpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-subsurfacehpp--decordeco-subsurfacecpp-scene-node--decorator) | `glass_decorator_t` header |
 | `decor/deco-subsurface.cpp` | [wayfire-decor-plugin.md](wayfire-decor-plugin.md#decordeco-subsurfacehpp--decordeco-subsurfacecpp-scene-node--decorator) | Scene node, damage, textures, input |
@@ -101,6 +102,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/services/AntigravityService.qml` | [quickshell-services.md](quickshell-services.md#8-antigravityservice-quickshellservicesantigravityserviceqml) | Zero-polling Antigravity state-bridge watcher, agent ranking, activity formatting & transition signals |
 | `quickshell/services/IslandService.qml` | [quickshell-services.md](quickshell-services.md#9-islandservice-quickshellservicesislandserviceqml) | Dynamic Island compact/expanded coordination, clash-safe peek banner priority queue & 48-bar CAVA spectrum |
 | `quickshell/services/LockState.qml` | [architecture-and-lifecycle.md](architecture-and-lifecycle.md#3-quickshell-root-quickshellshellqml) | Native session lock state, PAM authentication & lock-scoped Antigravity completion persistence |
+| `quickshell/services/DisplayService.qml` | [quickshell-services.md](quickshell-services.md#10-displayservice-quickshellservicesdisplayserviceqml) | Live multi-monitor state (`wf-displays`), projection modes, extend placement & per-display scaling |
 | `quickshell/components/qmldir` | [quickshell-components.md](quickshell-components.md#qmldir-registration) | Component registration |
 | `quickshell/components/GlassCard.qml` | [quickshell-components.md](quickshell-components.md#1-glasscard-quickshellcomponentsglasscardqml) | Shader + shadow + fallback glass container |
 | `quickshell/components/LiquidGlassBackdrop.qml` | [quickshell-components.md](quickshell-components.md#2-liquidglassbackdrop-quickshellcomponentsliquidglassbackdropqml) | Wallpaper / `ScreencopyView` + `MultiEffect` blur |
@@ -132,6 +134,7 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 | `quickshell/modules/ClipboardPopover.qml` | [quickshell-modules.md](quickshell-modules.md#16-clipboardpopoverqml) | Searchable `cliphist` clipboard history popup with image previews |
 | `quickshell/modules/PowerCountdownOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#17-powercountdownoverlayqml) | 5-second Shutdown / Restart countdown confirmation overlay |
 | `quickshell/modules/ScreenSharePicker.qml` | [quickshell-modules.md](quickshell-modules.md#19-screensharepickerqml) | Themed Liquid Glass PipeWire screen-share picker overlay with live display thumbnails |
+| `quickshell/modules/DisplayModeOverlay.qml` | [quickshell-modules.md](quickshell-modules.md#20-displaymodeoverlayqml) | `Super+P` Liquid Glass Display Mode switcher (Built-in Only, Mirror, Extend, External Only, placement & per-display scale) |
 | `quickshell/modules/DockContextMenu.qml` | [quickshell-modules.md](quickshell-modules.md#8-dockcontextmenuqml) | Pinned/unpinned/dock settings context menu |
 | `quickshell/modules/DesktopWidgets.qml` | [quickshell-modules.md](quickshell-modules.md#9-desktopwidgetsqml) | Bottom-layer centered hero day & date card, bell & gear icon buttons, compact telemetry/quota rings, media |
 | `quickshell/modules/NotificationToasts.qml` | [quickshell-modules.md](quickshell-modules.md#10-notificationtoastsqml) | Stacked notification toast cards |
@@ -192,14 +195,14 @@ Every tracked file (plus key ignored/generated artifacts) and the doc covering i
 - `config/wayfire-portals.conf` -> `~/.config/xdg-desktop-portal/wayfire-portals.conf`
 - `config/xdg-desktop-portal-wlr.conf` -> `~/.config/xdg-desktop-portal-wlr/config`
 - `quickshell/` -> `~/.config/quickshell/material-glass`
-- `bin/wf-{ipc,screenshot,wallpaper,touchpad-gestures,theme,screencast-picker}` -> `~/.local/bin/wf-*`
+- `bin/wf-{ipc,screenshot,wallpaper,touchpad-gestures,theme,screencast-picker,displays}` -> `~/.local/bin/wf-*`
 
 **Manual system installs:**
 - `session/material-glass-session` -> `/usr/local/bin/material-glass-session` (`0755`)
 - `session/material-glass.desktop` -> `/usr/share/wayland-sessions/material-glass.desktop` (`0644`)
 
 **Runtime state (`~/.local/state/material-glass/`):**
-- `pinned-apps.json`, `settings.json`, `wallpaper`, `wallpaper-dark`, `wallpaper-light`, `theme.json` (details in [config-and-state.md §5](config-and-state.md#5-runtime-state-localstatematerial-glass)).
+- `pinned-apps.json`, `settings.json`, `displays.json`, `wallpaper`, `wallpaper-dark`, `wallpaper-light`, `theme.json` (details in [config-and-state.md §5](config-and-state.md#5-runtime-state-localstatematerial-glass)).
 
 ---
 

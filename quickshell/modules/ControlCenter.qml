@@ -808,15 +808,79 @@ Item {
                     }
 
                     ColumnLayout {
-                        visible: SystemService.hasBacklight
                         Layout.fillWidth: true
-                        spacing: 5
-                        Text {
-                            text: "Display"
-                            font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
-                            color: Theme.textSecondary
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Text {
+                                text: "Display"
+                                font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: Theme.textSecondary
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            // Display Mode popup trigger pill (matches Sound output pill above)
+                            Rectangle {
+                                id: displayModePill
+                                Layout.maximumWidth: 214
+                                implicitWidth: Math.min(214, dispPillRow.implicitWidth + 14)
+                                implicitHeight: 22
+                                radius: Theme.radiusPill
+                                color: DisplayService.hasExternal
+                                    ? (dispPillM.containsMouse ? Theme.accentStrong : Theme.accentSoft)
+                                    : (dispPillM.containsMouse ? Theme.glassTileHover : Theme.inputBg)
+                                border.width: 1
+                                border.color: DisplayService.hasExternal ? Theme.accentBorder : Theme.glassBorder
+
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                                Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                                RowLayout {
+                                    id: dispPillRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 7
+                                    anchors.rightMargin: 5
+                                    spacing: 4
+
+                                    MaterialIcon {
+                                        icon: DisplayService.modeIcon
+                                        size: 13
+                                        color: DisplayService.hasExternal ? Theme.accent : Theme.textSecondary
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: DisplayService.shortModeLabel
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.textPrimary
+                                        elide: Text.ElideRight
+                                    }
+
+                                    MaterialIcon {
+                                        icon: "chevron_right"
+                                        size: 14
+                                        color: DisplayService.hasExternal ? Theme.accent : Theme.textMuted
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: dispPillM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.activePopover = "displays"
+                                }
+                            }
                         }
+
                         PillSlider {
+                            visible: SystemService.hasBacklight
                             Layout.fillWidth: true
                             value: SystemService.brightness
                             minValue: 0.05

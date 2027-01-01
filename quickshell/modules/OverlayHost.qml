@@ -37,7 +37,7 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "material-glass-popover"
-    WlrLayershell.keyboardFocus: (ShellState.activePopover === "spotlight" || ShellState.activePopover === "clipboard" || ShellState.activePopover === "power" || ShellState.activePopover === "screenshare")
+    WlrLayershell.keyboardFocus: (ShellState.activePopover === "spotlight" || ShellState.activePopover === "clipboard" || ShellState.activePopover === "power" || ShellState.activePopover === "screenshare" || ShellState.activePopover === "displays")
         ? WlrKeyboardFocus.Exclusive
         : (hasModalPopover ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
     readonly property string glassSurfaceNamespace: "material-glass-popover"
@@ -401,6 +401,17 @@ PanelWindow {
                 anchors.fill: parent
                 backdrop: overlayBackdrop
                 revealed: host.revealedPopover === "screenshare"
+            }
+        }
+    }
+
+    PopoverLoader {
+        popoverName: "displays"
+        sourceComponent: Component {
+            DisplayModeOverlay {
+                anchors.fill: parent
+                backdrop: overlayBackdrop
+                revealed: host.revealedPopover === "displays"
             }
         }
     }

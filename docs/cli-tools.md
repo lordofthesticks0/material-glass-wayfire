@@ -210,3 +210,15 @@ Missing/unknown subcommand prints usage to stderr and exits `2`.
   2. Captures parallel per-monitor JPEG thumbnails (`grim -o <name> -s 0.35 -t jpeg -q 82`) into a private `$XDG_RUNTIME_DIR/mg-screencast-XXXXXX/` directory *before* opening the overlay (preventing self-capture / hall-of-mirrors).
   3. Triggers `qs -c material-glass ipc call shell openScreenSharePicker <payloadJson>` (falling back to `fuzzel`/`wofi` if `qs` is unavailable).
   4. Waits for atomic `reply.json` written by `ShellState.selectScreenShare()` / `cancelScreenShare()`, prints the exact selected stdin line to `stdout` (exit `0`) or exits `1` on cancel/SIGTERM, notifies `closeScreenSharePicker` if interrupted, and deletes the temporary directory.
+
+---
+
+## 7. `bin/wf-displays`
+
+- **Language:** Python 3 (`#!/usr/bin/env python3`), stdlib only + `wlr-randr --json`.
+- **Purpose:** Multi-monitor display management helper backing `DisplayService.qml` and `DisplayModeOverlay.qml` (`Super+P`).
+- **Symlink:** `~/.local/bin/wf-displays`.
+- **Subcommands:**
+  - `wf-displays status` — merges live `wlr-randr --json` output metadata with `[output:<NAME>]` sections in `~/.config/wayfire.ini` (detecting Wayfire-native `mode = mirror <src>` and `mode = off`), printing JSON with `mode` (`single` / `extend` / `mirror` / `builtin-only` / `external-only`), `extendSide` (`right` / `left` / `above` / `below`), `primaryOutput`, `externalCount`, and `displays[]`.
+  - `wf-displays apply <extend|mirror|builtin-only|external-only> [--side right|left|above|below] [--primary <name>]` — atomically updates/inserts `[output:<NAME>]` sections in `~/.config/wayfire.ini` (symlink-safe via `os.path.realpath`, hot-reloaded by Wayfire), computing non-negative logical `x,y` extend positions, setting native `mode = mirror <primary>` for Mirror mode, or `mode = off` for single-screen modes (guarding against disabling the only display). Persists `extendSide` / `lastMode` in `~/.local/state/material-glass/displays.json`.
+  - `wf-displays set-scale <output> <scale>` — updates fractional `scale` for a single output (`0.5`–`3.0`) and re-packs `extend` positions if currently extending across multiple monitors.

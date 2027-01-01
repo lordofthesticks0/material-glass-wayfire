@@ -69,7 +69,7 @@ if command -v flatpak >/dev/null 2>&1; then
 fi
 
 # 3. Symlink helper scripts
-for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures wf-theme wf-screencast-picker; do
+for script in wf-ipc wf-screenshot wf-wallpaper wf-touchpad-gestures wf-theme wf-screencast-picker wf-displays; do
     chmod +x "$REPO_DIR/bin/$script"
     link_item "$REPO_DIR/bin/$script" "$HOME/.local/bin/$script"
 done

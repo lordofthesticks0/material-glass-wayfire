@@ -81,6 +81,10 @@ ShellRoot {
             ShellState.togglePopover("settings");
         }
 
+        function toggleDisplays(): void {
+            ShellState.togglePopover("displays");
+        }
+
         function toggleWidgets(): void {
             ShellState.widgetsVisible = !ShellState.widgetsVisible;
         }

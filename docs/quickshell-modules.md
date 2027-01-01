@@ -127,7 +127,7 @@ Top-right popover (`w: 348`, `t: Theme.barHeight + 10`, `r: 12`, `transformOrigi
 - All active tile icons, switches, and danger buttons across Control Center and the other popovers use `Theme` mode-adaptive tokens (`accentFg`, `m3OnTertiary`, `statusFg`, `dangerSoft`/`dangerHover`/`dangerBorder`, `trackBg`, `inputBg`, `switchTrackOff`/`switchKnobOff`, `indicatorStrong`/`indicatorMuted`, `scrimBg`).
 - **Sliders Card (`PillSlider`):**
   - Sound: `0.0..1.0` (`SystemService.setVolume`, icon click `toggleMute`) with an expandable **Output Device Selector** pill on the Sound header row showing the active sink icon + `SystemService.activeSinkLabel`; clicking expands a collapsible list of `SystemService.audioSinks` (capped at `156px` scrollable) that switches the default PipeWire output via `SystemService.setDefaultAudioSink(node)` (`Pipewire.preferredDefaultAudioSink`). Note: keybinds allow up to `1.25` via `wpctl`, slider caps at `1.0`.
-  - Display (hidden if `!hasBacklight`): `0.05..1.0` (`SystemService.setBrightness`, amber fill).
+  - Display: header row pairs `"Display"` with a clickable **Display Mode** pill (`DisplayService.modeIcon` + `DisplayService.shortModeLabel` + `chevron_right`, always visible) that opens `DisplayModeOverlay.qml` (`ShellState.activePopover = "displays"`), above the brightness `PillSlider` (`visible: SystemService.hasBacklight`, `0.05..1.0`, `SystemService.setBrightness`, amber fill).
 - **Now Playing Mini Card (`visible: hasActiveMedia`):** `46x46` rounded album art (or `music_note`), title/artist, prev / play-pause / next buttons.
 - **Power Actions Row (4):** Lock (`hyprlock`), Sleep (`systemctl suspend`), Reboot (`ShellState.requestPowerAction("reboot")` -> 5s `PowerCountdownOverlay`), Shutdown (`power_settings_new`, `ShellState.requestPowerAction("shutdown")` -> 5s `PowerCountdownOverlay`, danger red accent).
 
@@ -271,3 +271,13 @@ Apple-style Dynamic Island with strict high-contrast styling (solid `#000000` + 
 Centered PipeWire / `xdg-desktop-portal-wlr` screen-share picker modal (`w: 440` for a single source, `w: min(680, parent.width - 48)` 2-column grid for multiple sources, `radius: 24`, `revealEdge: Item.Center`, `elevated: true`) over `Theme.scrimBg`, hosted via `OverlayHost` (`popoverName: "screenshare"`, `WlrKeyboardFocus.Exclusive`). Opened via `qs -c material-glass ipc call shell openScreenSharePicker <payloadJson>` from `bin/wf-screencast-picker`.
 - **Display Cards:** 16:9 `ClippingRectangle` previews displaying pre-captured `grim` snapshots (or monitor/window fallback icons), top-left connector pill (`eDP-1`, etc.), top-right `Theme.accent` selection checkmark, friendly display title (`Built-in Display` for `eDP*`/`LVDS*`/`DSI*`, or monitor description), and live physical resolution + scale metadata derived from `Quickshell.screens`.
 - **Actions & Keyboard:** Single-click selects a source; double-click, `"Share"` button, or `Enter`/`Return`/`Space` confirms via `ShellState.selectScreenShare(raw)`. Arrow keys / `Tab` / `1`–`9` switch between sources; `"Cancel"`, close button, clicking outside, or `Escape` declines cleanly via `ShellState.cancelScreenShare()`.
+
+---
+
+## 20. `DisplayModeOverlay.qml`
+
+Centered Liquid Glass multi-monitor projection switcher (`w: min(640, parent.width - 48)`, `radius: 24`, `revealEdge: Item.Center`, `elevated: true`) over `Theme.scrimBg`, hosted via `OverlayHost` (`popoverName: "displays"`, `WlrKeyboardFocus.Exclusive`). Triggered by `Super+P` (`qs -c material-glass ipc call shell toggleDisplays`) or the Display pill button in `ControlCenter.qml`.
+- **4 Projection Mode Cards:** Built-in Only (`1`), Mirror (`2`), Extend (`3`), and External Only (`4`) with custom dual-screen schematic graphics, `SpringDriver` hover/press animations, active checkmark badges, and automatic dimming/guarding of external modes when only one display is connected.
+- **External Placement Row:** Visible when an external display is connected and Extend is active or focused; lets the user place external displays `Left`, `Right`, `Above`, or `Below` via `DisplayService.setExtendSide(...)`.
+- **Connected Displays List:** Shows each output's title, connector badge (`eDP-1`, etc.), live status (`Primary` / `Active` / `Mirroring <src>` / `Off`), resolution & refresh rate, and a per-display fractional scale stepper (`1.0×`–`2.0×`) via `DisplayService.setScale(...)`.
+- **Keyboard Shortcuts:** `1`–`4` immediately switch modes; arrow keys / `Tab` move focus across available modes; `Enter`/`Return`/`Space` applies; `Escape` or `Super+P` closes.

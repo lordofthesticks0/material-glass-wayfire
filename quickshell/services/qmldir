@@ -11,3 +11,4 @@ singleton ShellConfig 1.0 ShellConfig.qml
 singleton AntigravityService 1.0 AntigravityService.qml
 singleton IslandService 1.0 IslandService.qml
 singleton LockState 1.0 LockState.qml
+singleton DisplayService 1.0 DisplayService.qml

@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""Material Glass multi-monitor display manager for Wayfire.
+
+Queries connected displays via `wlr-randr --json`, merges Wayfire's native
+`[output:<NAME>]` config (including `mode = mirror <src>` which wlr-output-management
+does not expose), and applies display modes atomically to `~/.config/wayfire.ini`
+so Wayfire hot-reloads cleanly (`auto_reload_config = true`).
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from typing import Any, Dict, List, Optional, Tuple
+
+WAYFIRE_INI = os.path.expanduser("~/.config/wayfire.ini")
+STATE_DIR = os.path.expanduser("~/.local/state/material-glass")
+STATE_PATH = os.path.join(STATE_DIR, "displays.json")
+BUILTIN_PREFIXES = ("eDP", "LVDS", "DSI")
+VALID_SIDES = ("right", "left", "above", "below")
+VALID_MODES = ("extend", "mirror", "builtin-only", "external-only")
+
+
+def is_builtin_output(name: str) -> bool:
+    return any(name.startswith(p) for p in BUILTIN_PREFIXES)
+
+
+def load_state() -> Dict[str, Any]:
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+def save_state(state: Dict[str, Any]) -> None:
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        tmp = STATE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+        os.replace(tmp, STATE_PATH)
+    except Exception:
+        pass
+
+
+def parse_wayfire_outputs(path: str = WAYFIRE_INI) -> Dict[str, Dict[str, str]]:
+    """Parse `[output:<NAME>]` sections from wayfire.ini."""
+    outputs: Dict[str, Dict[str, str]] = {}
+    if not os.path.isfile(path):
+        return outputs
+    current: Optional[str] = None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for raw in f:
+                s = raw.strip()
+                if not s or s.startswith("#"):
+                    continue
+                m = re.match(r"^\[(.+)\]$", s)
+                if m:
+                    sec = m.group(1).strip()
+                    if sec.startswith("output:"):
+                        current = sec[len("output:"):].strip()
+                        outputs.setdefault(current, {})
+                    else:
+                        current = None
+                    continue
+                if current is not None and "=" in s:
+                    k, v = s.split("=", 1)
+                    outputs[current][k.strip()] = v.strip()
+    except Exception:
+        pass
+    return outputs
+
+
+def write_wayfire_outputs(updates: Dict[str, Dict[str, str]], path: str = WAYFIRE_INI) -> None:
+    """Surgically update/insert `[output:<NAME>]` sections in wayfire.ini (symlink-safe)."""
+    real_path = os.path.realpath(path)
+    if os.path.isfile(real_path):
+        with open(real_path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+    else:
+        lines = []
+
+    remaining = {name: dict(kv) for name, kv in updates.items()}
+
+    # First pass: update existing [output:<NAME>] sections in place
+    out_lines: List[str] = []
+    cur_output: Optional[str] = None
+    seen_keys: Dict[str, set] = {}
+
+    def flush_missing_keys(output_name: Optional[str]) -> None:
+        if output_name is None or output_name not in remaining:
+            return
+        kv = remaining[output_name]
+        done = seen_keys.get(output_name, set())
+        # Insert missing keys before trailing blank lines of the section
+        trailing_blanks: List[str] = []
+        while out_lines and out_lines[-1].strip() == "":
+            trailing_blanks.append(out_lines.pop())
+        for k, v in kv.items():
+            if k not in done:
+                out_lines.append(f"{k} = {v}\n")
+        out_lines.extend(reversed(trailing_blanks))
+        del remaining[output_name]
+
+    for line in lines:
+        m = re.match(r"^\s*\[(.+)\]\s*$", line)
+        if m:
+            flush_missing_keys(cur_output)
+            sec = m.group(1).strip()
+            if sec.startswith("output:"):
+                name = sec[len("output:"):].strip()
+                cur_output = name if name in remaining else None
+                if cur_output is not None:
+                    seen_keys[cur_output] = set()
+            else:
+                cur_output = None
+            out_lines.append(line)
+            continue
+
+        if cur_output is not None:
+            km = re.match(r"^\s*([A-Za-z0-9_.-]+)\s*=", line)
+            if km:
+                key = km.group(1)
+                if key in remaining[cur_output]:
+                    out_lines.append(f"{key} = {remaining[cur_output][key]}\n")
+                    seen_keys[cur_output].add(key)
+                    continue
+        out_lines.append(line)
+
+    flush_missing_keys(cur_output)
+
+    # Second pass: insert any brand-new [output:<NAME>] sections right after the last [output:*] section
+    if remaining:
+        insert_idx = len(out_lines)
+        last_output_header = -1
+        for i, line in enumerate(out_lines):
+            m = re.match(r"^\s*\[(.+)\]\s*$", line)
+            if m and m.group(1).strip().startswith("output:"):
+                last_output_header = i
+        if last_output_header >= 0:
+            insert_idx = len(out_lines)
+            for j in range(last_output_header + 1, len(out_lines)):
+                if re.match(r"^\s*\[.+\]\s*$", out_lines[j]):
+                    # Insert right before the comment header (if any) of the next section
+                    k = j
+                    while k > last_output_header + 1 and (
+                        out_lines[k - 1].strip() == "" or out_lines[k - 1].lstrip().startswith("#")
+                    ):
+                        k -= 1
+                    insert_idx = k
+                    break
+
+        new_block: List[str] = []
+        for name, kv in remaining.items():
+            if (insert_idx > 0 and out_lines[insert_idx - 1].strip() != "") or new_block:
+                new_block.append("\n")
+            new_block.append(f"[output:{name}]\n")
+            for k, v in kv.items():
+                new_block.append(f"{k} = {v}\n")
+        if insert_idx < len(out_lines) and out_lines[insert_idx].strip() != "":
+            new_block.append("\n")
+        out_lines[insert_idx:insert_idx] = new_block
+
+    tmp = real_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.writelines(out_lines)
+    os.replace(tmp, real_path)
+
+
+def query_wlr_randr() -> List[Dict[str, Any]]:
+    if not shutil.which("wlr-randr"):
+        return []
+    try:
+        proc = subprocess.run(
+            ["wlr-randr", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=2.5,
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+        data = json.loads(proc.stdout)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def parse_mirror_source(mode_str: str) -> str:
+    s = (mode_str or "").strip()
+    if s.lower().startswith("mirror "):
+        return s[len("mirror "):].strip()
+    return ""
+
+
+def clean_display_title(item: Dict[str, Any], is_builtin: bool) -> str:
+    name = str(item.get("name") or "")
+    if is_builtin:
+        return "Built-in Display"
+    make = str(item.get("make") or "").strip()
+    model = str(item.get("model") or "").strip()
+    if make and model and model.lower() not in make.lower():
+        # Shorten overly verbose manufacturer strings
+        short_make = make.split()[0] if len(make) > 18 else make
+        return f"{short_make} {model}"
+    if model:
+        return model
+    desc = str(item.get("description") or "").strip()
+    if desc:
+        return re.sub(r"\s*\([^)]*\)\s*$", "", desc).strip() or name
+    return name
+
+
+def pick_mode_dimensions(item: Dict[str, Any]) -> Tuple[int, int, float, str]:
+    modes = item.get("modes") or []
+    chosen = None
+    for m in modes:
+        if isinstance(m, dict) and m.get("current"):
+            chosen = m
+            break
+    if chosen is None:
+        for m in modes:
+            if isinstance(m, dict) and m.get("preferred"):
+                chosen = m
+                break
+    if chosen is None and modes and isinstance(modes[0], dict):
+        chosen = modes[0]
+    if not chosen:
+        return 1920, 1080, 60.0, "auto"
+    w = int(chosen.get("width") or 1920)
+    h = int(chosen.get("height") or 1080)
+    hz = float(chosen.get("refresh") or 60.0)
+    pref = f"{w}x{h}@{hz:.2f}"
+    return w, h, hz, pref
+
+
+def logical_size(display: Dict[str, Any]) -> Tuple[int, int]:
+    w = int(display.get("width") or 1920)
+    h = int(display.get("height") or 1080)
+    scale = float(display.get("scale") or 1.0)
+    if scale <= 0.1:
+        scale = 1.0
+    transform = str(display.get("transform") or "normal").lower()
+    if transform in ("90", "270", "flipped-90", "flipped-270"):
+        w, h = h, w
+    return max(1, int(round(w / scale))), max(1, int(round(h / scale)))
+
+
+def build_status() -> Dict[str, Any]:
+    raw = query_wlr_randr()
+    wf_outputs = parse_wayfire_outputs()
+    state = load_state()
+    saved_side = state.get("extendSide")
+    if saved_side not in VALID_SIDES:
+        saved_side = "right"
+
+    displays: List[Dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        builtin = is_builtin_output(name)
+        w, h, hz, pref_str = pick_mode_dimensions(item)
+        wf_sec = wf_outputs.get(name, {})
+        wf_mode = wf_sec.get("mode", "")
+        mirror_of = parse_mirror_source(wf_mode)
+
+        enabled = bool(item.get("enabled", True))
+        if wf_mode.strip().lower() == "off":
+            enabled = False
+
+        scale = item.get("scale")
+        if scale is None:
+            try:
+                scale = float(wf_sec.get("scale", "1.0"))
+            except ValueError:
+                scale = 1.0
+        scale = round(float(scale), 2)
+
+        transform = str(item.get("transform") or wf_sec.get("transform") or "normal")
+        pos = item.get("position") or {}
+        pos_x = int(pos.get("x") or 0)
+        pos_y = int(pos.get("y") or 0)
+
+        displays.append(
+            {
+                "name": name,
+                "title": clean_display_title(item, builtin),
+                "description": str(item.get("description") or name),
+                "isBuiltin": builtin,
+                "enabled": enabled,
+                "mirrorOf": mirror_of,
+                "wfMode": wf_mode,
+                "width": w,
+                "height": h,
+                "refresh": round(hz, 2),
+                "scale": scale,
+                "transform": transform,
+                "posX": pos_x,
+                "posY": pos_y,
+                "preferredMode": pref_str,
+            }
+        )
+
+    # Sort built-in first, then external alphabetically
+    displays.sort(key=lambda d: (0 if d["isBuiltin"] else 1, d["name"]))
+
+    primary = displays[0]["name"] if displays else ""
+    externals = [d for d in displays if d["name"] != primary]
+    primary_disp = displays[0] if displays else None
+
+    # Infer extend side from live positions when in extend mode
+    inferred_side = saved_side
+    if primary_disp and externals:
+        ext0 = externals[0]
+        if primary_disp["enabled"] and ext0["enabled"] and not ext0["mirrorOf"]:
+            dx = ext0["posX"] - primary_disp["posX"]
+            dy = ext0["posY"] - primary_disp["posY"]
+            if abs(dx) >= abs(dy):
+                inferred_side = "left" if dx < 0 else "right"
+            else:
+                inferred_side = "above" if dy < 0 else "below"
+
+    # Determine active high-level display mode
+    if len(displays) <= 1:
+        active_mode = "single"
+    else:
+        any_mirror = any(bool(d["mirrorOf"]) for d in displays)
+        primary_on = bool(primary_disp and primary_disp["enabled"])
+        any_ext_on = any(d["enabled"] for d in externals)
+        if any_mirror:
+            active_mode = "mirror"
+        elif primary_on and any_ext_on:
+            active_mode = "extend"
+        elif not primary_on and any_ext_on:
+            active_mode = "external-only"
+        else:
+            active_mode = "builtin-only"
+
+    return {
+        "ok": True,
+        "mode": active_mode,
+        "extendSide": inferred_side,
+        "primaryOutput": primary,
+        "externalCount": len(externals),
+        "displays": displays,
+    }
+
+
+def preserved_active_mode(wf_outputs: Dict[str, Dict[str, str]], name: str) -> str:
+    """Return existing custom resolution mode if set, else `auto`."""
+    raw = (wf_outputs.get(name, {}).get("mode") or "").strip()
+    low = raw.lower()
+    if not raw or low == "off" or low.startswith("mirror "):
+        return "auto"
+    return raw
+
+
+def compute_extend_positions(
+    primary: Dict[str, Any],
+    externals: List[Dict[str, Any]],
+    side: str,
+) -> Dict[str, str]:
+    """Compute non-negative Wayfire `x,y` positions for extend mode."""
+    pw, ph = logical_size(primary)
+    ext_sizes = [(e["name"], *logical_size(e)) for e in externals]
+    positions: Dict[str, str] = {}
+
+    if side == "right":
+        positions[primary["name"]] = "0,0"
+        x = pw
+        for name, ew, _ in ext_sizes:
+            positions[name] = f"{x},0"
+            x += ew
+    elif side == "left":
+        total_ew = sum(ew for _, ew, _ in ext_sizes)
+        x = 0
+        for name, ew, _ in ext_sizes:
+            positions[name] = f"{x},0"
+            x += ew
+        positions[primary["name"]] = f"{total_ew},0"
+    elif side == "above":
+        max_eh = max((eh for _, _, eh in ext_sizes), default=0)
+        x = 0
+        for name, ew, eh in ext_sizes:
+            positions[name] = f"{x},{max_eh - eh}"
+            x += ew
+        positions[primary["name"]] = f"0,{max_eh}"
+    else:  # below
+        positions[primary["name"]] = "0,0"
+        x = 0
+        for name, ew, _ in ext_sizes:
+            positions[name] = f"{x},{ph}"
+            x += ew
+
+    return positions
+
+
+def apply_mode(mode: str, side: Optional[str] = None, primary_name: Optional[str] = None) -> Dict[str, Any]:
+    if mode not in VALID_MODES:
+        return {"ok": False, "error": f"Unknown display mode: {mode}"}
+
+    status = build_status()
+    displays = status["displays"]
+    if not displays:
+        return {"ok": False, "error": "No displays detected"}
+
+    primary = displays[0]
+    if primary_name:
+        for d in displays:
+            if d["name"] == primary_name:
+                primary = d
+                break
+    externals = [d for d in displays if d["name"] != primary["name"]]
+
+    if mode in ("mirror", "external-only") and not externals:
+        return {"ok": False, "error": "Connect an external display first"}
+
+    wf_outputs = parse_wayfire_outputs()
+    state = load_state()
+    use_side = side if side in VALID_SIDES else state.get("extendSide", "right")
+    if use_side not in VALID_SIDES:
+        use_side = "right"
+    state["extendSide"] = use_side
+    state["lastMode"] = mode
+    save_state(state)
+
+    updates: Dict[str, Dict[str, str]] = {}
+
+    if mode == "builtin-only":
+        updates[primary["name"]] = {
+            "mode": preserved_active_mode(wf_outputs, primary["name"]),
+            "position": "auto",
+            "scale": str(wf_outputs.get(primary["name"], {}).get("scale", primary["scale"])),
+            "transform": str(wf_outputs.get(primary["name"], {}).get("transform", primary["transform"])),
+        }
+        for ext in externals:
+            updates[ext["name"]] = {"mode": "off"}
+
+    elif mode == "external-only":
+        updates[primary["name"]] = {"mode": "off"}
+        x = 0
+        for ext in externals:
+            ew, _ = logical_size(ext)
+            updates[ext["name"]] = {
+                "mode": preserved_active_mode(wf_outputs, ext["name"]),
+                "position": "auto" if len(externals) == 1 else f"{x},0",
+                "scale": str(wf_outputs.get(ext["name"], {}).get("scale", ext["scale"])),
+                "transform": str(wf_outputs.get(ext["name"], {}).get("transform", ext["transform"])),
+            }
+            x += ew
+
+    elif mode == "mirror":
+        updates[primary["name"]] = {
+            "mode": preserved_active_mode(wf_outputs, primary["name"]),
+            "position": "auto",
+            "scale": str(wf_outputs.get(primary["name"], {}).get("scale", primary["scale"])),
+            "transform": str(wf_outputs.get(primary["name"], {}).get("transform", primary["transform"])),
+        }
+        for ext in externals:
+            updates[ext["name"]] = {
+                "mode": f"mirror {primary['name']}",
+                "position": "auto",
+            }
+
+    elif mode == "extend":
+        if not externals:
+            updates[primary["name"]] = {
+                "mode": preserved_active_mode(wf_outputs, primary["name"]),
+                "position": "auto",
+                "scale": str(wf_outputs.get(primary["name"], {}).get("scale", primary["scale"])),
+                "transform": str(wf_outputs.get(primary["name"], {}).get("transform", primary["transform"])),
+            }
+        else:
+            positions = compute_extend_positions(primary, externals, use_side)
+            for disp in [primary] + externals:
+                name = disp["name"]
+                updates[name] = {
+                    "mode": preserved_active_mode(wf_outputs, name),
+                    "position": positions.get(name, "auto"),
+                    "scale": str(wf_outputs.get(name, {}).get("scale", disp["scale"])),
+                    "transform": str(wf_outputs.get(name, {}).get("transform", disp["transform"])),
+                }
+
+    write_wayfire_outputs(updates)
+
+    # Return optimistic status immediately; Wayfire reloads config in ~40ms
+    result = build_status()
+    result["appliedMode"] = mode
+    result["extendSide"] = use_side
+    return result
+
+
+def set_output_scale(output_name: str, scale_val: float) -> Dict[str, Any]:
+    if scale_val < 0.5 or scale_val > 3.0:
+        return {"ok": False, "error": "Scale out of range (0.5 - 3.0)"}
+
+    status = build_status()
+    displays = status["displays"]
+    target = None
+    for d in displays:
+        if d["name"] == output_name:
+            target = d
+            break
+    if target is None:
+        return {"ok": False, "error": f"Unknown output: {output_name}"}
+
+    wf_outputs = parse_wayfire_outputs()
+    scale_str = f"{scale_val:g}"
+    target["scale"] = scale_val
+
+    updates: Dict[str, Dict[str, str]] = {}
+    if output_name in wf_outputs:
+        updates[output_name] = {"scale": scale_str}
+    else:
+        updates[output_name] = {
+            "mode": "auto",
+            "position": "auto",
+            "scale": scale_str,
+            "transform": target.get("transform") or "normal",
+        }
+
+    # If currently extending across multiple monitors, re-pack positions so scaling leaves no overlap/gap
+    if status["mode"] == "extend" and len(displays) > 1:
+        primary = displays[0]
+        externals = displays[1:]
+        positions = compute_extend_positions(primary, externals, status["extendSide"])
+        for disp in displays:
+            name = disp["name"]
+            updates.setdefault(name, {})
+            updates[name]["position"] = positions.get(name, "auto")
+
+    write_wayfire_outputs(updates)
+    result = build_status()
+    result["updatedOutput"] = output_name
+    result["updatedScale"] = scale_val
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Material Glass Wayfire display manager")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Output current display state as JSON")
+
+    p_apply = sub.add_parser("apply", help="Apply a projection mode")
+    p_apply.add_argument("mode", choices=VALID_MODES)
+    p_apply.add_argument("--side", choices=VALID_SIDES, default=None)
+    p_apply.add_argument("--primary", default=None)
+
+    p_scale = sub.add_parser("set-scale", help="Set fractional scale for a single output")
+    p_scale.add_argument("output")
+    p_scale.add_argument("scale", type=float)
+
+    args = parser.parse_args()
+
+    if args.cmd == "status":
+        res = build_status()
+    elif args.cmd == "apply":
+        res = apply_mode(args.mode, side=args.side, primary_name=args.primary)
+    elif args.cmd == "set-scale":
+        res = set_output_scale(args.output, args.scale)
+    else:
+        res = {"ok": False, "error": "Unsupported command"}
+
+    print(json.dumps(res))
+    return 0 if res.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
