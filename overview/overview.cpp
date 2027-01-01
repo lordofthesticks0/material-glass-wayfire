@@ -1281,13 +1281,17 @@ class overview_output_t
         // 1. Background wallpaper capture at full native output_scale
         if (bg_dirty && bg_instance_mgr)
         {
-            int bw = std::max(1, static_cast<int>(std::round(screen_w)));
-            int bh = std::max(1, static_cast<int>(std::round(screen_h)));
+            // output->node_for_layer(BACKGROUND) is a wf::scene::output_node_t whose
+            // render instances render in output-layout coordinates (offset by output x,y),
+            // so bg_target.geometry must match output->get_layout_geometry() for multi-monitor.
+            auto og = output->get_layout_geometry();
+            int bw = std::max(1, og.width);
+            int bh = std::max(1, og.height);
             float bg_scale = output_scale;
             bg_buf.allocate({bw, bh}, bg_scale);
 
             wf::render_target_t bg_target{bg_buf};
-            bg_target.geometry = {0, 0, bw, bh};
+            bg_target.geometry = {og.x, og.y, bw, bh};
             bg_target.scale = bg_scale;
 
             auto& pal = theme.palette();

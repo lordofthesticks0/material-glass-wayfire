@@ -8,10 +8,13 @@ so Wayfire hot-reloads cleanly (`auto_reload_config = true`).
 """
 
 import argparse
+import glob
 import json
 import os
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Tuple
@@ -173,10 +176,45 @@ def write_wayfire_outputs(updates: Dict[str, Dict[str, str]], path: Optional[str
             new_block.append("\n")
         out_lines[insert_idx:insert_idx] = new_block
 
-    tmp = real_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    # Write in-place to preserve the file inode so Wayfire's inotify watch stays attached
+    # and the ~/.config/wayfire.ini symlink remains intact.
+    with open(real_path, "w", encoding="utf-8") as f:
         f.writelines(out_lines)
-    os.replace(tmp, real_path)
+
+
+def push_wayfire_ipc(updates: Dict[str, Dict[str, str]]) -> None:
+    """Push updated `output:<NAME>/<key>` options live over WAYFIRE_SOCKET."""
+    sock_path = os.environ.get("WAYFIRE_SOCKET", "")
+    if not sock_path or not os.path.exists(sock_path):
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        matches = sorted(glob.glob(os.path.join(runtime_dir, "wayfire-wayland-*.socket")))
+        if matches:
+            sock_path = matches[0]
+    if not sock_path or not os.path.exists(sock_path):
+        return
+    options: Dict[str, str] = {}
+    for name, kv in updates.items():
+        for k, v in kv.items():
+            options[f"output:{name}/{k}"] = str(v)
+    if not options:
+        return
+    try:
+        payload = json.dumps({"method": "wayfire/set-config-options", "data": options}).encode("utf-8")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.5)
+            s.connect(sock_path)
+            s.sendall(struct.pack("<I", len(payload)) + payload)
+            hdr = s.recv(4)
+            if len(hdr) == 4:
+                ln = struct.unpack("<I", hdr)[0]
+                got = 0
+                while got < ln:
+                    chunk = s.recv(min(4096, ln - got))
+                    if not chunk:
+                        break
+                    got += len(chunk)
+    except Exception:
+        pass
 
 
 def query_wlr_randr() -> List[Dict[str, Any]]:
@@ -557,6 +595,7 @@ def apply_mode(mode: str, side: Optional[str] = None, primary_name: Optional[str
                 }
 
     write_wayfire_outputs(updates)
+    push_wayfire_ipc(updates)
 
     # Return optimistic status immediately; Wayfire reloads config in ~40ms
     result = build_status()
@@ -605,6 +644,7 @@ def set_output_scale(output_name: str, scale_val: float) -> Dict[str, Any]:
             updates[name]["position"] = positions.get(name, "auto")
 
     write_wayfire_outputs(updates)
+    push_wayfire_ipc(updates)
     result = build_status()
     result["updatedOutput"] = output_name
     result["updatedScale"] = scale_val
@@ -671,6 +711,7 @@ def set_custom_positions(positions_json: str) -> Dict[str, Any]:
     save_state(state)
 
     write_wayfire_outputs(updates)
+    push_wayfire_ipc(updates)
     result = build_status()
     result["appliedMode"] = "extend"
     result["extendSide"] = inferred_side
