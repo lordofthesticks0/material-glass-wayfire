@@ -293,7 +293,9 @@ PanelWindow {
                 CircularGauge {
                     Layout.fillWidth: true
                     value: SystemService.agyQuotaLoaded ? SystemService.geminiWeeklyFraction : 0.0
-                    valueText: SystemService.agyQuotaLoaded ? (SystemService.geminiWeeklyPercent + "%") : "--"
+                    valueText: !SystemService.agyQuotaLoaded
+                        ? "--"
+                        : (SystemService.geminiWeeklyPercent >= 100 ? "" : (SystemService.geminiWeeklyPercent + "%"))
                     markerValue: SystemService.agyQuotaLoaded ? SystemService.geminiWeeklyPace : -1.0
                     innerValue: SystemService.agyQuotaLoaded ? SystemService.gemini5hFraction : -1.0
                     innerRingColor: !SystemService.agyQuotaLoaded

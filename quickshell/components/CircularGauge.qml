@@ -26,6 +26,7 @@ Item {
     }
 
     readonly property bool _hasInnerRing: innerValue >= 0
+    readonly property bool _hasValueText: valueText !== ""
     property real animatedInnerValue: Math.max(0.0, innerValue)
     Behavior on animatedInnerValue {
         NumberAnimation { duration: 480; easing.type: Easing.OutCubic }
@@ -175,10 +176,11 @@ Item {
             MaterialIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
                 icon: root.icon
-                size: 14
+                size: root._hasValueText ? 14 : 20
                 color: root.ringColor
             }
             Text {
+                visible: root._hasValueText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.valueText
                 font.family: Theme.fontSans

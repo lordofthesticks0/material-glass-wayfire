@@ -194,7 +194,7 @@ GPU vector `QtQuick.Shapes` (`Shape.CurveRenderer`) ring gauge (used in `Desktop
 | `value` | `real` | `0.0` (`0.0..1.0`) |
 | `label` | `string` | `"CPU"` |
 | `showLabel` | `bool` | `true` (hides bottom label and collapses height when `false`) |
-| `valueText` | `string` | `Math.round(value * 100) + "%"` |
+| `valueText` | `string` | `Math.round(value * 100) + "%"` (when `""`, hides the center text and centers an enlarged `20px` icon) |
 | `icon` | `string` | `"memory"` |
 | `ringColor` | `color` | `Theme.accent` |
 | `ringSize` | `int` | `58` |
